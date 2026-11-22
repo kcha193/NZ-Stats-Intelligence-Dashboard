@@ -53,6 +53,21 @@ class LlmProcessing(StrEnum):
     HOSTED = "hosted"  # a hosted provider as well; the terms must allow third-party processing
 
 
+FORECASTS_WORKBOOK = (
+    "forecasts_workbook"  # the only document a workbook-scoped model approval covers (Phase 4AS)
+)
+
+
+class LlmLocalWorkbook(StrEnum):
+    """Whether a loopback model may read this bank's manually imported forecasts workbook (Phase 4AS).
+
+    Narrower than `LlmProcessing.LOCAL_ONLY`: it covers that one document kind only, never a report, a summary or any
+    display, and never a hosted model. A separate recorded decision, like every other permission here."""
+
+    DENIED = "denied"  # the default
+    APPROVED = "approved"
+
+
 class ManualImport(StrEnum):
     """Whether an owner-supplied copy of a document may be stored (Phase 3E). Separate from automated access."""
 
@@ -138,6 +153,10 @@ class Institution:
     discovery_probe: bool = False
     llm_processing: LlmProcessing = LlmProcessing.DENIED
     llm_processing_note: str | None = None
+    llm_local_workbook: LlmLocalWorkbook = LlmLocalWorkbook.DENIED
+    llm_local_workbook_approved_by: str | None = None
+    llm_local_workbook_approved_on: date | None = None
+    llm_local_workbook_note: str | None = None
     public_display_approved_by: str | None = None
     public_display_approved_on: date | None = None
     public_display_note: str | None = None
@@ -191,8 +210,22 @@ class Institution:
             return "content policy none: automated access is not permitted"
         return None
 
-    def llm_refusal(self, *, hosted: bool, acquisition: str | None = None) -> str | None:
-        """Why this source's text (a version obtained by `acquisition`) may not go to a model, in fixed wording."""
+    def llm_refusal(
+        self, *, hosted: bool, acquisition: str | None = None, document: str | None = None
+    ) -> str | None:
+        """Why this source's text (a version obtained by `acquisition`) may not go to a model, in fixed wording.
+
+        `document` names the kind of document when a caller needs a document-scoped permission. Only
+        `FORECASTS_WORKBOOK`, imported by hand, can use `llm_local_workbook` (Phase 4AS), and only on a loopback model.
+        Every existing caller passes no `document`, so for them nothing changed."""
+        if (
+            document == FORECASTS_WORKBOOK
+            and acquisition == "manual"
+            and self.holds(acquisition)
+            and self.llm_local_workbook is LlmLocalWorkbook.APPROVED
+            and self.llm_processing is LlmProcessing.DENIED
+        ):
+            return "source permits local models only for its forecasts workbook" if hosted else None
         if not self.holds(acquisition) or self.llm_processing is LlmProcessing.DENIED:
             return "llm processing denied for this source"
         if hosted and self.llm_processing is not LlmProcessing.HOSTED:
@@ -229,6 +262,7 @@ class Institution:
             "public_display": self.public_display.value,
             "private_display": self.private_display.value,
             "llm_processing": self.llm_processing.value,
+            "llm_local_workbook": self.llm_local_workbook.value,
             "manual_import": self.manual_import.value,
             "manual_import_approved_by": self.manual_import_approved_by,
             "manual_import_approved_on": (
@@ -401,6 +435,9 @@ def build_institution(key: str, raw: dict[str, Any]) -> Institution:
             )
     approved_on = _date(raw.get("approved_on"), "approved_on", key)
     llm = _enum(LlmProcessing, raw.get("llm_processing", "denied"), "llm_processing", key)
+    workbook_llm = _enum(
+        LlmLocalWorkbook, raw.get("llm_local_workbook", "denied"), "llm_local_workbook", key
+    )
     inst = Institution(
         key=key, name=str(raw.get("name") or key), kind=kind, allowed_hosts=hosts,
         allowed_path_prefixes=allowed_prefixes, blocked_path_prefixes=blocked, landing_urls=landing,
@@ -415,6 +452,12 @@ def build_institution(key: str, raw: dict[str, Any]) -> Institution:
         url_date_format=fmt, approved_by=raw.get("approved_by"), approved_on=approved_on,
         approval_note=raw.get("approval_note"), discovery_probe=probe, llm_processing=llm,
         llm_processing_note=raw.get("llm_processing_note"),
+        llm_local_workbook=workbook_llm,
+        llm_local_workbook_approved_by=raw.get("llm_local_workbook_approved_by"),
+        llm_local_workbook_approved_on=_date(
+            raw.get("llm_local_workbook_approved_on"), "llm_local_workbook_approved_on", key
+        ),
+        llm_local_workbook_note=raw.get("llm_local_workbook_note"),
         public_display_approved_by=raw.get("public_display_approved_by"),
         public_display_approved_on=_date(
             raw.get("public_display_approved_on"), "public_display_approved_on", key
@@ -437,6 +480,8 @@ def build_institution(key: str, raw: dict[str, Any]) -> Institution:
         _check_manual_import(inst)
     if llm is not LlmProcessing.DENIED:
         _check_llm_permission(inst)
+    if workbook_llm is LlmLocalWorkbook.APPROVED:
+        _check_local_workbook_permission(inst)
     if display is not PublicDisplay.NONE:
         _check_display_permission(inst)
     if private is not PrivateDisplay.NONE:
@@ -497,6 +542,21 @@ def _check_llm_permission(inst: Institution) -> None:
         raise RegistryError(f"{key}: llm_processing needs content_policy 'full_text'")
     if not inst.llm_processing_note:
         raise RegistryError(f"{key}: llm_processing needs llm_processing_note (what the terms say)")
+
+
+def _check_local_workbook_permission(inst: Institution) -> None:
+    key = inst.key
+    for name in (
+        "llm_local_workbook_approved_by",
+        "llm_local_workbook_approved_on",
+        "llm_local_workbook_note",
+    ):
+        if not getattr(inst, name):
+            raise RegistryError(
+                f"{key}: llm_local_workbook needs {name} (a separate, recorded decision)"
+            )
+    if inst.kind != "bank" or not inst.manual_import_allowed:
+        raise RegistryError(f"{key}: llm_local_workbook needs an approved manual import of a bank")
 
 
 def _check_display_permission(inst: Institution) -> None:
