@@ -20,7 +20,15 @@ from typing import Any
 
 SCHEMA = "anz-workbook-mapping-1"
 MAX_BYTES = 256 * 1024
-INDICATORS = ("gdp", "cpi_inflation", "unemployment")  # OCR is never mapped: its unit is unverified
+INDICATORS = (
+    "gdp",
+    "cpi_inflation",
+    "unemployment",
+)  # OCR is never mapped by the owner: its unit is unverified
+# Phase 4AS: a model-built mapping (`xlsx_llm`) may also name the OCR, and only with a unit note on its own sheet that
+# names the OCR and percent (checked in `xlsx_anz._evidence_unit`).
+MODEL_INDICATORS = (*INDICATORS, "ocr")
+REVIEWERS = ("owner", "model")
 BASES = ("quarterly", "annual", "annual_average")
 CLASSIFICATIONS = ("editorial", "substantive")
 
@@ -169,9 +177,11 @@ def _cell(value: Any) -> str:
     return value
 
 
-def _entry(raw: Any) -> MappingEntry:
+def _entry(raw: Any, reviewer: str) -> MappingEntry:
     raw = _obj(raw, _ENTRY_KEYS)
-    indicator = _choice(raw["indicator"], INDICATORS)
+    indicator = _choice(raw["indicator"], MODEL_INDICATORS if reviewer == "model" else INDICATORS)
+    if indicator == "ocr" and raw["unit_evidence"] is None:
+        raise _invalid()
     column = raw["column"]
     if not isinstance(column, str) or not _COLUMN.fullmatch(column):
         raise _invalid()
@@ -179,8 +189,8 @@ def _entry(raw: Any) -> MappingEntry:
     evidence = None
     if raw["unit_evidence"] is not None:
         ev = _obj(raw["unit_evidence"], _EVIDENCE_KEYS)
-        # Only unemployment may take its unit from a note, and only from its own sheet.
-        if indicator != "unemployment" or _int(ev["sheet"]) != sheet:
+        # Only unemployment (and, for a model mapping, the OCR) may take its unit from a note, on its own sheet only.
+        if indicator not in ("unemployment", "ocr") or _int(ev["sheet"]) != sheet:
             raise _invalid()
         evidence = UnitEvidence(ev["sheet"], _cell(ev["cell"]), _text(ev["text"]))
     return MappingEntry(
@@ -206,7 +216,7 @@ def parse_mapping(body: bytes) -> AnzMapping:
     except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         raise _invalid() from None
     doc = _obj(doc, _TOP_KEYS)
-    if doc["schema"] != SCHEMA or doc["reviewer"] != "owner":
+    if doc["schema"] != SCHEMA or doc["reviewer"] not in REVIEWERS:
         raise _invalid()
     workbook_sha256 = doc["workbook_sha256"]
     if not isinstance(workbook_sha256, str) or not _SHA256.fullmatch(workbook_sha256):
@@ -226,7 +236,7 @@ def parse_mapping(body: bytes) -> AnzMapping:
         or not isinstance(doc["sheet_context"], list)
     ):
         raise _invalid()
-    series = tuple(_entry(e) for e in doc["series"])
+    series = tuple(_entry(e, doc["reviewer"]) for e in doc["series"])
     context: dict[tuple[int, str], str] = {}
     seen_sheets: set[int] = set()
     for raw in doc["sheet_context"]:

@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import ROUND_HALF_UP, Context, Decimal, InvalidOperation
 from typing import Any
@@ -283,13 +283,18 @@ def _entry_matches(
     )
 
 
-def _evidence_unit(sheet: XSheet, evidence: UnitEvidence, last_row: int) -> str | None:
+def _evidence_unit(
+    sheet: XSheet, evidence: UnitEvidence, last_row: int, indicator: str
+) -> str | None:
     """`percent` when the cited cell is a note below the table on this sheet (so the context rule reads it too), says
-    exactly what was reviewed, and names percent alone."""
+    exactly what was reviewed, and names percent alone. For the OCR (Phase 4AS, model mappings only) the note must
+    also name the OCR and no other indicator, so a general unit note never becomes the OCR's unit."""
     at = cell_position(evidence.cell)
     below = at is not None and at[0] > last_row
     cell = None if not below or evidence.sheet != sheet.position else sheet.cells.get(at)
     if cell is None or cell.kind != "text" or _norm(cell.text) != _norm(evidence.text):
+        return None
+    if indicator == "ocr" and _indicator(cell.text) != {"ocr"}:
         return None
     return "percent" if unit_of_text(cell.text) == ("percent", None) else None
 
@@ -303,8 +308,13 @@ def mapping_from_positions(
     unit_evidence: tuple[int, str] | None,
     sheet_context: Sequence[tuple[int, str]],
     published: tuple[str, int, str] | None,
+    reviewer: str = "owner",
+    unit_evidence_for: Mapping[str, tuple[int, str]] | None = None,
 ) -> bytes:
     """The owner's mapping file, built from positions only: every text in it is copied from the workbook here.
+
+    Phase 4AS: `reviewer="model"` builds the same mapping from a verified model selection (`xlsx_llm`), and
+    `unit_evidence_for` gives a unit note per indicator (unemployment, or the OCR for a model mapping).
 
     `series`: (indicator, sheet, block, column letters, basis). `unit_evidence`: (sheet, A1) of the unemployment
     unit note. `sheet_context`: (sheet, classification). `published`: (YYYY-MM-DD, sheet, A1) or None.
@@ -326,15 +336,14 @@ def mapping_from_positions(
             "indicator": indicator, "basis": basis, "sheet": position, "sheet_name": sheet.name, "block": block,
             "block_title": blocks[col][1], "column": column, "unit_header": _header(sheet, col), "unit_evidence": None,
         }  # fmt: skip
-        if indicator == "unemployment" and unit_evidence is not None:
-            text = _text_at(wb, *unit_evidence)
+        cited = (unit_evidence_for or {}).get(indicator) or (
+            unit_evidence if indicator == "unemployment" else None
+        )
+        if cited is not None:
+            text = _text_at(wb, *cited)
             if text is None:
                 raise invalid_position()
-            entry["unit_evidence"] = {
-                "sheet": unit_evidence[0],
-                "cell": unit_evidence[1],
-                "text": text,
-            }
+            entry["unit_evidence"] = {"sheet": cited[0], "cell": cited[1], "text": text}
         entries.append(entry)
     if unit_evidence is not None and not any(e["indicator"] == "unemployment" for e in entries):
         raise MappingRefused("mapping_invalid")
@@ -354,7 +363,7 @@ def mapping_from_positions(
             raise invalid_position()
         published_on = {"date": day, "sheet": position, "cell": a1, "text": text}
     doc = {
-        "schema": SCHEMA, "workbook_sha256": workbook_sha256, "reviewer": "owner", "decided_on": decided_on,
+        "schema": SCHEMA, "workbook_sha256": workbook_sha256, "reviewer": reviewer, "decided_on": decided_on,
         "published_on": published_on, "series": entries, "sheet_context": context,
     }  # fmt: skip
     raw = (json.dumps(doc, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode()
@@ -496,7 +505,7 @@ def _column(
                 "decided_on": mapping.decided_on,
             }
         if entry.unit_evidence is not None and code is None:
-            stated = _evidence_unit(sheet, entry.unit_evidence, rows[-1][0])
+            stated = _evidence_unit(sheet, entry.unit_evidence, rows[-1][0], indicator)
             if stated is None:
                 return [
                     Rejection("unit_unstated", *at)
