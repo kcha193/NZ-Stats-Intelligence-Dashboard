@@ -194,6 +194,15 @@ def add_research_parser(sub: argparse._SubParsersAction) -> None:
     p_tmap.add_argument(
         "--out", required=True, metavar="FILE", help="new file to write; never overwritten"
     )
+    p_tauto = tsub.add_parser(
+        "auto",
+        help="identify, verify and store a stored workbook's figures with a loopback model (Phase 4AS);"
+        " prints counts, codes and hashes only",
+    )
+    p_tauto.add_argument("version", type=_positive_int)
+    p_tauto.add_argument(
+        "--dry-run", action="store_true", help="identify and verify, but store nothing"
+    )
     p_treview = tsub.add_parser(
         "review",
         help="the owner's series review of a stored workbook: sheets, blocks, unit headers, notes (real terminal only)",
@@ -1066,6 +1075,69 @@ def _tables_map(
     return 0
 
 
+_NOT_CONFIGURED = (
+    "autonomous extraction not configured: set NZSTATS_TABLE_LLM_BASE_URL (http on a loopback IP) and"
+    " NZSTATS_TABLE_LLM_MODEL"
+)
+
+
+def _local_models(local: Any) -> tuple[Any, Any]:
+    """(identifier, verifier) for the configured loopback endpoint. A seam: tests replace it with scripted models."""
+    from nzstats.research.local_model import build_models
+
+    return build_models(local)
+
+
+def _tables_auto(
+    version: int, settings: Settings, registry: dict[str, Institution], *, dry_run: bool
+) -> int:
+    """Phase 4AS: no confirmation code and no owner step. Prints counts, fixed codes, model ids and hashes only."""
+    from nzstats.research.local_model import LocalModelError, load_local_model_settings
+    from nzstats.research.table_ingest import auto_extract_version_tables
+    from nzstats.research.xlsx_llm import AUTONOMOUS_INTERPRETER_VERSION, GATE_VERSION
+    from nzstats.research.xlsx_llm_schema import IDENTIFIER_PROMPT_VERSION, VERIFIER_PROMPT_VERSION
+
+    try:
+        local = load_local_model_settings(os.environ)
+    except LocalModelError as exc:
+        _emit(f"refused: local model configuration ({exc.code})")
+        return 2
+    if local is None:
+        _emit(_NOT_CONFIGURED)
+        return 2
+    identifier, verifier = _local_models(local)
+    conn = _open(settings)
+    try:
+        result = auto_extract_version_tables(
+            conn, version, ArtifactStore(settings.raw_dir), registry, utc_now(), identifier=identifier,
+            verifier=verifier, run_dir=settings.data_dir / "research" / "llm-runs", dry_run=dry_run,
+        )  # fmt: skip
+    finally:
+        conn.close()
+    by = ", ".join(f"{k} {n}" for k, n in result.by_indicator.items())
+    head = f"version {version}: {result.status}"
+    if result.reason:
+        head += f" ({result.reason})"
+    _emit(
+        f"{head}, {result.forecasts} figures{f' ({by})' if by else ''}, {result.rejections} rejections"
+    )
+    for key, decision in result.decisions.items():
+        _emit(f"  series {key} {decision}")
+    for code, n in result.rejection_codes:
+        _emit(f"  rejected {code} x{n}")
+    if result.publication:
+        _emit(f"  publication {result.publication}")
+    _emit(f"  identifier {result.identifier_model}, verifier {result.verifier_model}, prompts"
+          f" {IDENTIFIER_PROMPT_VERSION}/{VERIFIER_PROMPT_VERSION}, gate {GATE_VERSION}")  # fmt: skip
+    if result.audit_sha256:
+        _emit(f"  mapping sha256 {result.mapping_sha256 or '-'}, audit sha256 {result.audit_sha256}"
+              " (private, under data/research/llm-runs/)")  # fmt: skip
+    _emit(
+        f"Interpreter {AUTONOMOUS_INTERPRETER_VERSION}. Models on a loopback address only; nothing was requested."
+    )
+    return 1 if result.status == "refused" else 0
+
+
 def _read_mapping(path: str) -> bytes | None:
     p = Path(path)
     if not p.is_file() or p.stat().st_size > _MAPPING_MAX_BYTES:
@@ -1090,6 +1162,8 @@ def _tables(args: argparse.Namespace, settings: Settings, registry: dict[str, In
 
     if args.tables_command == "map":
         return _tables_map(args, settings, registry)
+    if args.tables_command == "auto":
+        return _tables_auto(args.version, settings, registry, dry_run=args.dry_run)
     mapping = None
     if getattr(args, "mapping", None) is not None:
         mapping = _read_mapping(args.mapping)
@@ -1255,6 +1329,16 @@ def _import(args: argparse.Namespace, settings: Settings, registry: dict[str, In
     _emit(f"{inst.key}: {result.outcome} publication {result.publication_id} version"
           f" {result.version_id or '-'} sha256 {result.content_sha256[:12]}{warnings}")  # fmt: skip
     _emit("Stored locally only. LLM processing, review and publication are separate decisions.")
+    from nzstats.research.registry import LlmLocalWorkbook
+
+    if (
+        file_format == "xlsx"
+        and result.version_id
+        and result.outcome != "unchanged"
+        and (inst.llm_local_workbook is LlmLocalWorkbook.APPROVED)
+    ):
+        # Phase 4AS: an eligible workbook is read and verified at once, with no prompt; a refusal is reported.
+        _tables_auto(result.version_id, settings, registry, dry_run=False)
     return 0
 
 

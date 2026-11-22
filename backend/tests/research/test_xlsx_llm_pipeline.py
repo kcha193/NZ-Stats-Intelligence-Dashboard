@@ -226,3 +226,86 @@ def test_the_result_carries_no_workbook_text(env, series_list):  # noqa: F811
         "Unemployment rate in percent",
     ):
         assert word not in text
+
+
+# --- CLI ----------------------------------------------------------------------------------------------------------
+
+from nzstats.cli import main  # noqa: E402
+
+from .test_xlsx_mapping_pipeline import WORKBOOK_TEXT, _cli_import  # noqa: E402
+
+LLM_ENV = {
+    "NZSTATS_TABLE_LLM_BASE_URL": "http://127.0.0.1:1234/v1",
+    "NZSTATS_TABLE_LLM_MODEL": "local-identifier",
+}
+
+
+def _seam(monkeypatch, pair):
+    import nzstats.research.cli as research_cli
+
+    monkeypatch.setattr(research_cli, "_local_models", lambda settings: pair)
+
+
+def test_tables_auto_stores_and_prints_only_counts_codes_and_hashes(
+    env,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    capsys,
+):
+    v = _cli_import(env, tmp_path, monkeypatch)
+    for k, value in LLM_ENV.items():
+        monkeypatch.setenv(k, value)
+    _seam(monkeypatch, models())
+    capsys.readouterr()
+    assert main(["research", "tables", "auto", str(v)]) == 0
+    out = capsys.readouterr().out
+    assert f"version {v}: stored, 12 figures" in out
+    assert "gdp:quarterly accepted" in out and "xlsx-anz-5-llm" in out and "local-verifier" in out
+    assert not any(text in out for text in WORKBOOK_TEXT)
+
+
+def test_tables_auto_without_a_configured_model_refuses(env, tmp_path, monkeypatch, capsys):  # noqa: F811
+    v = _cli_import(env, tmp_path, monkeypatch)
+    for k in LLM_ENV:
+        monkeypatch.delenv(k, raising=False)
+    capsys.readouterr()
+    assert main(["research", "tables", "auto", str(v)]) == 2
+    assert "autonomous extraction not configured" in capsys.readouterr().out
+
+
+def test_tables_auto_refuses_a_non_loopback_endpoint(env, tmp_path, monkeypatch, capsys):  # noqa: F811
+    v = _cli_import(env, tmp_path, monkeypatch)
+    monkeypatch.setenv("NZSTATS_TABLE_LLM_BASE_URL", "http://localhost:1234/v1")
+    monkeypatch.setenv("NZSTATS_TABLE_LLM_MODEL", "local-identifier")
+    capsys.readouterr()
+    assert main(["research", "tables", "auto", str(v)]) == 2
+    assert "endpoint_not_loopback" in capsys.readouterr().out
+
+
+def test_importing_the_workbook_runs_the_autonomous_pipeline_with_no_prompt(
+    env,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    capsys,
+):
+    for k, value in LLM_ENV.items():
+        monkeypatch.setenv(k, value)
+    _seam(monkeypatch, models())
+    capsys.readouterr()
+    _cli_import(env, tmp_path, monkeypatch)
+    out = capsys.readouterr().out
+    assert "stored, 12 figures" in out and not any(text in out for text in WORKBOOK_TEXT)
+
+
+def test_importing_without_a_model_says_so_and_stores_no_figures(
+    env,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    capsys,
+):
+    for k in LLM_ENV:
+        monkeypatch.delenv(k, raising=False)
+    capsys.readouterr()
+    _cli_import(env, tmp_path, monkeypatch)
+    assert "autonomous extraction not configured" in capsys.readouterr().out
+    assert stored_count(env) == 0
