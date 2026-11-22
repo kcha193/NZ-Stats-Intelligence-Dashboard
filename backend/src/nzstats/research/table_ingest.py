@@ -20,18 +20,21 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import sqlite3
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
 from nzstats.domain import IngestError
 from nzstats.research.banks import ADAPTERS, BankAdapter
 from nzstats.research.extract import ExtractionLimits
-from nzstats.research.registry import ContentPolicy, Institution
+from nzstats.research.local_model import JsonModel
+from nzstats.research.registry import FORECASTS_WORKBOOK, ContentPolicy, Institution
 from nzstats.research.table_forecast import TableForecast, interpret
 from nzstats.research.table_grid import find_tables
 from nzstats.research.table_store import ExtractionSuperseded, store_extraction
@@ -40,6 +43,12 @@ from nzstats.research.xlsx_anz import INTERPRETER_VERSION as XLSX_INTERPRETER
 from nzstats.research.xlsx_anz import MAPPED_INTERPRETER_VERSION as XLSX_MAPPED_INTERPRETER
 from nzstats.research.xlsx_anz import interpret_anz_workbook, mapping_from_positions
 from nzstats.research.xlsx_cells import cells_sha256, read_cells
+from nzstats.research.xlsx_llm import (
+    AUTONOMOUS_INTERPRETER_VERSION,
+    GATE_VERSION,
+    interpret_autonomously,
+)
+from nzstats.research.xlsx_llm_schema import IDENTIFIER_PROMPT_VERSION, VERIFIER_PROMPT_VERSION
 from nzstats.research.xlsx_mapping import MappingRefused, parse_mapping
 from nzstats.research.xlsx_review import review_lines
 from nzstats.sources.artifacts import ArtifactStore, valid_rel
@@ -341,3 +350,118 @@ def _extract_workbook(
     return TableIngestResult(
         status, None, len(forecasts), len(rejections), codes, code, (), mapping_sha256
     )
+
+
+# ---- Phase 4AS: autonomous extraction (interpreter `xlsx-anz-5-llm`) ----------------------------------------------
+
+
+@dataclass(frozen=True)
+class AutoIngestResult:
+    """Content-free outcome of an autonomous run: counts, fixed codes, model ids and hashes. Never workbook text."""
+
+    status: Literal["stored", "unchanged", "dry_run", "refused"]
+    reason: str | None = None
+    forecasts: int = 0
+    rejections: int = 0
+    rejection_codes: tuple[tuple[str, int], ...] = ()
+    by_indicator: dict[str, int] = field(default_factory=dict)
+    decisions: dict[str, str] = field(default_factory=dict)
+    publication: str | None = None
+    mapping_sha256: str | None = None
+    audit_sha256: str | None = None
+    identifier_model: str | None = None
+    verifier_model: str | None = None
+
+
+def _write_audit(run_dir: Path, version_id: int, audit: dict, audit_sha256: str) -> None:
+    """The run's private record (it holds workbook text): mode 0600 in a 0700 directory, never overwritten."""
+    run_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(run_dir, 0o700)
+    path = run_dir / f"v{version_id}-{audit_sha256[:16]}.json"
+    body = json.dumps(audit, ensure_ascii=False, indent=2, sort_keys=True, default=str).encode()
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return  # the same audit hash: the identical record is already there
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(body)
+
+
+def auto_extract_version_tables(
+    conn: sqlite3.Connection,
+    version_id: int,
+    artifacts: ArtifactStore,
+    registry: Mapping[str, Institution],
+    now: datetime,
+    *,
+    identifier: JsonModel,
+    verifier: JsonModel,
+    run_dir: Path,
+    dry_run: bool = False,
+    isolate: bool | None = None,
+    adapters: Mapping[str, BankAdapter] = ADAPTERS,
+) -> AutoIngestResult:
+    """Identify, verify and store a forecasts workbook's figures with no owner step (`xlsx_llm`).
+
+    Every check that guards extraction applies first, then the document-scoped model permission: a hosted model, a
+    PDF or a version without the workbook approval is refused before any model is called. Figures are stored only
+    when the deterministic gate accepted them; a model or gate failure stores nothing and leaves the latest
+    extraction as it was. The model never writes: this function does, inside the store's own transaction.
+    """
+    models = {"identifier_model": identifier.model, "verifier_model": verifier.model}
+    reason, row, inst, body = _checked_version(conn, version_id, artifacts, registry, adapters)
+    if reason or row is None or inst is None or body is None:
+        return AutoIngestResult("refused", reason or "unknown institution", **models)
+    if row["format"] != "xlsx":
+        return AutoIngestResult(
+            "refused", "autonomous extraction reads only the forecasts workbook", **models
+        )
+    refusal = inst.llm_refusal(
+        hosted=identifier.hosted or verifier.hosted,
+        acquisition=row["acquisition"],
+        document=FORECASTS_WORKBOOK,
+    )
+    if refusal:
+        return AutoIngestResult("refused", refusal, **models)
+    try:
+        wb = read_cells(body, isolate=isolate)
+    except IngestError as exc:
+        log.warning(
+            "autonomous extraction refused for version %s: %s", version_id, exc.error_class.value
+        )
+        return AutoIngestResult("refused", f"workbook could not be read ({exc})", **models)
+    names = (inst.name, inst.key, inst.name.removesuffix(" New Zealand"))
+    result = interpret_autonomously(
+        wb, publisher_names=names, document_title=_document_title(row), workbook_sha256=row["raw_sha256"],
+        identifier=identifier, verifier=verifier, run_on=now.date(),
+    )  # fmt: skip
+    _write_audit(run_dir, version_id, result.audit, result.audit_sha256)
+    summary = {
+        "forecasts": len(result.forecasts), "rejections": len(result.rejections),
+        "rejection_codes": tuple(sorted(Counter(r.code for r in result.rejections).items())),
+        "by_indicator": dict(sorted(Counter(f.indicator for f in result.forecasts).items())),
+        "decisions": result.decisions, "publication": result.publication, "mapping_sha256": result.mapping_sha256,
+        "audit_sha256": result.audit_sha256, **models,
+    }  # fmt: skip
+    if result.refusal:
+        return AutoIngestResult("refused", result.refusal, **summary)
+    if dry_run:
+        return AutoIngestResult("dry_run", None, **summary)
+    # The input is the cells, the accepted mapping, and the models, prompts and gate that produced it. Response
+    # wording is not part of it, so a rerun that reaches the same decisions is `unchanged`.
+    identity = ":".join((
+        cells_sha256(wb), result.mapping_sha256 or "none", identifier.model, verifier.model,
+        IDENTIFIER_PROMPT_VERSION, VERIFIER_PROMPT_VERSION, GATE_VERSION,
+    ))  # fmt: skip
+    try:
+        stored = store_extraction(
+            conn, version_id, now, result.forecasts, result.rejections,
+            words_sha256=hashlib.sha256(identity.encode()).hexdigest(),
+            interpreter_version=AUTONOMOUS_INTERPRETER_VERSION,
+        )  # fmt: skip
+    except ExtractionSuperseded:
+        return AutoIngestResult("refused", _SUPERSEDED, **summary)
+    except sqlite3.IntegrityError:
+        log.warning("autonomous figures for version %s were refused by the store", version_id)
+        return AutoIngestResult("refused", "purged", **summary)
+    return AutoIngestResult("stored" if stored is not None else "unchanged", None, **summary)
