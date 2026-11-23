@@ -7,6 +7,23 @@ and hosted processing stays refused. The Claude Code session doing the work read
 intelligence and private display.** Human review of the rejected output is pending. All earlier attempts and costs are
 preserved. Phase 4G live new-release acceptance still awaits the next supported release. Earlier entries are historical.
 
+## Phase 4AS and 4AT: autonomous workbook extraction and its acceptance audit, 23 November 2026
+
+Branch `feat/phase-4as-autonomous-llm-extraction` from main `37f3243`. [record](phase-4as-autonomous-llm-extraction.md).
+**Built and synthetically accepted; real pilot BLOCKED (no local inference runtime). No real model has run, no ANZ
+figure is stored, nothing was fetched or sent to a hosted service.**
+
+- At the owner's request, the owner steps (answers, manifest, reconciliation, `--confirm`) were replaced by a local
+  identifier model, a separate verifier pass and a deterministic gate, under a narrow recorded `llm_local_workbook`
+  permission (loopback model, hand-imported ANZ workbook only; `llm_processing` stays denied). Figures are stored
+  automatically as `xlsx-anz-5-llm`, `history_unverified`; revoking the permission hides them at once.
+- Phase 4AT: a synthetic acceptance matrix (13 workbooks with gold answers, 15 adversarial model behaviours, 168 runs)
+  scored against the cells. It found one false-acceptance class (a twin headline column two colluding models kept
+  quiet about); fixed test-first as gate `anz-gate-2`. Now: 0 false acceptances, precision 1.0, fidelity 92/92,
+  honest coverage 16/17, every replay identical. `benchmarks/llm_series/run.py --live` runs the same corpus through a
+  real loopback model; not yet run.
+- Next: the owner installs llama.cpp, then the live benchmark, then `tables auto 5` with counts only.
+
 ## Phase 4AR: ANZ canonical mapping, 22 November 2026
 
 Branch `feat/phase-4ar-anz-canonical-mapping` from main `880742b`. [record](phase-4ar-anz-canonical-mapping.md).
