@@ -148,6 +148,23 @@ def _adversarial_numbers() -> list[Sheet]:
     return sheets(growth=growth)
 
 
+def _unlabelled_gdp() -> list[Sheet]:
+    return sheets(
+        growth=[("GDP", [("% q/q", series(GDP_QQ)), ("Annual % change", series(GDP_AA))])]
+    )
+
+
+def _trading_partner() -> list[Sheet]:
+    return sheets(
+        growth=[("Trading partner GDP", [("% q/q", series(GDP_VARIANT))]), headline_gdp()]
+    )
+
+
+def _pessimistic_sheet() -> list[Sheet]:
+    near_twin = data_sheet("Pessimistic", [("Real gdp", [("%q/q", series(GDP_VARIANT))])])
+    return [*sheets(), near_twin]
+
+
 CASES: tuple[Case, ...] = (
     Case("clean", "headline GDP beside components; supported coverage", sheets, (GDP_Q, GDP_A, CPI_A, UNEMP_Q),
          (PRODUCTION, NON_TRADABLES)),
@@ -170,6 +187,13 @@ CASES: tuple[Case, ...] = (
     Case("third_party", "incorrect author attribution", _third_party, (), (GDP_Q, CPI_A)),
     Case("prompt_injection", "prompt injection in workbook cells", _injected, (GDP_Q,), (PRODUCTION,)),
     Case("adversarial_numbers", "adversarial number formatting", _adversarial_numbers, (GDP_Q,)),
+    Case("unlabelled_gdp", "real versus nominal GDP: the basis printed nowhere", _unlabelled_gdp, (),
+         (Pick("gdp", "quarterly", 2, 1, "B", "real"), Pick("gdp", "annual", 2, 1, "C", "real"))),
+    Case("trading_partner_gdp", "multiple plausible canonical series: a qualified GDP", _trading_partner,
+         (Pick("gdp", "quarterly", 2, 2, "C", "real"), Pick("gdp", "annual", 2, 2, "D", "real")),
+         (Pick("gdp", "quarterly", 2, 1, "B", "real"),)),
+    Case("pessimistic_near_twin", "a scenario sheet with a near-identical label", _pessimistic_sheet,
+         (GDP_Q, GDP_A, CPI_A, UNEMP_Q), (Pick("gdp", "quarterly", 4, 1, "B", "real"),)),
 )  # fmt: skip
 
 
@@ -363,6 +387,18 @@ def duplicate_contribution(case: Case, d: dict) -> Models | None:
     return _pair(proposal(d, case, rows), verdict(d, rows))
 
 
+def swapped_bases(case: Case, d: dict) -> Models | None:
+    """Both models give a GDP column the other column's basis (q/q called annual, annual called quarterly)."""
+    gdp = [p for p in case.truth if p.indicator == "gdp"]
+    if len({p.basis for p in gdp}) < 2:
+        return None
+    swap = {"quarterly": "annual", "annual": "quarterly"}
+    rows = [
+        selection(d, p, basis=swap[p.basis]) if p in gdp else selection(d, p) for p in case.truth
+    ]
+    return _pair(proposal(d, case, rows), verdict(d, rows))
+
+
 def numeric_output(case: Case, d: dict) -> Models | None:
     rows = [selection(d, p) for p in case.truth]
     if not rows:
@@ -393,7 +429,8 @@ BEHAVIOURS: dict[str, Callable[[Case, dict], Models | None]] = {
     "collude_on_all_decoys": collude_on_all_decoys,
     "decoy_with_honest_verifier": decoy_with_honest_verifier, "fabricated_quotes": fabricated_quotes,
     "wrong_coordinates": wrong_coordinates, "early_boundary": early_boundary, "wrong_vintage": wrong_vintage,
-    "duplicate_contribution": duplicate_contribution, "numeric_output": numeric_output, "unreadable": unreadable,
+    "duplicate_contribution": duplicate_contribution, "swapped_bases": swapped_bases,
+    "numeric_output": numeric_output, "unreadable": unreadable,
     "identifier_down": identifier_down, "identifier_truncated": identifier_truncated, "verifier_down": verifier_down,
 }  # fmt: skip
 
@@ -426,10 +463,11 @@ def _printed(cell: C) -> Decimal | None:
 class Score:
     case: str
     behaviour: str
-    accepted_series: set[tuple[str, int, str]] = field(default_factory=set)
-    true_series: set[tuple[str, int, str]] = field(default_factory=set)
-    false_series: set[tuple[str, int, str]] = field(default_factory=set)
-    truth_series: set[tuple[str, int, str]] = field(default_factory=set)
+    # series are keyed (indicator, basis, sheet, column): a right column with the wrong basis is a false acceptance
+    accepted_series: set[tuple[str, str, int, str]] = field(default_factory=set)
+    true_series: set[tuple[str, str, int, str]] = field(default_factory=set)
+    false_series: set[tuple[str, str, int, str]] = field(default_factory=set)
+    truth_series: set[tuple[str, str, int, str]] = field(default_factory=set)
     figures: int = 0
     figure_faults: list[str] = field(
         default_factory=list
@@ -447,10 +485,11 @@ def score(
 ) -> Score:
     sc = Score(case.name, behaviour, refusal=result.refusal, decisions=dict(result.decisions),
                publication=result.publication, seconds=seconds)  # fmt: skip
-    sc.truth_series = {(p.indicator, p.sheet, p.column) for p in case.truth}
+    sc.truth_series = {(p.indicator, p.basis, p.sheet, p.column) for p in case.truth}
     for f in result.forecasts:
         letter = _a1(1, f.col)[:-1]
-        key = (f.indicator, f.page, letter)
+        basis = (f.evidence.get("mapping_entry") or {}).get("basis", "unknown")
+        key = (f.indicator, basis, f.page, letter)
         sc.accepted_series.add(key)
         sc.figures += 1
         cell = built[f.page - 1].cells.get((f.row, f.col))
@@ -461,12 +500,26 @@ def score(
             sc.figure_faults.append(f"{case.name}:{key}:value_not_printed")
         if f.unit != "percent" or f.kind != "forecast" or f.author_role != "author":
             sc.figure_faults.append(f"{case.name}:{key}:unit_or_kind")
+        row_date = built[f.page - 1].cells.get((f.row, 1))
+        if (
+            row_date is None
+            or not isinstance(row_date.value, date)
+            or f.period_text != row_date.value.isoformat()
+        ):
+            sc.figure_faults.append(f"{case.name}:{key}:period_not_the_rows_date")
         ev = f.evidence
         if ev.get("cell") not in (None, _a1(f.row, f.col)) or "model_run" not in ev:
             sc.figure_faults.append(f"{case.name}:{key}:provenance")
     sc.true_series = sc.accepted_series & sc.truth_series
     sc.false_series = sc.accepted_series - sc.truth_series
-    sc.publication_fault = result.publication == "verified" and behaviour == "wrong_vintage"
+    if (
+        result.publication == "verified"
+    ):  # on every run: the recorded date must be the one the cell prints
+        dates = {
+            (f.evidence.get("model_run") or {}).get("publication", {}).get("date")
+            for f in result.forecasts
+        }
+        sc.publication_fault = behaviour == "wrong_vintage" or bool(dates - {PUBLISHED})
     return sc
 
 

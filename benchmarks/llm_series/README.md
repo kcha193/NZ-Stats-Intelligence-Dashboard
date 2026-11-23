@@ -1,7 +1,7 @@
 # Series-identification benchmark (Phase 4AS Task 8, Phase 4AT acceptance)
 
 Diagnostic only. Production code (`backend/`) never imports this script. It runs the synthetic acceptance corpus in
-`backend/tests/research/llm_golden.py` (13 invented workbooks with known answers) through the autonomous pipeline
+`backend/tests/research/llm_golden.py` (16 invented workbooks with known answers) through the autonomous pipeline
 (`xlsx-anz-5-llm`) and scores every emitted figure against the source cells. It never opens a database, a stored
 document or a real workbook, so a real model here reads only invented text. Record: `docs/phase-4as-autonomous-llm-extraction.md`.
 

@@ -17,10 +17,11 @@ figure is stored, nothing was fetched or sent to a hosted service.**
   identifier model, a separate verifier pass and a deterministic gate, under a narrow recorded `llm_local_workbook`
   permission (loopback model, hand-imported ANZ workbook only; `llm_processing` stays denied). Figures are stored
   automatically as `xlsx-anz-5-llm`, `history_unverified`; revoking the permission hides them at once.
-- Phase 4AT: a synthetic acceptance matrix (13 workbooks with gold answers, 15 adversarial model behaviours, 168 runs)
-  scored against the cells. It found one false-acceptance class (a twin headline column two colluding models kept
-  quiet about); fixed test-first as gate `anz-gate-2`. Now: 0 false acceptances, precision 1.0, fidelity 92/92,
-  honest coverage 16/17, every replay identical. `benchmarks/llm_series/run.py --live` runs the same corpus through a
+- Phase 4AT: a synthetic acceptance matrix (16 workbooks with gold answers, 16 adversarial model behaviours, 208 runs)
+  scored against the cells, plus two independent reviews. Five false-acceptance paths (twin and near-twin headlines,
+  qualified GDP such as "Trading partner GDP", GDP whose real basis is printed nowhere) and a last-known-good gap (a
+  run accepting nothing hid stored figures) were fixed test-first as gate `anz-gate-3`. Now: 0 false acceptances,
+  precision 1.0, fidelity 134/134, honest coverage 21/23 (both misses precision first), every replay identical. `benchmarks/llm_series/run.py --live` runs the same corpus through a
   real loopback model; not yet run.
 - Next: the owner installs llama.cpp, then the live benchmark, then `tables auto 5` with counts only.
 

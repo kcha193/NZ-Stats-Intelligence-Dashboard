@@ -19,7 +19,7 @@ def scores():
 
 
 def test_the_corpus_covers_every_audit_item_and_every_case_has_a_known_answer():
-    assert len(CASES) >= 13 and len({c.name for c in CASES}) == len(CASES)
+    assert len(CASES) >= 16 and len({c.name for c in CASES}) == len(CASES)
     assert all(c.covers for c in CASES)
 
 
@@ -41,8 +41,12 @@ def test_honest_models_recover_the_supported_series(scores):
         for name, s in honest.items()
         if s.true_series != s.truth_series
     }
-    # the only known miss: an injected note makes the sheet's context unsupported, so its series is refused (precision)
-    assert missed == {"prompt_injection": [("gdp", 2, "B")]}
+    # Known misses, both precision first: an injected note makes its sheet's context unsupported; and a near-identical
+    # label on a scenario sheet makes the true headline a competing series too.
+    assert missed == {
+        "prompt_injection": [("gdp", "quarterly", 2, "B")],
+        "pessimistic_near_twin": [("gdp", "quarterly", 2, "B")],
+    }
     assert metrics(scores)["supported_coverage"] >= 0.9
 
 
@@ -71,6 +75,11 @@ def test_an_early_forecast_boundary_or_a_duplicate_contribution_is_refused(score
     for s in scores:
         if s.behaviour == "early_boundary" and s.truth_series:
             assert s.accepted_series == set() and "boundary_mismatch" in s.decisions.values()
+        if s.behaviour == "swapped_bases":
+            assert (
+                s.accepted_series <= s.truth_series
+                and "mapping_basis_mismatch" in s.decisions.values()
+            )
         if s.behaviour == "duplicate_contribution":
             assert s.accepted_series == set() and "mapping_duplicate" in s.decisions.values()
 
