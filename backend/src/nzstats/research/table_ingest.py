@@ -376,6 +376,14 @@ class AutoIngestResult:
 _NOTHING_ACCEPTED = "no figure accepted; the earlier extraction stays current"
 
 
+def _last_known_good(stored: list) -> bool:
+    gates = {(f.evidence.get("model_run") or {}).get("gate") for f in stored}
+    return bool(stored) and gates <= {
+        None,
+        GATE_VERSION,
+    }  # None: the owner's mapping, no model involved
+
+
 def _write_audit(run_dir: Path, version_id: int, audit: dict, audit_sha256: str) -> None:
     """The run's private record (it holds workbook text): mode 0600 in a 0700 directory, never overwritten."""
     run_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -450,8 +458,9 @@ def auto_extract_version_tables(
         return AutoIngestResult("refused", result.refusal, **summary)
     if dry_run:
         return AutoIngestResult("dry_run", None, **summary)
-    if not result.forecasts and load_forecasts(conn, version_id):
-        # Last-known-good: a run that accepted nothing (a weaker model, a broken server) never hides stored figures.
+    if not result.forecasts and _last_known_good(load_forecasts(conn, version_id)):
+        # A run that accepted nothing (a weaker model, a broken server) never hides figures the same gate, or the
+        # owner's reviewed mapping, accepted. A newer, stricter gate's empty run does replace an older gate's figures.
         return AutoIngestResult("refused", _NOTHING_ACCEPTED, **summary)
     # The input is the cells, the accepted mapping (without its run date), and the models, prompts and gate that
     # produced it. Response wording and the day are not part of it, so a rerun reaching the same decisions is

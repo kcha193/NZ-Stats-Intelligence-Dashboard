@@ -181,6 +181,25 @@ def test_a_run_that_accepts_nothing_never_replaces_stored_figures(env):  # noqa:
     assert stored_count(env) == 1 and len(load_forecasts(env.conn, v)) == FIGURES
 
 
+def test_a_stricter_gate_that_accepts_nothing_replaces_figures_an_older_gate_accepted(
+    env,  # noqa: F811
+    monkeypatch,
+):
+    # Last-known-good guards against a weak model, never against a stricter gate: an older gate's figures must go.
+    import nzstats.research.xlsx_llm as gate
+
+    v, _ = imported(env)
+    with monkeypatch.context() as m:
+        m.setattr(gate, "GATE_VERSION", "anz-gate-0")
+        assert auto(env, v).status == "stored"
+    nothing = {
+        (s["indicator"], s["basis"]): {"verdict": "insufficient_evidence"}
+        for s in (GDP_Q, GDP_A, CPI_A, UNEMP_Q)
+    }
+    result = auto(env, v, pair=models(verd=verdict(overrides=nothing)))
+    assert (result.status, result.forecasts) == ("stored", 0) and load_forecasts(env.conn, v) == []
+
+
 def test_a_run_that_accepts_nothing_is_stored_when_nothing_was_stored_before(env):  # noqa: F811
     v, _ = imported(env)
     nothing = {

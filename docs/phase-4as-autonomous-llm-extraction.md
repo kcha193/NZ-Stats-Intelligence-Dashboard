@@ -76,7 +76,7 @@ forecast.
 | Valid attribution | Legend must name the publisher (`attribution_not_publisher`, `attribution_contradicted`) |
 | Printed value, exact cell provenance | Figures come from cells only, rounded as printed; formulas, percent formats, words refused |
 | No contradiction, no duplicate | `verifier_contradicted`, `mapping_duplicate`, one column per (indicator, basis) |
-| Last-known-good | A run that accepts nothing never replaces stored figures (`no figure accepted; the earlier extraction stays current`); a model failure stores nothing |
+| Last-known-good | A model failure stores nothing. A run that accepts nothing never replaces figures accepted by the same gate or by the owner's reviewed mapping (`no figure accepted; the earlier extraction stays current`); a newer, stricter gate's empty run does replace an older gate's figures |
 | Independent verification | `verifier_*` codes; every check must be `pass` |
 | LLM never writes | `interpret_autonomously` returns data; only `auto_extract_version_tables` stores |
 
@@ -110,7 +110,7 @@ test-first (each test watched failing). The gate became `anz-gate-3`:
 | GDP real basis taken from the model | "GDP" / "% q/q", both models say real | Label must print real, constant prices or volume (`gdp_real_unstated`) |
 | Qualified GDP passes as headline | "Trading partner GDP", "Potential GDP", "Real GDP (pessimistic)" picked by both | Every label word must be a plain headline or unit word (`label_not_plain_headline`) |
 | Near-twin escapes the twin check | "Real gdp" / "%q/q" on a "Pessimistic" sheet | Twins compared ignoring case, spaces and punctuation; a model may call a sheet editorial only when its name is a topic label |
-| A run accepting nothing hides stored figures | every verdict `insufficient_evidence` after a good run | Refused, nothing stored, the earlier extraction stays current |
+| A run accepting nothing hides stored figures | every verdict `insufficient_evidence` after a good run | Refused, nothing stored, the earlier extraction stays current; but only when the same gate or the owner's mapping produced it (a later automated security review: an older gate's figures must not outlive a stricter gate) |
 | Revoked figures still report a reading | permission withdrawn after a run | The report's state becomes not read |
 | "Unchanged" only within a day | same decisions on a later day stored again | Identity hashes the mapping without its run date |
 | Undecodable response crashed the run | `httpx.DecodingError` | Fixed `invalid_response` |
