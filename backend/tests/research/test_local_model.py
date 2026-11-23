@@ -151,6 +151,15 @@ def test_failures_have_fixed_codes(finish, status, code):
     assert exc.value.error_class == code
 
 
+def test_an_undecodable_response_is_a_fixed_provider_error_not_a_crash():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.DecodingError("broken gzip stream", request=request)
+
+    with pytest.raises(ProviderError) as exc:
+        model(handler).complete("s", "u", SCHEMA)
+    assert exc.value.error_class == "invalid_response"
+
+
 def test_the_real_client_ignores_proxies_and_never_follows_redirects():
     identifier, verifier = build_models(load_local_model_settings(ENV))
     for m in (identifier, verifier):

@@ -13,8 +13,9 @@ decides, in this order, with one fixed code per refused series:
 3. the verifier fully supports it: verdict `supported`, every check `pass`, the same independent choice and no
    competing series (`verifier_*`, `model_disagreement`, `competing_series`); and no other forecast column prints
    the same block title and unit header (`competing_series`, decided from the cells whatever the models say);
-4. the words the workbook prints agree: no component, core or sector measure (`not_headline`), GDP is real
-   (`gdp_not_real`), a unit is stated (`unit_unstated`, `unit_evidence_not_allowed`), the model's forecast start is
+4. the words the workbook prints agree: no component, core or sector measure (`not_headline`), GDP is not nominal
+   (`gdp_not_real`), every label word is a plain headline or unit word (`label_not_plain_headline`), GDP prints its
+   real basis (`gdp_real_unstated`), a sheet is editorial only when its name is a topic label, a unit is stated (`unit_unstated`, `unit_evidence_not_allowed`), the model's forecast start is
    the column's bold boundary (`boundary_mismatch`), and the forecasts are the publisher's (`attribution_*`).
 
 Only the series that pass become a mapping (reviewer `model`). The unchanged `xlsx-anz-4` rules then read every
@@ -64,13 +65,42 @@ from nzstats.research.xlsx_llm_schema import (
 from nzstats.research.xlsx_mapping import MappingRefused, column_number, parse_mapping
 
 AUTONOMOUS_INTERPRETER_VERSION = "xlsx-anz-5-llm"
-GATE_VERSION = "anz-gate-2"  # Phase 4AT: a twin forecast column is a competing series
+GATE_VERSION = "anz-gate-3"  # Phase 4AT: twins, plain headline words, printed real basis, editorial sheet names
 _COMPONENT = re.compile(
     r"\b(?:core|trimmed|weighted\s+median|sectors?|sectoral|tradables?|non-?tradables?|excl(?:uding|udes?)?|"
     r"production|expenditure|per\s+capita|components?|contributions?|nominal\s+gdp\s+deflator)\b",
     re.IGNORECASE,
 )
 _NOMINAL = re.compile(r"\bnominal\b|\bcurrent\s+prices?\b", re.IGNORECASE)
+_REAL = re.compile(r"\breal\b|\bconstant\s+prices?\b|\b(?:chain[- ])?volumes?\b", re.IGNORECASE)
+# A model's pick is a plain headline only when every word of its block title and unit header is one of these: an
+# indicator's own name, or a basis or unit word. "Trading partner GDP", "Potential GDP" or "Real GDP (pessimistic)"
+# name GDP too, but are not NZ's headline series; precision first, so an unlisted word refuses the pick.
+_HEADLINE_WORDS = frozenset(
+    "real gdp gross domestic product cpi consumer consumers price prices index inflation unemployment rate official "
+    "cash ocr nz new zealand headline total constant chain volume annual annually quarterly quarter average avg aa "
+    "change chg growth q y qoq yoy aapc apc qpc pc percent per cent pct sa s seasonally adjusted year ended over on "
+    "the of in a previous same period %".split()
+)
+# Words a data sheet's name may hold for a model to call it editorial (a topic label, not a scenario or a variant).
+_TOPIC_WORDS = _HEADLINE_WORDS | frozenset(
+    "growth prices labour labor market markets economy economic forecasts forecast outlook summary key indicators "
+    "data interest rates activity tracker macro macroeconomic monetary policy employment table tables main and".split()
+)
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z]+|%|\d+", text.casefold()))
+
+
+def _twin_key(title: str, header: str) -> tuple[str, str]:
+    """Case, spacing and punctuation do not make two labels different series."""
+    return (
+        re.sub(r"[^a-z0-9%]", "", title.casefold()),
+        re.sub(r"[^a-z0-9%]", "", header.casefold()),
+    )
+
+
 _MONTHS = {m: i for i, m in enumerate(
     ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
      "december"), start=1)}  # fmt: skip
@@ -141,7 +171,7 @@ class _Gate:
         # Columns with a forecast tail, by their printed words: two with the same block title and unit header are
         # equally plausible series, whatever the models say (Phase 4AT, `competing_series`).
         self.labels = Counter(
-            (_norm(col["title"] or ""), _norm(col["header"]))
+            _twin_key(col["title"] or "", col["header"])
             for col in self.columns.values()
             if col["first_bold_date"] is not None
         )
@@ -167,7 +197,7 @@ class _Gate:
             return "evidence_incomplete"
         if code := _verifier_code(s, verdicts):
             return code
-        if self.labels[(_norm(col["title"] or ""), _norm(col["header"]))] > 1:
+        if self.labels[_twin_key(col["title"] or "", col["header"])] > 1:
             return "competing_series"
         label = f"{col['title']} {col['header']}"
         if s.measure != "headline" or (
@@ -176,6 +206,10 @@ class _Gate:
             return "not_headline"
         if s.indicator == "gdp" and (s.price_basis != "real" or _NOMINAL.search(label)):
             return "gdp_not_real"
+        if not _words(label) <= _HEADLINE_WORDS:
+            return "label_not_plain_headline"
+        if s.indicator == "gdp" and not _REAL.search(label):
+            return "gdp_real_unstated"  # a model's word "real" is not evidence; the label must print it
         if s.unit != "percent":
             return "unit_unstated"
         if s.unit_evidence is not None and s.indicator not in ("unemployment", "ocr"):
@@ -244,12 +278,11 @@ def _call(
     try:
         return model.complete(*prompt, schema), None
     except ProviderError as exc:
-        return (
-            None,
-            "model_output_truncated"
-            if exc.error_class == "output_truncated"
-            else "model_unavailable",
-        )
+        codes = {
+            "output_truncated": "model_output_truncated",
+            "input_too_large": "model_input_too_large",
+        }
+        return None, codes.get(exc.error_class, "model_unavailable")
 
 
 def _finish(
@@ -323,9 +356,11 @@ def interpret_autonomously(
 
     mapping = None
     if accepted:
+        names = {sheet["sheet"]: sheet["name"] for sheet in digest["sheets"]}
         context = sorted({
             (s.sheet, "editorial" if proposal.sheets.get(s.sheet) == "editorial"
-             and verdicts.sheets.get(s.sheet) == "supported" else "substantive")
+             and verdicts.sheets.get(s.sheet) == "supported" and _words(names.get(s.sheet, "")) <= _TOPIC_WORDS
+             else "substantive")
             for s in accepted
         })  # fmt: skip
         try:

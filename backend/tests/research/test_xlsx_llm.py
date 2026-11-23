@@ -36,7 +36,16 @@ from .test_xlsx_anz import (
     data_sheet,
     series,
 )
-from .test_xlsx_mapping import CPI_VARIANT, GDP_VARIANT, GROWTH, PRICES, UNIT_NOTE, sheets, workbook
+from .test_xlsx_mapping import (
+    CPI_VARIANT,
+    GDP_VARIANT,
+    GROWTH,
+    PRICES,
+    UNIT_NOTE,
+    headline_gdp,
+    sheets,
+    workbook,
+)
 
 RUN_ON = date(2026, 11, 22)
 START = "2026-06-01"  # the bold tail starts at the sixth quarter (Jun 2026) in the shared fixtures
@@ -133,7 +142,7 @@ def codes_at(result, sheet, column):
 
 
 def test_versions_are_pinned():
-    assert (AUTONOMOUS_INTERPRETER_VERSION, GATE_VERSION) == ("xlsx-anz-5-llm", "anz-gate-2")
+    assert (AUTONOMOUS_INTERPRETER_VERSION, GATE_VERSION) == ("xlsx-anz-5-llm", "anz-gate-3")
 
 
 def test_agreeing_models_and_a_clean_workbook_store_only_the_canonical_columns():
@@ -155,7 +164,7 @@ def test_agreeing_models_and_a_clean_workbook_store_only_the_canonical_columns()
         and run_info["verifier_model"] == "fake-verifier"
     )
     assert run_info["identifier_prompt"] == "anz-series-identify-1"
-    assert run_info["gate"] == "anz-gate-2" and run_info["verdict"] == "supported"
+    assert run_info["gate"] == "anz-gate-3" and run_info["verdict"] == "supported"
     assert len(run_info["identifier_sha256"]) == 64 and run_info["audit_sha256"] == r.audit_sha256
     assert r.decisions == {"gdp:quarterly": "accepted", "gdp:annual": "accepted",
                            "cpi_inflation:annual": "accepted", "unemployment:quarterly": "accepted"}  # fmt: skip
@@ -288,6 +297,57 @@ def test_a_twin_headline_both_models_stay_silent_about_is_a_competing_series():
     twin = data_sheet("Growth outlook", [("Real GDP", [("% q/q", series(GDP_VARIANT))])])
     r = run([*sheets(), twin], proposal([GDP_Q]), verdict([GDP_Q]))
     assert r.decisions == {"gdp:quarterly": "competing_series"} and r.forecasts == ()
+
+
+def test_a_twin_that_differs_only_in_case_or_spacing_is_still_a_twin():
+    twin = data_sheet("Growth outlook", [("REAL  GDP", [("% Q/Q", series(GDP_VARIANT))])])
+    r = run([*sheets(), twin], proposal([GDP_Q]), verdict([GDP_Q]))
+    assert r.decisions == {"gdp:quarterly": "competing_series"} and r.forecasts == ()
+
+
+def test_gdp_whose_real_basis_is_printed_nowhere_is_refused_even_when_both_models_say_real():
+    # Phase 4AT review: "GDP" alone may be nominal; a model's word "real" is not evidence.
+    growth = [("GDP", [("% q/q", series(GDP_QQ)), ("Annual % change", series(GDP_AA))])]
+    plain = sel("gdp", "quarterly", 2, 1, "B", "GDP", "% q/q", price_basis="real")
+    r = run(sheets(growth=growth), proposal([plain]), verdict([plain]))
+    assert r.decisions == {"gdp:quarterly": "gdp_real_unstated"} and r.forecasts == ()
+
+
+@pytest.mark.parametrize("title", ["GDP (constant prices)", "GDP (chain volume)", "Real GDP"])
+def test_a_real_basis_printed_in_the_block_title_is_accepted(title):
+    growth = [(title, [("% q/q", series(GDP_QQ)), ("Annual % change", series(GDP_AA))])]
+    pick = sel("gdp", "quarterly", 2, 1, "B", title, "% q/q", price_basis="real")
+    r = run(sheets(growth=growth), proposal([pick]), verdict([pick]))
+    assert r.decisions == {"gdp:quarterly": "accepted"}
+
+
+@pytest.mark.parametrize(
+    "title", ["Trading partner GDP", "Potential GDP", "Real GDP (pessimistic)"]
+)
+def test_a_qualified_gdp_block_both_models_call_headline_is_refused(title):
+    # Phase 4AT review: for a model's mapping every word of the label must be a plain headline or unit word.
+    growth = [(title, [("% q/q", series(GDP_VARIANT))]), headline_gdp()]
+    decoy = sel("gdp", "quarterly", 2, 1, "B", title, "% q/q", price_basis="real")
+    r = run(sheets(growth=growth), proposal([decoy]), verdict([decoy]))
+    assert r.decisions == {"gdp:quarterly": "label_not_plain_headline"} and r.forecasts == ()
+
+
+def test_a_sheet_named_outside_the_topic_words_is_never_editorial_for_a_model():
+    pessimistic = data_sheet("Pessimistic", [("Real GDP", [("%q/q", series(GDP_VARIANT))])])
+    pick = sel("gdp", "quarterly", 4, 1, "B", "Real GDP", "%q/q", price_basis="real")
+    sheets_ = [
+        {"sheet": n, "classification": "editorial", "reason": "topic label"} for n in (2, 3, 4)
+    ]
+    verdict_sheets = [{"sheet": n, "verdict": "supported"} for n in (2, 3, 4)]
+    r = run([*sheets(growth=[("Real GDP production", [("% q/q", series(GDP_QQ))])]), pessimistic],
+            proposal([pick], sheets_=sheets_), verdict([pick], sheets_=verdict_sheets))  # fmt: skip
+    assert r.decisions["gdp:quarterly"] != "accepted" and r.forecasts == ()
+
+
+def test_a_digest_too_large_for_the_model_has_its_own_code():
+    big = FakeJsonModel([ProviderError("input_too_large", retryable=False)])
+    r = run(identifier=big)
+    assert (r.refusal, r.forecasts) == ("model_input_too_large", ())
 
 
 def test_a_same_titled_block_with_a_different_unit_header_is_not_a_twin():
@@ -466,7 +526,7 @@ def test_an_identical_rerun_gives_the_same_mapping_and_audit():
 
 def test_the_audit_records_every_decision_and_stage():
     r = run()
-    assert r.audit["interpreter"] == "xlsx-anz-5-llm" and r.audit["gate"] == "anz-gate-2"
+    assert r.audit["interpreter"] == "xlsx-anz-5-llm" and r.audit["gate"] == "anz-gate-3"
     assert r.audit["decisions"] == r.decisions
     assert set(r.audit) >= {
         "digest",

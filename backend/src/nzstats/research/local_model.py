@@ -161,9 +161,16 @@ class LocalJsonModel(_HttpProvider):
                 "type": "json_schema",
                 "json_schema": {"name": "result", "strict": True, "schema": dict(schema)},
             }
-        data = self._post(
-            f"{self._local.base_url}/chat/completions", {"content-type": "application/json"}, body
-        )
+        try:
+            data = self._post(
+                f"{self._local.base_url}/chat/completions",
+                {"content-type": "application/json"},
+                body,
+            )
+        except (
+            httpx.HTTPError
+        ):  # e.g. a body that cannot be decoded; transport errors are mapped by _post
+            raise ProviderError("invalid_response", retryable=False) from None
         try:
             choice = data["choices"][0]
             text, finish = choice["message"]["content"], choice.get("finish_reason")

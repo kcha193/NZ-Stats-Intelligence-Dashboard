@@ -9,16 +9,18 @@ from __future__ import annotations
 import json
 import stat
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 
 from nzstats.research.bank_analytics import HISTORY_UNVERIFIED
 from nzstats.research.contract import ProviderError
+from nzstats.research.drafts import DraftAllowlist
 from nzstats.research.local_model import FakeJsonModel
 from nzstats.research.registry import LlmLocalWorkbook
 from nzstats.research.table_ingest import auto_extract_version_tables, extract_version_tables
 from nzstats.research.table_store import load_forecasts
-from nzstats.research.table_view import CURRENT_INTERPRETERS
+from nzstats.research.table_view import CURRENT_INTERPRETERS, document_states
 from nzstats.research.xlsx_llm import AUTONOMOUS_INTERPRETER_VERSION
 
 from .conftest import NOW
@@ -81,6 +83,16 @@ def test_an_identical_second_run_is_unchanged(env):  # noqa: F811
     v, _ = imported(env)
     assert auto(env, v).status == "stored"
     assert auto(env, v).status == "unchanged" and stored_count(env) == 1
+
+
+def test_the_same_decisions_on_a_later_day_are_unchanged(env):  # noqa: F811
+    v, _ = imported(env)
+    assert auto(env, v).status == "stored"
+    later = auto_extract_version_tables(
+        env.conn, v, env.artifacts, env.registry, NOW + timedelta(days=3), identifier=models()[0],
+        verifier=models()[1], run_dir=env.settings.data_dir / "research" / "llm-runs", isolate=False,
+    )  # fmt: skip
+    assert later.status == "unchanged" and stored_count(env) == 1
 
 
 def test_a_dry_run_writes_no_figures(env):  # noqa: F811
@@ -152,6 +164,33 @@ def test_a_model_failure_stores_nothing_and_keeps_the_earlier_extraction(env):  
     )
 
 
+def test_a_run_that_accepts_nothing_never_replaces_stored_figures(env):  # noqa: F811
+    # Phase 4AT review: last-known-good figures survive a run whose models found nothing they could support.
+    v, _ = imported(env)
+    assert auto(env, v).status == "stored"
+    nothing = {
+        (s["indicator"], s["basis"]): {"verdict": "insufficient_evidence"}
+        for s in (GDP_Q, GDP_A, CPI_A, UNEMP_Q)
+    }
+    result = auto(env, v, pair=models(verd=verdict(overrides=nothing)))
+    assert (result.status, result.reason, result.forecasts) == (
+        "refused",
+        "no figure accepted; the earlier extraction stays current",
+        0,
+    )
+    assert stored_count(env) == 1 and len(load_forecasts(env.conn, v)) == FIGURES
+
+
+def test_a_run_that_accepts_nothing_is_stored_when_nothing_was_stored_before(env):  # noqa: F811
+    v, _ = imported(env)
+    nothing = {
+        (s["indicator"], s["basis"]): {"verdict": "insufficient_evidence"}
+        for s in (GDP_Q, GDP_A, CPI_A, UNEMP_Q)
+    }
+    result = auto(env, v, pair=models(verd=verdict(overrides=nothing)))
+    assert (result.status, result.forecasts) == ("stored", 0) and stored_count(env) == 1
+
+
 def test_unsupported_series_are_rejected_with_reasons_not_queued(env):  # noqa: F811
     v, _ = imported(env)
     over = {("gdp", "quarterly"): {"verdict": "insufficient_evidence"}}
@@ -195,6 +234,26 @@ def test_revoking_the_workbook_approval_withdraws_the_figures_without_deleting_t
     assert (
         len(load_forecasts(env.conn, v)) == FIGURES
     )  # immutable rows kept; restoring the approval restores the view
+
+
+def test_revoking_the_workbook_approval_also_withdraws_the_reports_reading_state(env):  # noqa: F811
+    v, _ = imported(env)
+    auto(env, v)
+    _auto(env)
+
+    def state():
+        allowlist = DraftAllowlist.model_validate_json(
+            (env.settings.data_dir / "internal-drafts.json").read_text()
+        )
+        docs = document_states(env.conn, env.registry, allowlist, set())
+        return {d.version_id: d.state for d in docs}[v]
+
+    assert state() != "not_read"
+    env.registry = {
+        **env.registry,
+        "anz": replace(env.registry["anz"], llm_local_workbook=LlmLocalWorkbook.DENIED),
+    }
+    assert state() == "not_read"
 
 
 def test_rolling_back_to_the_owner_mapping_after_an_autonomous_run_is_refused(env):  # noqa: F811

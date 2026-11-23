@@ -216,6 +216,15 @@ def table_forecasts(
     return usable, excluded, recs
 
 
+def _withdrawn(
+    conn: sqlite3.Connection, version_id: int, row: sqlite3.Row, inst: Institution
+) -> bool:
+    """Whether the latest extraction is model-verified and the workbook model permission no longer allows it."""
+    return latest_interpreter(conn, version_id) == AUTONOMOUS_INTERPRETER_VERSION and bool(
+        inst.llm_refusal(hosted=False, acquisition=row["acquisition"], document=FORECASTS_WORKBOOK)
+    )
+
+
 def _table_state(
     conn: sqlite3.Connection, version_id: int, *, summary_read: bool
 ) -> DocumentStateName | Literal["stale"] | None:
@@ -287,6 +296,8 @@ def document_states(
             out.append(DocumentState(inst.key, vid, row["published_on"], "not_read"))
             continue
         tables = _table_state(conn, vid, summary_read=vid in read_versions)
+        if _withdrawn(conn, vid, row, inst):
+            tables = "stale"  # model-verified tables whose workbook permission was withdrawn are not a reading
         if tables == "stale":
             state = "not_read"
         elif tables == "incomplete":

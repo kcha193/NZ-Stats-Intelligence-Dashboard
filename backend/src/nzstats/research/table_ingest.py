@@ -37,7 +37,7 @@ from nzstats.research.local_model import JsonModel
 from nzstats.research.registry import FORECASTS_WORKBOOK, ContentPolicy, Institution
 from nzstats.research.table_forecast import TableForecast, interpret
 from nzstats.research.table_grid import find_tables
-from nzstats.research.table_store import ExtractionSuperseded, store_extraction
+from nzstats.research.table_store import ExtractionSuperseded, load_forecasts, store_extraction
 from nzstats.research.table_words import extract_words, words_sha256
 from nzstats.research.xlsx_anz import INTERPRETER_VERSION as XLSX_INTERPRETER
 from nzstats.research.xlsx_anz import MAPPED_INTERPRETER_VERSION as XLSX_MAPPED_INTERPRETER
@@ -373,6 +373,9 @@ class AutoIngestResult:
     verifier_model: str | None = None
 
 
+_NOTHING_ACCEPTED = "no figure accepted; the earlier extraction stays current"
+
+
 def _write_audit(run_dir: Path, version_id: int, audit: dict, audit_sha256: str) -> None:
     """The run's private record (it holds workbook text): mode 0600 in a 0700 directory, never overwritten."""
     run_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -447,11 +450,16 @@ def auto_extract_version_tables(
         return AutoIngestResult("refused", result.refusal, **summary)
     if dry_run:
         return AutoIngestResult("dry_run", None, **summary)
-    # The input is the cells, the accepted mapping, and the models, prompts and gate that produced it. Response
-    # wording is not part of it, so a rerun that reaches the same decisions is `unchanged`.
+    if not result.forecasts and load_forecasts(conn, version_id):
+        # Last-known-good: a run that accepted nothing (a weaker model, a broken server) never hides stored figures.
+        return AutoIngestResult("refused", _NOTHING_ACCEPTED, **summary)
+    # The input is the cells, the accepted mapping (without its run date), and the models, prompts and gate that
+    # produced it. Response wording and the day are not part of it, so a rerun reaching the same decisions is
+    # `unchanged`.
+    mapping = {k: v for k, v in result.audit.get("mapping", {}).items() if k != "decided_on"}
     identity = ":".join((
-        cells_sha256(wb), result.mapping_sha256 or "none", identifier.model, verifier.model,
-        IDENTIFIER_PROMPT_VERSION, VERIFIER_PROMPT_VERSION, GATE_VERSION,
+        cells_sha256(wb), hashlib.sha256(json.dumps(mapping, sort_keys=True).encode()).hexdigest() if mapping
+        else "none", identifier.model, verifier.model, IDENTIFIER_PROMPT_VERSION, VERIFIER_PROMPT_VERSION, GATE_VERSION,
     ))  # fmt: skip
     try:
         stored = store_extraction(
