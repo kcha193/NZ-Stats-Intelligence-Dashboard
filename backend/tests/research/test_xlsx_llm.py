@@ -133,7 +133,7 @@ def codes_at(result, sheet, column):
 
 
 def test_versions_are_pinned():
-    assert (AUTONOMOUS_INTERPRETER_VERSION, GATE_VERSION) == ("xlsx-anz-5-llm", "anz-gate-1")
+    assert (AUTONOMOUS_INTERPRETER_VERSION, GATE_VERSION) == ("xlsx-anz-5-llm", "anz-gate-2")
 
 
 def test_agreeing_models_and_a_clean_workbook_store_only_the_canonical_columns():
@@ -155,7 +155,7 @@ def test_agreeing_models_and_a_clean_workbook_store_only_the_canonical_columns()
         and run_info["verifier_model"] == "fake-verifier"
     )
     assert run_info["identifier_prompt"] == "anz-series-identify-1"
-    assert run_info["gate"] == "anz-gate-1" and run_info["verdict"] == "supported"
+    assert run_info["gate"] == "anz-gate-2" and run_info["verdict"] == "supported"
     assert len(run_info["identifier_sha256"]) == 64 and run_info["audit_sha256"] == r.audit_sha256
     assert r.decisions == {"gdp:quarterly": "accepted", "gdp:annual": "accepted",
                            "cpi_inflation:annual": "accepted", "unemployment:quarterly": "accepted"}  # fmt: skip
@@ -280,6 +280,22 @@ def test_an_incorrect_publication_date_is_not_recorded_as_evidenced():
 def test_a_publication_date_the_verifier_does_not_support_is_unverified():
     r = run(verd=verdict(publication="insufficient_evidence"))
     assert r.publication == "publication_date_unverified"
+
+
+def test_a_twin_headline_both_models_stay_silent_about_is_a_competing_series():
+    # Phase 4AT: a second column with the same block title and unit header, on another sheet, is an equally
+    # plausible headline. Two colluding models that omit it from competing_series must not decide between them.
+    twin = data_sheet("Growth outlook", [("Real GDP", [("% q/q", series(GDP_VARIANT))])])
+    r = run([*sheets(), twin], proposal([GDP_Q]), verdict([GDP_Q]))
+    assert r.decisions == {"gdp:quarterly": "competing_series"} and r.forecasts == ()
+
+
+def test_a_same_titled_block_with_a_different_unit_header_is_not_a_twin():
+    other = data_sheet(
+        "Growth outlook", [("Real GDP", [("Annual average % change", series(GDP_VARIANT))])]
+    )
+    r = run([*sheets(), other], proposal([GDP_Q]), verdict([GDP_Q]))
+    assert r.decisions["gdp:quarterly"] == "accepted"
 
 
 def test_a_verifier_that_finds_a_contradiction_refuses_the_series():
@@ -450,7 +466,7 @@ def test_an_identical_rerun_gives_the_same_mapping_and_audit():
 
 def test_the_audit_records_every_decision_and_stage():
     r = run()
-    assert r.audit["interpreter"] == "xlsx-anz-5-llm" and r.audit["gate"] == "anz-gate-1"
+    assert r.audit["interpreter"] == "xlsx-anz-5-llm" and r.audit["gate"] == "anz-gate-2"
     assert r.audit["decisions"] == r.decisions
     assert set(r.audit) >= {
         "digest",

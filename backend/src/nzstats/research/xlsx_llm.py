@@ -11,7 +11,8 @@ decides, in this order, with one fixed code per refused series:
    (`citation_position_invalid`, `citation_mismatch`), including the column's own title and header
    (`evidence_incomplete`);
 3. the verifier fully supports it: verdict `supported`, every check `pass`, the same independent choice and no
-   competing series (`verifier_*`, `model_disagreement`, `competing_series`);
+   competing series (`verifier_*`, `model_disagreement`, `competing_series`); and no other forecast column prints
+   the same block title and unit header (`competing_series`, decided from the cells whatever the models say);
 4. the words the workbook prints agree: no component, core or sector measure (`not_headline`), GDP is real
    (`gdp_not_real`), a unit is stated (`unit_unstated`, `unit_evidence_not_allowed`), the model's forecast start is
    the column's bold boundary (`boundary_mismatch`), and the forecasts are the publisher's (`attribution_*`).
@@ -63,7 +64,7 @@ from nzstats.research.xlsx_llm_schema import (
 from nzstats.research.xlsx_mapping import MappingRefused, column_number, parse_mapping
 
 AUTONOMOUS_INTERPRETER_VERSION = "xlsx-anz-5-llm"
-GATE_VERSION = "anz-gate-1"
+GATE_VERSION = "anz-gate-2"  # Phase 4AT: a twin forecast column is a competing series
 _COMPONENT = re.compile(
     r"\b(?:core|trimmed|weighted\s+median|sectors?|sectoral|tradables?|non-?tradables?|excl(?:uding|udes?)?|"
     r"production|expenditure|per\s+capita|components?|contributions?|nominal\s+gdp\s+deflator)\b",
@@ -137,6 +138,13 @@ class _Gate:
             for col in sheet.get("columns", ())
             if col["block"] is not None
         }
+        # Columns with a forecast tail, by their printed words: two with the same block title and unit header are
+        # equally plausible series, whatever the models say (Phase 4AT, `competing_series`).
+        self.labels = Counter(
+            (_norm(col["title"] or ""), _norm(col["header"]))
+            for col in self.columns.values()
+            if col["first_bold_date"] is not None
+        )
 
     def citation(self, c: Citation) -> str | None:
         text = _text_at(self.wb, c.sheet, c.cell)
@@ -159,6 +167,8 @@ class _Gate:
             return "evidence_incomplete"
         if code := _verifier_code(s, verdicts):
             return code
+        if self.labels[(_norm(col["title"] or ""), _norm(col["header"]))] > 1:
+            return "competing_series"
         label = f"{col['title']} {col['header']}"
         if s.measure != "headline" or (
             s.indicator in ("gdp", "cpi_inflation") and _COMPONENT.search(label)
