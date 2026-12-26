@@ -58,7 +58,7 @@ ANCHORED_INTERPRETER_VERSION = "xlsx-anz-6-anchored"
 WINDOW_QUARTERS = 40  # the latest ten years of the column's own history
 MIN_QUARTERS = 24
 _MIN_DISTINCT = 5
-_MAX_VINTAGES = 3  # a workbook saved after a release may still hold the history of the one before
+_MAX_RELEASES = 3  # a workbook saved after a release may still hold the history of the one before
 _MAX_AS_AT_AGE = timedelta(days=200)
 _ONE_DECIMAL = Decimal("0.1")
 _FORECASTS = re.compile(r"\bforecasts?\b", re.IGNORECASE)
@@ -131,15 +131,15 @@ def _one_decimal(value: Decimal) -> Decimal:
 
 
 def official_history(conn: sqlite3.Connection, as_of: str) -> tuple[OfficialVintage, ...]:
-    """Each measure's latest stored vintages published by `as_of` (UTC ISO), newest first. Read-only."""
+    """The stored vintages of each measure's latest releases published by `as_of` (UTC ISO), newest first. Read-only."""
     out: list[OfficialVintage] = []
     points_of: dict[int, dict[str, float]] = {}
     for key, m in MEASURES.items():
-        current = {}
-        for info in list_vintages(conn, m.series):  # release order; a later bundle replaces earlier
-            if info.published_at <= as_of:
-                current[info.release_key] = info
-        for info in list(current.values())[::-1][:_MAX_VINTAGES]:
+        known = [info for info in list_vintages(conn, m.series) if info.published_at <= as_of]
+        releases = list(dict.fromkeys(info.release_key for info in known[::-1]))[:_MAX_RELEASES]
+        # Every stored bundle of those releases: a correction keeps the release's publication date, and the workbook may
+        # hold the figures from before it.
+        for info in [i for i in known[::-1] if i.release_key in releases]:
             if info.vintage_id not in points_of:
                 points_of[info.vintage_id] = {
                     p: pt.value

@@ -128,6 +128,23 @@ def test_official_history_is_read_as_of_a_date(env):  # noqa: F811
         "september 2026 quarter", "june 2026 quarter"]  # fmt: skip
 
 
+def test_a_later_correction_of_a_release_never_hides_the_bundle_that_proves_a_column(ready):
+    """A correction keeps the release's publication date, so both bundles are candidates for an older workbook."""
+    with transaction(ready.conn):
+        ids = ready.conn.execute(
+            "SELECT release_id, series_id FROM vintage v JOIN series s ON s.id = v.series_id WHERE s.key = ?"
+            " ORDER BY v.id",
+            (MEASURES[GDP_Q].series,),
+        ).fetchone()
+        vid = create_vintage(ready.conn, ids[0], ids[1], NOW, "release_files", "v1", "f" * 64)
+        ready.conn.executemany(
+            "INSERT INTO observation(vintage_id, period, value, status) VALUES (?, ?, ?, 'final')",
+            [(vid, q, v + 0.3) for q, v in zip(QUARTERS, HIST[GDP_Q], strict=False)],
+        )
+    result = anchor(ready, ready.version)
+    assert result.status == "stored" and result.decisions[GDP_Q] == "accepted"
+
+
 def test_proven_figures_are_stored_with_no_confirmation_and_no_model(ready):
     result = anchor(ready, ready.version)
     assert (result.status, result.reason, result.forecasts) == ("stored", None, FIGURES)
