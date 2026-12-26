@@ -19,6 +19,7 @@ export function BankEvidence({ item, onClose }: { item: BankForecast; onClose: (
   const unit = UNIT_LABELS[f.unit ?? ""] ?? f.unit ?? "";
   const kind = KIND_LABELS[item.report_kind] ?? "quarterly outlook";
   const isTable = item.extraction_method === "table";
+  const modelChosen = isTable && item.verifier_version.endsWith("-llm");
   const matchedHistory = isTable && item.verifier_version.endsWith("-anchored");
 
   useEffect(() => {
@@ -65,7 +66,11 @@ export function BankEvidence({ item, onClose }: { item: BankForecast; onClose: (
     ["Forecast made by", item.forecast_author ?? "not stated"],
     [
       "Read by",
-      isTable ? "Read directly from a table in the report. No AI was used." : "An AI reading of the report, then checked automatically.",
+      !isTable
+        ? "An AI reading of the report, then checked automatically."
+        : modelChosen
+          ? "Read directly from a table in the report. AI models on this computer chose the column, and automatic rules checked the choice."
+          : "Read directly from a table in the report. No AI was used.",
     ],
   ];
   return (

@@ -48,6 +48,14 @@ describe("BankEvidence", () => {
     expect(within(dialog).getByText(/past figures match the official Stats NZ series/)).toBeInTheDocument();
   });
 
+  it("says that AI models chose the column when they did, though the figure came from the table", () => {
+    const f = { ...CPI_A, summary_id: -5 };
+    renderWithProviders(<BankEvidence item={bankForecast(f, { extraction_method: "table", verifier_version: "xlsx-example-llm" })} onClose={() => {}} />);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/AI models on this computer chose the column/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/No AI was used/)).not.toBeInTheDocument();
+  });
+
   it("says a table figure was read directly from the report's table, not by an AI, and escapes its text", () => {
     const f = { ...CPI_A, summary_id: -4, evidence: [{ section_ordinal: -1, page: 6, quote: "Annual CPI inflation <b>(%)</b> | Forecast / Jun-26 | 2.6" }] };
     const table = bankForecast(f, { claim_path: "tables[4:2]", extraction_method: "table", verifier_version: "tables-1" });
