@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import copy
 import json
+import re
 
 import pytest
 
@@ -205,10 +205,8 @@ def test_the_json_schemas_are_strict_objects():
     for schema in (PROPOSAL_SCHEMA, VERDICT_SCHEMA):
         assert schema["type"] == "object" and schema["additionalProperties"] is False
         json.dumps(schema)
-    assert (
-        copy.deepcopy(PROPOSAL_SCHEMA)["properties"]["series"]["items"]["additionalProperties"]
-        is False
-    )
+    entries = PROPOSAL_SCHEMA["properties"]["series"]["items"]["anyOf"]
+    assert len(entries) == 2 and all(e["additionalProperties"] is False for e in entries)
 
 
 def _free_text(node, path="$"):
@@ -237,3 +235,47 @@ def test_the_prompt_says_two_bases_in_one_block_are_two_entries():
     """Phase 4AU: the first real run called q/q and annual columns of one block "ambiguous"."""
     system, _ = identifier_prompt({})
     assert "different growth bases" in system and "never ambiguous" in system
+
+
+def _allows(schema, value) -> bool:
+    """A small JSON Schema check, enough for these schemas (the project has no validator dependency)."""
+    if "anyOf" in schema:
+        return any(_allows(s, value) for s in schema["anyOf"])
+    kinds = {"object": dict, "array": list, "string": str, "integer": int, "null": type(None)}
+    kind = schema["type"]
+    if not any(type(value) is kinds[k] for k in (kind if isinstance(kind, list) else [kind])):
+        return False
+    if value is not None and "enum" in schema and value not in schema["enum"]:
+        return False
+    if isinstance(value, str):
+        return (
+            schema.get("minLength", 0) <= len(value) <= schema.get("maxLength", 10**6)
+            and re.search(schema.get("pattern", ""), value) is not None
+        )
+    if isinstance(value, list):
+        return schema.get("minItems", 0) <= len(value) <= schema["maxItems"] and all(
+            _allows(schema["items"], v) for v in value
+        )
+    if isinstance(value, dict):
+        return set(value) == set(schema["required"]) and all(
+            _allows(schema["properties"][k], v) for k, v in value.items()
+        )
+    return True
+
+
+def test_a_schema_bound_reply_cannot_say_what_the_reader_refuses():
+    """Phase 4AU: each of these came from the first real run of a 9B model, inside the version 1 schema."""
+    good = proposal()
+    assert _allows(PROPOSAL_SCHEMA, good) and _allows(VERDICT_SCHEMA, verdict())
+    (series,) = good["series"]
+    quote = {**series["evidence"][0], "quote": ""}
+    for bad in (
+        {**series, "status": "ambiguous"},  # not chosen, yet with a position
+        {**series, "evidence": [quote]},
+        {**series, "evidence": []},
+        {**series, "forecast_start": "1 June"},
+        {**series, "column": None},
+    ):
+        assert not _allows(PROPOSAL_SCHEMA, {**good, "series": [bad]})
+    cut = {**good["publication"], "date": "5 November"}
+    assert not _allows(PROPOSAL_SCHEMA, {**good, "publication": cut})

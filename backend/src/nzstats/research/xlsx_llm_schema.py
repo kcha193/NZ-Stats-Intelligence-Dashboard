@@ -350,11 +350,13 @@ _INT = {"type": "integer", "minimum": 1}
 _NINT = {"type": ["integer", "null"], "minimum": 1}
 # Every string and list is bounded, so a server that enforces the schema cannot be talked into pages of prose. Each bound
 # is within what the parsers above accept.
-_QUOTE = {"type": "string", "maxLength": _QUOTE_MAX}
+_QUOTE = {"type": "string", "minLength": 1, "maxLength": _QUOTE_MAX}
 _STR = {"type": "string", "maxLength": 120}
-_ADDRESS = {"type": "string", "maxLength": 10}
-_NADDRESS = {"type": ["string", "null"], "maxLength": 10}
-_CITE = _strict({"sheet": _INT, "cell": _ADDRESS, "quote": _QUOTE})
+_CELL_ADDRESS = {"type": "string", "pattern": "^[A-Z]{1,3}[1-9][0-9]{0,6}$", "maxLength": 10}
+_COLUMN_LETTERS = {"type": "string", "pattern": "^[A-Z]{1,3}$", "maxLength": 3}
+_ISO_DATE = {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10}
+_NULL = {"type": "null"}
+_CITE = _strict({"sheet": _INT, "cell": _CELL_ADDRESS, "quote": _QUOTE})
 
 
 def _some(items: dict[str, Any], high: int) -> dict[str, Any]:
@@ -362,24 +364,40 @@ def _some(items: dict[str, Any], high: int) -> dict[str, Any]:
 
 
 _NCITE = {"anyOf": [_CITE, {"type": "null"}]}
-_PLACE = _strict({"sheet": _INT, "block": _INT, "column": _ADDRESS})
+_PLACE = _strict({"sheet": _INT, "block": _INT, "column": _COLUMN_LETTERS})
+
+
+def _series_entry(*statuses: str) -> dict[str, Any]:
+    """A selected series states its whole position; any other states none of it, as `_selection` requires."""
+    chosen = statuses == ("selected",)
+    return _strict({
+        "indicator": _enum(INDICATORS), "status": _enum(statuses), "basis": _enum(BASES) if chosen else _NULL,
+        "sheet": _INT if chosen else _NULL, "block": _INT if chosen else _NULL,
+        "column": _COLUMN_LETTERS if chosen else _NULL, "price_basis": _enum(PRICE_BASES),
+        "measure": _enum(MEASURES), "unit": _enum(UNITS), "unit_evidence": _NCITE,
+        "forecast_start": _ISO_DATE if chosen else _NULL,
+        "evidence": {**_some(_CITE, 4), "minItems": 1 if chosen else 0},
+        "alternatives": _some(_strict({**_PLACE["properties"], "why_not": _STR}), 2),
+        "reasons": _STR, "missing_evidence": _some(_STR, 1),
+    })  # fmt: skip
+
+
+def _publication_entry(status: str) -> dict[str, Any]:
+    stated = status == "stated"
+    return _strict({"status": _enum((status,)), "date": _ISO_DATE if stated else _NULL,
+                    "evidence": _CITE if stated else _NULL})  # fmt: skip
+
 
 PROPOSAL_SCHEMA = _strict({
     "schema": {"type": "string", "enum": [PROPOSAL]},
-    "series": _some(_strict({
-        "indicator": _enum(INDICATORS), "basis": _enum(BASES, null=True), "status": _enum(STATUSES),
-        "sheet": _NINT, "block": _NINT, "column": _NADDRESS, "price_basis": _enum(PRICE_BASES),
-        "measure": _enum(MEASURES), "unit": _enum(UNITS), "unit_evidence": _NCITE, "forecast_start": _NADDRESS,
-        "evidence": _some(_CITE, 4),
-        "alternatives": _some(_strict({"sheet": _INT, "block": _INT, "column": _ADDRESS, "why_not": _STR}), 3),
-        "reasons": _STR, "missing_evidence": _some(_STR, 2),
-    }), 12),
+    "series": {**_some({"anyOf": [_series_entry("selected"), _series_entry("not_found", "ambiguous")]}, 12),
+               "minItems": 1},
     "sheets": _some(_strict({"sheet": _INT, "classification": _enum(("editorial", "substantive")),
                              "reason": _STR}), 20),
-    "publication": _strict({"status": _enum(("stated", "not_stated")), "date": _NADDRESS, "evidence": _NCITE}),
+    "publication": {"anyOf": [_publication_entry("stated"), _publication_entry("not_stated")]},
     "attribution": _strict({"status": _enum(("publisher", "third_party", "not_stated")),
                             "evidence": _some(_CITE, 3)}),
-    "other_indicators": _some(_strict({"sheet": _INT, "block": _INT, "column": _ADDRESS, "name": _STR}), 4),
+    "other_indicators": _some(_strict({**_PLACE["properties"], "name": _STR}), 4),
 })  # fmt: skip
 
 VERDICT_SCHEMA = _strict({
@@ -389,7 +407,7 @@ VERDICT_SCHEMA = _strict({
         "checks": _strict({name: _enum(CHECK_VALUES) for name in CHECKS}),
         "independent_choice": {"anyOf": [_PLACE, {"type": "null"}]},
         "competing_series": _some(_PLACE, 3),
-        "reasons": _STR, "missing_evidence": _some(_STR, 2),
+        "reasons": _STR, "missing_evidence": _some(_STR, 1),
     }), 12),
     "publication": _enum(VERDICTS),
     "sheets": _some(_strict({"sheet": _INT, "verdict": _enum(VERDICTS)}), 20),
@@ -420,16 +438,29 @@ this series; cite that cell as unit_evidence. Otherwise unit is "not_stated".
 - ocr: the official cash rate. unit is "percent" only when a cell explicitly names the OCR and percent together; \
 otherwise "not_stated".
 
-For each indicator, give status "selected" with sheet, block, column, basis and forecast_start (the first_bold_date \
-of that column), or "not_found", or "ambiguous" when two or more columns with the same growth basis are equally plausible headline \
-series. Columns of one block with different growth bases are never ambiguous with each other: they are separate \
-entries, one for each basis. basis, sheet, block, column and forecast_start are null unless status is "selected". \
-evidence must cite the column's title cell and header cell, plus any note you rely on. List the other candidate \
-columns in alternatives with why_not. Classify each sheet you select from as "editorial" (its name is only a topic \
-label) or "substantive" (its name changes what the series measures: a scenario, region, component or basis). \
-publication is "stated" only when a cell states the workbook's publication or "as at" date; cite it. attribution is \
-"publisher" only when the workbook says the forecasts are the publisher's own; cite that cell. Record other indicators \
-you see in other_indicators. Prefer "ambiguous" or "not_found" to a guess."""
+For every growth basis the headline block states, give one entry with status "selected": its sheet, block, column, basis \
+and forecast_start (the first_bold_date of that column). Columns of one block with different growth bases are separate \
+entries and are never ambiguous with each other. Give "not_found" when the workbook has no headline column for an \
+indicator, and "ambiguous" only when two or more columns state the same indicator and the same growth basis and nothing \
+tells the headline one apart. Never choose between two such columns by guessing.
+
+Fields of a selected entry:
+- measure: "headline" for the headline total, which is the only kind to select.
+- price_basis: "real" when the title or header prints the word Real, "nominal" when it prints Nominal, otherwise \
+"not_stated"; "not_applicable" for unemployment and ocr.
+- unit: "percent" when the column's title or header prints % or percent, or when unit_evidence cites a cell that does. \
+unit_evidence is only for unemployment and ocr; it is null for gdp and cpi_inflation.
+- evidence: the column's title_cell and, when the column has a header, its header_cell, each with that cell's exact text.
+- alternatives: other columns someone might confuse with it, with why_not.
+
+Workbook fields:
+- sheets: one entry for each sheet you select from. "editorial" when its name is a topic label, however it is worded; \
+"substantive" only when its name states a scenario, region, component or basis that changes what the series measures.
+- publication: "stated" only when a cell states the workbook's publication or "as at" date. Write that date as \
+YYYY-MM-DD and cite the cell.
+- attribution: "publisher" when a cell says the forecasts are the publisher's own (the bank or its economists); cite \
+that cell. "third_party" when a cell names another forecaster. Otherwise "not_stated".
+- other_indicators: any other indicator columns you see."""
 
 _VERIFIER_SYSTEM = f"""You are an independent, sceptical auditor of a proposed selection of economic forecast series.
 
