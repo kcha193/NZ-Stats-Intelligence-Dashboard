@@ -95,12 +95,24 @@ def unmarked_notes(notes: Sequence[str]) -> tuple[str, ...]:
     return tuple(n for n in notes if not FOOTNOTE.match(n.strip()))
 
 
-def _structural_note(text: str, publisher_names: Sequence[str], *, legend: bool = False) -> str:
+# How a date came about says nothing about what a figure measures. Read only in the "as at" note of a sheet whose
+# columns were proven against official history (Phase 4AT); every other note and column keeps the stricter rule.
+_DATE_STATUS = re.compile(
+    r"\b(?:published|released|finali[sz]ed|completed|compiled|prepared|current|correct|accurate|available|latest)\b",
+    re.IGNORECASE,
+)
+
+
+def _structural_note(
+    text: str, publisher_names: Sequence[str], *, legend: bool = False, date_status: bool = False
+) -> str:
     """Remove recognized workbook syntax while retaining scope, units and other qualifiers."""
     text = " ".join(text.split())
     if legend:
         text = _BOLD_MARKER.sub(" ", text)
     text = _VINTAGE_DATE.sub(" ", text)
+    if date_status:
+        text = _DATE_STATUS.sub(" ", text)
     for name in sorted(filter(None, publisher_names), key=len, reverse=True):
         text = re.sub(
             rf"(?<!\w){re.escape(name)}(?!\w)(?:['’]s\b)?", " ", text, flags=re.IGNORECASE
@@ -143,10 +155,11 @@ def evidence_texts(evidence: Mapping[str, Any]) -> tuple[str, ...]:
     vintage = evidence.get("vintage_note")
     if boundary or vintage:
         names = evidence.get("publisher_names", ())
+        anchored = isinstance(evidence.get("history_anchor"), Mapping)
         notes = (
             *notes,
             *(
-                _structural_note(t, names, legend=is_legend)
+                _structural_note(t, names, legend=is_legend, date_status=anchored and not is_legend)
                 for t, is_legend in ((boundary, True), (vintage, False))
                 if t
             ),

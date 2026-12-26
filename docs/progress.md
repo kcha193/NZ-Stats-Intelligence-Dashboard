@@ -1,11 +1,45 @@
 # Progress and verification record
 
-Last updated 2026-11-22 (Phase 4AR, 4AQ and 4AP below; see the repository health review entry below the next paragraph). **Phase 4Y is OFFLINE READY — LIVE ACCEPTANCE PENDING: October ECT rehearsal and independent reconciliation are tested; genuine publication and an owner-authorised bounded batch remain gated.** **Phase 4X (below) verified backup and restore, confirmed migration 014 and the ledger, and prepared the first new-report run. On 8 November the owner approved Treasury hosted processing for the bounded policy workflow; it is submitted for review in one PR with the generic `summarise` guard. No inference ran.** **Phase 4W (below) built the operator-run inference policy workflow and ran no inference.** **Phase 4U (below) records the one Treasury version 3 inference: executed, complete JSON, failed `verify-4` (13 errors); nothing is independently validated.** **Phase 4T made human gold and per-summary naming optional for internal drafts, and ran no inference.** **Phase 4S prepared, and did not run, the Treasury version 3 experiment.** **Phase 4R found and reconciled the first real on-open new-release ingestion, and ran no inference.** **Phase 4Q added prompt `outlook-v5` and `verify-4` without any inference, and imported the 29 October 2026 Treasury FEU as its own document. No pipeline or OpenRouter request has processed it,
+Last updated 2026-12-27 (Phase 4AT below; see the repository health review entry below the next paragraph). **Phase 4Y is OFFLINE READY — LIVE ACCEPTANCE PENDING: October ECT rehearsal and independent reconciliation are tested; genuine publication and an owner-authorised bounded batch remain gated.** **Phase 4X (below) verified backup and restore, confirmed migration 014 and the ledger, and prepared the first new-report run. On 8 November the owner approved Treasury hosted processing for the bounded policy workflow; it is submitted for review in one PR with the generic `summarise` guard. No inference ran.** **Phase 4W (below) built the operator-run inference policy workflow and ran no inference.** **Phase 4U (below) records the one Treasury version 3 inference: executed, complete JSON, failed `verify-4` (13 errors); nothing is independently validated.** **Phase 4T made human gold and per-summary naming optional for internal drafts, and ran no inference.** **Phase 4S prepared, and did not run, the Treasury version 3 experiment.** **Phase 4R found and reconciled the first real on-open new-release ingestion, and ran no inference.** **Phase 4Q added prompt `outlook-v5` and `verify-4` without any inference, and imported the 29 October 2026 Treasury FEU as its own document. No pipeline or OpenRouter request has processed it,
 and hosted processing stays refused. The Claude Code session doing the work read it.** Phase 4O started from main `26612a4`, after merged
 [PR #40](https://github.com/kcha193/NZ-Stats-Intelligence-Dashboard/pull/40).
 **One approved Treasury request ran: complete, schema-valid JSON, rejected by the verifier. RBNZ was not run. NO-GO for economic
 intelligence and private display.** Human review of the rejected output is pending. All earlier attempts and costs are
 preserved. Phase 4G live new-release acceptance still awaits the next supported release. Earlier entries are historical.
+
+## Phase 4AT: recovery, autonomous bank forecasts and operational readiness, 27 December 2026
+
+Branch `feat/phase-4at-autonomous-intelligence` from the local Phase 4AS head `3ab62bb` (main `37f3243`).
+[record](phase-4at-autonomous-intelligence.md). **GO WITH CONDITIONS for local, internal use.**
+
+- Official data: all five releases current (`status` was CRITICAL). The September GDP page had changed its chart titles; the adapter
+  now finds charts by row label.
+- First real bank figures: 56 from ANZ's workbook, by `xlsx-anz-6-anchored` (a column's past must equal a stored Stats NZ vintage
+  exactly). No model, no owner step, 56 of 56 equal to the cells in an independent read. Held back from the comparison and consensus
+  because ANZ's newer PDF is unread; shown in a separate table and checked against outcomes.
+- Model path: digest no longer cut off on the real workbook, one bounded retry that settles only disputed series, gate
+  `anz-gate-5`. 0 false acceptances in 208 scripted runs. Real-model run BLOCKED: no local runtime.
+- Tests: 7,658 backend, 635 frontend, 204 dashboard browser tests, 18 synthetic research; static build 314 passed with one font-loading
+  screenshot race (6 of 6 on repeat).
+- Next: a loopback model runtime, ANZ's next workbook, and the Reserve Bank terms question.
+
+## Phase 4AS and 4AT: autonomous workbook extraction and its acceptance audit, 23 November 2026
+
+Branch `feat/phase-4as-autonomous-llm-extraction` from main `37f3243`. [record](phase-4as-autonomous-llm-extraction.md).
+**Built and synthetically accepted; real pilot BLOCKED (no local inference runtime). No real model has run, no ANZ
+figure is stored, nothing was fetched or sent to a hosted service.**
+
+- At the owner's request, the owner steps (answers, manifest, reconciliation, `--confirm`) were replaced by a local
+  identifier model, a separate verifier pass and a deterministic gate, under a narrow recorded `llm_local_workbook`
+  permission (loopback model, hand-imported ANZ workbook only; `llm_processing` stays denied). Figures are stored
+  automatically as `xlsx-anz-5-llm`, `history_unverified`; revoking the permission hides them at once.
+- Phase 4AT: a synthetic acceptance matrix (16 workbooks with gold answers, 16 adversarial model behaviours, 208 runs)
+  scored against the cells, plus two independent reviews. Five false-acceptance paths (twin and near-twin headlines,
+  qualified GDP such as "Trading partner GDP", GDP whose real basis is printed nowhere) and a last-known-good gap (a
+  run accepting nothing hid stored figures) were fixed test-first as gate `anz-gate-3`. Now: 0 false acceptances,
+  precision 1.0, fidelity 134/134, honest coverage 21/23 (both misses precision first), every replay identical. `benchmarks/llm_series/run.py --live` runs the same corpus through a
+  real loopback model; not yet run.
+- Next: the owner installs llama.cpp, then the live benchmark, then `tables auto 5` with counts only.
 
 ## Phase 4AR: ANZ canonical mapping, 22 November 2026
 

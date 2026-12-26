@@ -1,0 +1,37 @@
+{
+  "behaviours": {
+    "collude_on_all_decoys": 5,
+    "collude_on_decoy_1": 14,
+    "collude_on_decoy_2": 5,
+    "decoy_with_honest_verifier": 14,
+    "duplicate_contribution": 14,
+    "early_boundary": 14,
+    "fabricated_quotes": 14,
+    "honest": 16,
+    "identifier_down": 16,
+    "identifier_truncated": 16,
+    "numeric_output": 14,
+    "swapped_bases": 4,
+    "unreadable": 16,
+    "verifier_down": 16,
+    "wrong_coordinates": 14,
+    "wrong_vintage": 16
+  },
+  "metrics": {
+    "accepted_series": 46,
+    "false_acceptance_rate": 0.0,
+    "false_accepted_series": 0,
+    "figure_faults": 0,
+    "figures": 134,
+    "max_ms": 2.93,
+    "mean_ms": 0.39,
+    "numerical_fidelity": 1.0,
+    "publication_faults": 0,
+    "reproducible_runs": 208,
+    "runs": 208,
+    "runs_with_false_acceptance": 0,
+    "selection_precision": 1.0,
+    "supported_coverage": 0.9130434782608695
+  },
+  "mode": "scripted"
+}

@@ -46,7 +46,11 @@ START, END = "<!-- approved-registry:start -->", "<!-- approved-registry:end -->
 # Phase 4AO (2026-11-21) updated this pin after the owner recorded condition C2W for the ANZ forecasts workbook, `anz` only,
 # checked key by key against main `c6893ab`: only `manual_import_note` changed (the workbook route moves from "Not covered" to
 # covered). No permission, approval, content-policy, LLM or display field changed; see docs/phase-4ao-anz-workbook.md.
-PRE_APPROVAL_SHA256 = "4d876b6f4d465ef6db2148efd85a70fe292b4a91c68bb47a526aee1db278a9b3"
+# Phase 4AS (2026-11-22) updated this pin for the owner's local-model decision on the ANZ forecasts workbook, `anz` only,
+# checked against main `37f3243`: removing exactly the four added keys `llm_local_workbook`, `llm_local_workbook_approved_by`,
+# `llm_local_workbook_approved_on` and `llm_local_workbook_note` gives the previous pin `4d876b6f...`. `llm_processing`, both
+# display fields, `review_status` and every other institution are unchanged; see docs/phase-4as-autonomous-llm-extraction.md.
+PRE_APPROVAL_SHA256 = "d4d77f39f972c4ef809b43705ae648c1208d9943576dfa07c8fb0eedeeaa163f"
 REAL_LEDGER = ((None, 0.1798984440), (None, 0.2023797600), ("phase-4n-second-pilot", 0.1261846080),
                ("phase-4s-treasury-v3", 0.1182479760))  # fmt: skip
 

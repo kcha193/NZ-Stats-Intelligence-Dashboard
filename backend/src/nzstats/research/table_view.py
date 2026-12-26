@@ -36,7 +36,7 @@ from nzstats.research.bank_view import ExcludedClaim
 from nzstats.research.banks import ADAPTERS, BankAdapter, report_kind_of
 from nzstats.research.drafts import DraftAllowlist
 from nzstats.research.public import allowed_document_url
-from nzstats.research.registry import ContentPolicy, Institution
+from nzstats.research.registry import FORECASTS_WORKBOOK, ContentPolicy, Institution
 from nzstats.research.table_context import evidence_texts, stored_context_rejection
 from nzstats.research.table_forecast import INTERPRETER_VERSION
 from nzstats.research.table_reconcile import Reconciliation, reconcile
@@ -46,23 +46,30 @@ from nzstats.research.table_store import (
     load_forecasts,
     load_rejections,
 )
+from nzstats.research.xlsx_anchor import ANCHORED_INTERPRETER_VERSION
 from nzstats.research.xlsx_anz import INTERPRETER_VERSION as XLSX_INTERPRETER
 from nzstats.research.xlsx_anz import MAPPED_INTERPRETER_VERSION as XLSX_MAPPED_INTERPRETER
+from nzstats.research.xlsx_llm import AUTONOMOUS_INTERPRETER_VERSION
 
 _VERSIONS = (
-    "SELECT e.id AS extraction_id, v.id AS version_id, v.title, v.acquisition, v.superseded_at, v.purged_at,"
+    "SELECT e.id AS extraction_id, e.interpreter_version, v.id AS version_id, v.title, v.acquisition, v.superseded_at, v.purged_at,"
     " p.canonical_url, p.published_on, p.current_version_id, p.duplicate_of_id, i.key AS institution"
     " FROM research_table_extraction e JOIN research_document_version v ON v.id = e.version_id"
     " JOIN research_publication p ON p.id = v.publication_id"
     " JOIN research_institution i ON i.id = p.institution_id"
     " WHERE e.id = (SELECT MAX(id) FROM research_table_extraction WHERE version_id = e.version_id)"
-    " AND e.interpreter_version IN (?, ?, ?)"
+    " AND e.interpreter_version IN (?, ?, ?, ?, ?)"
     " ORDER BY v.id"
 )
 _QUOTE_MAX = 300
 # The current interpreter of each stored format: a PDF's tables (Phase 4AF) and ANZ's forecasts workbook (Phase 4AP),
 # read without or with the owner's canonical series mapping (Phase 4AR).
-CURRENT_INTERPRETERS = (INTERPRETER_VERSION, XLSX_INTERPRETER, XLSX_MAPPED_INTERPRETER)
+# Phase 4AT adds the reader whose columns are proven by their own history; it uses no model and needs no such permission.
+# Phase 4AS adds the autonomous, model-verified workbook interpreter; its figures need the workbook model permission.
+CURRENT_INTERPRETERS = (
+    INTERPRETER_VERSION, XLSX_INTERPRETER, XLSX_MAPPED_INTERPRETER, AUTONOMOUS_INTERPRETER_VERSION,
+    ANCHORED_INTERPRETER_VERSION,
+)  # fmt: skip
 _UNRESOLVED = frozenset(
     {"units_mismatch", "horizon_mismatch", "attribution_mismatch", "ambiguous_or_unsupported"}
 )
@@ -119,11 +126,14 @@ def _normalized(
     context = " ".join((f.evidence.get("document_title") or "", *evidence_texts(f.evidence)))
     adjustment = derive_adjustment(f.label, context)
     label = canonical_label(f.label, adjustment)
+    # An undated workbook is dated by the one "as at" date its own sheet prints, and says so (Phase 4AT).
+    as_at = f.evidence.get("as_at")
+    dated_as_at = not row["published_on"] and isinstance(as_at, str)
     out = ForecastOut(
         summary_id=-f.extraction_id,  # negative: a table extraction, never a summary
         institution=InstitutionOut(key=inst.key, name=inst.name, kind=inst.kind),
         document_title=row["title"],
-        published_on=row["published_on"],
+        published_on=as_at if dated_as_at else row["published_on"],
         indicator=f.indicator,
         indicator_label=label,
         horizon=f.horizon,
@@ -146,6 +156,7 @@ def _normalized(
         adjustment=adjustment,
         adjustment_conflict=adjustment_conflicts(f.label, context),
         extraction_method="table",
+        date_basis="as_at" if dated_as_at else "published",
         verifier_version=f.interpreter_version,
         raw_value=float(f.value),
     )
@@ -169,6 +180,10 @@ def table_forecasts(
         if not _shown(row, inst):
             continue
         assert inst is not None
+        if row["interpreter_version"] == AUTONOMOUS_INTERPRETER_VERSION and inst.llm_refusal(
+            hosted=False, acquisition=row["acquisition"], document=FORECASTS_WORKBOOK
+        ):
+            continue  # model-verified figures leave the view as soon as the workbook model permission is withdrawn
         stored = load_forecasts(conn, row["version_id"])
         mine = [c for c in claims if c.document_version_id == row["version_id"]]
         found = reconcile(stored, mine)
@@ -206,6 +221,15 @@ def table_forecasts(
             else:
                 excluded.append(ExcludedClaim(inst.key, -f.extraction_id, path, code, None))  # type: ignore[arg-type]
     return usable, excluded, recs
+
+
+def _withdrawn(
+    conn: sqlite3.Connection, version_id: int, row: sqlite3.Row, inst: Institution
+) -> bool:
+    """Whether the latest extraction is model-verified and the workbook model permission no longer allows it."""
+    return latest_interpreter(conn, version_id) == AUTONOMOUS_INTERPRETER_VERSION and bool(
+        inst.llm_refusal(hosted=False, acquisition=row["acquisition"], document=FORECASTS_WORKBOOK)
+    )
 
 
 def _table_state(
@@ -279,6 +303,8 @@ def document_states(
             out.append(DocumentState(inst.key, vid, row["published_on"], "not_read"))
             continue
         tables = _table_state(conn, vid, summary_read=vid in read_versions)
+        if _withdrawn(conn, vid, row, inst):
+            tables = "stale"  # model-verified tables whose workbook permission was withdrawn are not a reading
         if tables == "stale":
             state = "not_read"
         elif tables == "incomplete":

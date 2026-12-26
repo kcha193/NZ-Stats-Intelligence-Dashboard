@@ -28,7 +28,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Context, Decimal, InvalidOperation
 from typing import Any
@@ -82,6 +83,26 @@ _MIN_EXPONENT, _MAX_EXPONENT = (
     -30,
     15,
 )  # a rate or growth figure is never outside this (a computed zero may be ~1e-17)
+
+
+@dataclass(frozen=True)
+class HistoryAnchor:
+    """The official series a column's own history reproduced exactly (Phase 4AT, `xlsx_anchor`)."""
+
+    measure: str
+    series: str
+    release: str
+    quarters: int
+    first: str
+    last: str
+    label: str
+    as_at: str | None
+
+    def evidence(self) -> dict[str, Any]:
+        return {
+            "measure": self.measure, "series": self.series, "release": self.release, "matched": self.quarters,
+            "compared": self.quarters, "first": self.first, "last": self.last, "label": self.label,
+        }  # fmt: skip
 
 
 def _a1(row: int, col: int) -> str:
@@ -283,13 +304,18 @@ def _entry_matches(
     )
 
 
-def _evidence_unit(sheet: XSheet, evidence: UnitEvidence, last_row: int) -> str | None:
+def _evidence_unit(
+    sheet: XSheet, evidence: UnitEvidence, last_row: int, indicator: str
+) -> str | None:
     """`percent` when the cited cell is a note below the table on this sheet (so the context rule reads it too), says
-    exactly what was reviewed, and names percent alone."""
+    exactly what was reviewed, and names percent alone. For the OCR (Phase 4AS, model mappings only) the note must
+    also name the OCR and no other indicator, so a general unit note never becomes the OCR's unit."""
     at = cell_position(evidence.cell)
     below = at is not None and at[0] > last_row
     cell = None if not below or evidence.sheet != sheet.position else sheet.cells.get(at)
     if cell is None or cell.kind != "text" or _norm(cell.text) != _norm(evidence.text):
+        return None
+    if indicator == "ocr" and _indicator(cell.text) != {"ocr"}:
         return None
     return "percent" if unit_of_text(cell.text) == ("percent", None) else None
 
@@ -303,8 +329,13 @@ def mapping_from_positions(
     unit_evidence: tuple[int, str] | None,
     sheet_context: Sequence[tuple[int, str]],
     published: tuple[str, int, str] | None,
+    reviewer: str = "owner",
+    unit_evidence_for: Mapping[str, tuple[int, str]] | None = None,
 ) -> bytes:
     """The owner's mapping file, built from positions only: every text in it is copied from the workbook here.
+
+    Phase 4AS: `reviewer="model"` builds the same mapping from a verified model selection (`xlsx_llm`), and
+    `unit_evidence_for` gives a unit note per indicator (unemployment, or the OCR for a model mapping).
 
     `series`: (indicator, sheet, block, column letters, basis). `unit_evidence`: (sheet, A1) of the unemployment
     unit note. `sheet_context`: (sheet, classification). `published`: (YYYY-MM-DD, sheet, A1) or None.
@@ -326,15 +357,14 @@ def mapping_from_positions(
             "indicator": indicator, "basis": basis, "sheet": position, "sheet_name": sheet.name, "block": block,
             "block_title": blocks[col][1], "column": column, "unit_header": _header(sheet, col), "unit_evidence": None,
         }  # fmt: skip
-        if indicator == "unemployment" and unit_evidence is not None:
-            text = _text_at(wb, *unit_evidence)
+        cited = (unit_evidence_for or {}).get(indicator) or (
+            unit_evidence if indicator == "unemployment" else None
+        )
+        if cited is not None:
+            text = _text_at(wb, *cited)
             if text is None:
                 raise invalid_position()
-            entry["unit_evidence"] = {
-                "sheet": unit_evidence[0],
-                "cell": unit_evidence[1],
-                "text": text,
-            }
+            entry["unit_evidence"] = {"sheet": cited[0], "cell": cited[1], "text": text}
         entries.append(entry)
     if unit_evidence is not None and not any(e["indicator"] == "unemployment" for e in entries):
         raise MappingRefused("mapping_invalid")
@@ -354,7 +384,7 @@ def mapping_from_positions(
             raise invalid_position()
         published_on = {"date": day, "sheet": position, "cell": a1, "text": text}
     doc = {
-        "schema": SCHEMA, "workbook_sha256": workbook_sha256, "reviewer": "owner", "decided_on": decided_on,
+        "schema": SCHEMA, "workbook_sha256": workbook_sha256, "reviewer": reviewer, "decided_on": decided_on,
         "published_on": published_on, "series": entries, "sheet_context": context,
     }  # fmt: skip
     raw = (json.dumps(doc, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode()
@@ -369,6 +399,7 @@ def interpret_anz_workbook(
     document_title: str,
     workbook_sha256: str,
     mapping: AnzMapping | None = None,
+    anchors: Mapping[tuple[int, int], HistoryAnchor] | None = None,
 ) -> tuple[tuple[TableForecast, ...], tuple[Rejection, ...]]:
     if mapping is not None and (code := mapping_refusal(mapping, wb, workbook_sha256)):
         raise MappingRefused(code)
@@ -418,7 +449,7 @@ def interpret_anz_workbook(
                 forecasts_or_code = _column(
                     sheet, col, block, title, rows, legend, vintage, others,
                     publisher_names=publisher_names, document_title=document_title, workbook_sha256=workbook_sha256,
-                    reviewed=(mapping, entry),
+                    reviewed=(mapping, entry), anchor=(anchors or {}).get((sheet.position, col)),
                 )  # fmt: skip
                 for item in forecasts_or_code:
                     (forecasts if isinstance(item, TableForecast) else rejections).append(item)
@@ -466,6 +497,7 @@ def _column(
     document_title: str,
     workbook_sha256: str,
     reviewed: tuple[AnzMapping, MappingEntry] | None = None,
+    anchor: HistoryAnchor | None = None,
 ) -> list[TableForecast | Rejection]:
     at = (sheet.position, block, None, col)
     header = _header(sheet, col)
@@ -496,7 +528,7 @@ def _column(
                 "decided_on": mapping.decided_on,
             }
         if entry.unit_evidence is not None and code is None:
-            stated = _evidence_unit(sheet, entry.unit_evidence, rows[-1][0])
+            stated = _evidence_unit(sheet, entry.unit_evidence, rows[-1][0], indicator)
             if stated is None:
                 return [
                     Rejection("unit_unstated", *at)
@@ -506,6 +538,11 @@ def _column(
             unit = stated
             ev = entry.unit_evidence
             provenance["unit_evidence"] = {"sheet": ev.sheet, "cell": ev.cell, "text": ev.text}
+    if anchor is not None:
+        if unit is None and code is None:
+            unit = "percent"  # proven: the history equals an official percentage at every compared quarter
+        provenance["history_anchor"] = anchor.evidence()
+        provenance["as_at"] = anchor.as_at
     if unit is None:
         return [Rejection(code or "unit_unstated", *at)]
     tail = _forecast_rows(sheet, col, rows)

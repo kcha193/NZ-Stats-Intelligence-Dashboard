@@ -131,8 +131,9 @@ function RankingView({ r }: { r: Ranking }) {
 /** The dashboard with each indicator's official Stats NZ figures, for outcomes the Outlook checks forecasts against. */
 const OFFICIAL_PAGES: Record<string, string> = { cpi_inflation: "/inflation", gdp: "/gdp", unemployment: "/labour-market" };
 
-function Evaluation({ data, indicator }: { data: ForecastEvaluation; indicator: string }) {
+export function Evaluation({ data, indicator }: { data: ForecastEvaluation; indicator: string }) {
   const theme = useChartTheme();
+  const errorsId = useId(); // shown on one page for published research and for the banks
   const name = NAMES[indicator] ?? indicator.replace(/_/g, " ");
   if (data.state === "no_official_series") {
     return <Empty>{data.unavailable_reason ?? `No official ${name} series is ingested here, so these forecasts are not checked against outcomes.`} Nothing is estimated in its place.</Empty>;
@@ -155,8 +156,8 @@ function Evaluation({ data, indicator }: { data: ForecastEvaluation; indicator: 
       {matched.length === 0 ? <Empty>No forecast has an official outcome yet.</Empty> : scored.length === 0 ? (
         <Empty>First-published outcomes are unverified. Stored outcomes remain available below; first-published errors and accuracy statistics are not scored.</Empty>
       ) : (
-        <figure aria-labelledby="errors-title" className="mt-4">
-          <figcaption id="errors-title" className="text-sm font-medium">Forecast minus first-published outcome</figcaption>
+        <figure aria-labelledby={errorsId} className="mt-4">
+          <figcaption id={errorsId} className="text-sm font-medium">Forecast minus first-published outcome</figcaption>
           <EChart option={errorOption(scored, theme)} height={forecastChartHeight(names.size)}
             ariaLabel={`Forecast errors: ${scored.map((e) => `${e.forecast.institution.name} ${e.target_label} ${pp(e.error_first)} points`).join("; ")}.`} />
           <p className="text-xs text-muted-foreground">Right of zero: the forecast was too high. Left: too low.</p>

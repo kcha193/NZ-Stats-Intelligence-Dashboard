@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockApi, renderWithProviders } from "@/test/mockApi";
+import evaluationGdp from "@/test/fixtures/research_synthetic_evaluation_gdp.json";
 import { BankEvidence } from "./BankEvidence";
 import { BankHealth } from "./BankHealth";
 import { BankOutlook } from "./BankOutlook";
@@ -34,6 +35,25 @@ describe("BankEvidence", () => {
     expect(within(dialog).getByText("verify-5")).toBeInTheDocument();
     expect(within(dialog).getByText("forecasts[3]")).toBeInTheDocument();
     expect(within(dialog).getByText(/automated checks, not a person/i)).toBeInTheDocument();
+  });
+
+  it("says when the date is the document's own as-at date, and how history confirmed the column", () => {
+    const f = { ...CPI_A, summary_id: -4, published_on: "2026-09-01" };
+    renderWithProviders(
+      <BankEvidence item={bankForecast(f, { extraction_method: "table", date_basis: "as_at", verifier_version: "xlsx-example-anchored" })} onClose={() => {}} />,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("As at (no publication date stated)")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Published")).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/past figures match the official Stats NZ series/)).toBeInTheDocument();
+  });
+
+  it("says that AI models chose the column when they did, though the figure came from the table", () => {
+    const f = { ...CPI_A, summary_id: -5 };
+    renderWithProviders(<BankEvidence item={bankForecast(f, { extraction_method: "table", verifier_version: "xlsx-example-llm" })} onClose={() => {}} />);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/AI models on this computer chose the column/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/No AI was used/)).not.toBeInTheDocument();
   });
 
   it("says a table figure was read directly from the report's table, not by an AI, and escapes its text", () => {
@@ -134,5 +154,77 @@ describe("BankOutlook, all sections", () => {
     expect(screen.getByRole("heading", { name: "Where banks disagree" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Revisions" })).toBeInTheDocument();
     expect(await screen.findByRole("table", { name: /source health/i })).toBeInTheDocument();
+  });
+
+  it("compares the banks' forecasts with official outcomes for the chosen indicator", async () => {
+    mockApi({ ...routes(), [`${BASE}/evaluation?indicator=gdp`]: evaluationGdp, [`${BASE}/evaluation`]: evaluationGdp });
+    renderWithProviders(<BankOutlook />);
+    await userEvent.click(await screen.findByRole("radio", { name: "GDP" }));
+    expect(await screen.findByRole("heading", { name: "Against official figures" })).toBeInTheDocument();
+    expect(await screen.findByText(/matched to an official outcome/)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Official GDP figures/ })).toHaveAttribute("href", "/gdp");
+  });
+
+  it("shows figures held back only because a newer report was not read, apart from the current ones", async () => {
+    const earlier = bankForecast(
+      { ...CPI_A, summary_id: -7, value: 1.7, horizon: "year to September 2027", published_on: "2026-09-01" },
+      { claim_path: "tables[7:0]", extraction_method: "table", date_basis: "as_at" },
+    );
+    const reason = "SYNTHETIC reason: a newer report was not read.";
+    mockApi({
+      ...routes(),
+      [`${BASE}/forecasts`]: {
+        ...FORECASTS,
+        forecasts: [...FORECASTS.forecasts, earlier],
+        excluded: [{ institution_key: "example_a", summary_id: -7, claim_path: "tables[7:0]", code: "newer_report_not_read", reason }],
+      },
+    });
+    renderWithProviders(<BankOutlook />);
+    const table = await screen.findByRole("table", { name: /not confirmed as current/i });
+    const row = within(table).getByRole("row", { name: /September 2027/ });
+    expect(within(row).getByText("1.7%")).toBeInTheDocument();
+    expect(within(row).getByText("As at 1 Sep 2026")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "CPI inflation forecasts" })).queryByText("1.7%")).not.toBeInTheDocument();
+    await userEvent.click(within(row).getByRole("button", { name: /1\.7%/ }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("lists only the newest held-back figure for a measure and period, not the vintages it replaced", async () => {
+    const at = (summary_id: number, value: number, published_on: string, horizon = "year to September 2027") =>
+      bankForecast({ ...CPI_A, summary_id, value, horizon, published_on }, { claim_path: "tables[7:0]", extraction_method: "table" });
+    const held = [at(-7, 1.7, "2026-06-01"), at(-8, 1.9, "2026-09-01"), at(-7, 2.6, "2026-06-01", "year to June 2028")].map((f, i) => ({ ...f, claim_path: `tables[${i}]` }));
+    mockApi({
+      ...routes(),
+      [`${BASE}/forecasts`]: {
+        ...FORECASTS,
+        forecasts: [...FORECASTS.forecasts, ...held],
+        excluded: held.map((f) => ({ institution_key: "example_a", summary_id: f.forecast.summary_id, claim_path: f.claim_path, code: "newer_report_not_read", reason: "SYNTHETIC" })),
+      },
+    });
+    renderWithProviders(<BankOutlook />);
+    const table = await screen.findByRole("table", { name: /not confirmed as current/i });
+    expect(within(table).getByText("1.9%")).toBeInTheDocument();
+    expect(within(table).queryByText("1.7%")).not.toBeInTheDocument();
+    expect(within(table).getByText("2.6%")).toBeInTheDocument(); // the only figure for its period stays
+  });
+
+  it("does not present a figure left out for any other reason as an earlier forecast", async () => {
+    mockApi({
+      ...routes(),
+      [`${BASE}/forecasts`]: {
+        ...FORECASTS,
+        excluded: [{ institution_key: "example_a", summary_id: 1, claim_path: "forecasts[0]", code: "conflicting_forecasts", reason: "SYNTHETIC" }],
+      },
+    });
+    renderWithProviders(<BankOutlook />);
+    await screen.findByRole("heading", { name: "Revisions" });
+    expect(screen.queryByText(/not confirmed as current/i)).not.toBeInTheDocument();
+  });
+
+  it("offers every indicator the analysis covers, house prices included", async () => {
+    mockApi(routes());
+    renderWithProviders(<BankOutlook />);
+    await userEvent.click(await screen.findByRole("radio", { name: "House prices" }));
+    expect(screen.getByText(/No bank forecast for this indicator yet/)).toBeInTheDocument();
   });
 });

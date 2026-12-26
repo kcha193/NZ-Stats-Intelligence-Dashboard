@@ -84,28 +84,42 @@ def chart_quarter(label: str) -> str:
 def check_page_charts(page: ReleasePage, data: Mapping[str, Mapping[str, float]]) -> int:
     """Each growth chart on the release page must equal its published series at every quarter it shows.
 
+    A chart is identified by what it states (one row, labelled "Quarterly growth (%)" or "Annual growth (%)", by
+    "Quarter"), not by its title: Stats NZ retitled both in the September 2026 release. The "Updated ..." revision
+    table has other row labels and is not one. Every chart with the label is checked; none at all is a layout change.
+
     Returns the number of values compared. This is the guard against labelling annual average growth (the page's
     "Annual growth") as the annual change of a quarter, or the reverse.
     """
     compared = 0
+    tables = [list(csv.reader(io.StringIO(c.csv.strip()))) for c in page.charts]
     for title, key in PAGE_CHARTS.items():
-        chart = next((c for c in page.charts if c.title.strip() == title), None)
-        if chart is None:
+        charts = [
+            rows
+            for rows in tables
+            if len(rows) == 2 and rows[0][:1] == ["Quarter"] and rows[1][:1] == [f"{title} (%)"]
+        ]
+        if not charts:
             layout(f"GDP release page has no {title!r} chart")
-        rows = list(csv.reader(io.StringIO(chart.csv.strip())))
-        if len(rows) != 2 or len(rows[0]) != len(rows[1]) or len(rows[0]) < 5:
-            layout(f"GDP {title!r} chart layout changed")
-        published = data.get(key, {})
-        for label, text in zip(rows[0][1:], rows[1][1:], strict=True):
-            quarter = chart_quarter(label)
-            try:
-                shown = float(text)
-            except ValueError:
-                layout(f"GDP {title!r} chart value is not a number")
-            if quarter not in published or abs(published[quarter] - shown) > 1e-9:
-                fail(f"GDP {title!r} chart does not match {key} at {quarter}")
-            compared += 1
+        for rows in charts:
+            compared += _check_chart(title, key, rows, data.get(key, {}))
     return compared
+
+
+def _check_chart(
+    title: str, key: str, rows: list[list[str]], published: Mapping[str, float]
+) -> int:
+    if len(rows[0]) != len(rows[1]) or len(rows[0]) < 5:
+        layout(f"GDP {title!r} chart layout changed")
+    for label, text in zip(rows[0][1:], rows[1][1:], strict=True):
+        quarter = chart_quarter(label)
+        try:
+            shown = float(text)
+        except ValueError:
+            layout(f"GDP {title!r} chart value is not a number")
+        if quarter not in published or abs(published[quarter] - shown) > 1e-9:
+            fail(f"GDP {title!r} chart does not match {key} at {quarter}")
+    return len(rows[0]) - 1
 
 
 def _rows(raw: bytes) -> list[dict[str, str]]:

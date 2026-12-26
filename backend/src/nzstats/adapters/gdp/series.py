@@ -264,7 +264,7 @@ RECONCILE = {
     "gdp.production.cv.nsa.pct_annual_avg": ("gdp.production.cv.nsa", "annual_avg"),
     "gdp.expenditure.cv.sa.pct_qoq": ("gdp.expenditure.cv.sa", "qoq"),
 }
-# Release page chart title → the published series it must equal at every common quarter.
+# Release page chart row label (without its " (%)") → the published series it must equal at every common quarter.
 PAGE_CHARTS = {
     "Quarterly growth": "gdp.production.cv.sa.pct_qoq",
     "Annual growth": "gdp.production.cv.nsa.pct_annual_avg",

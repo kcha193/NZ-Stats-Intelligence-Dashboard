@@ -38,6 +38,8 @@ export type BankForecast = {
   document_version_id: number;
   /** How the figure was read: a checked model claim, or read directly from a table in the PDF (Phase 4AF). */
   extraction_method: "llm_verified" | "table";
+  /** Whether `forecast.published_on` is the publication date or the document's own printed "as at" date (Phase 4AT). */
+  date_basis: "published" | "as_at";
 };
 export type BankExclusion = {
   institution_key: string;

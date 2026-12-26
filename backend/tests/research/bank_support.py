@@ -51,6 +51,31 @@ def assert_anz_holds_only_the_personal_scope(inst: Institution) -> None:
     assert (inst.approved_by, inst.approved_on, inst.approval_note) == (None, None, None)
     assert inst.llm_processing is LlmProcessing.DENIED
     assert inst.llm_refusal(hosted=True) is not None and inst.llm_refusal(hosted=False) is not None
+    # Phase 4AS: a loopback model may read the hand-imported forecasts workbook, and no other ANZ document.
+    from nzstats.research.registry import FORECASTS_WORKBOOK, LlmLocalWorkbook
+
+    assert inst.llm_local_workbook is LlmLocalWorkbook.APPROVED
+    assert inst.llm_refusal(hosted=False, acquisition="manual", document=FORECASTS_WORKBOOK) is None
+    assert (
+        inst.llm_refusal(hosted=True, acquisition="manual", document=FORECASTS_WORKBOOK) is not None
+    )
+    for acquisition, document in (
+        ("manual", None),
+        ("manual", "report"),
+        ("crawl", FORECASTS_WORKBOOK),
+    ):
+        assert (
+            inst.llm_refusal(hosted=False, acquisition=acquisition, document=document) is not None
+        )
+    workbook_note = inst.llm_local_workbook_note.split("Not covered:", 1)[1]
+    for excluded in (
+        "ANZ PDFs",
+        "any hosted model",
+        "automated fetching",
+        "scheduling",
+        "snapshots",
+    ):
+        assert excluded in workbook_note, excluded
     assert inst.public_display is PublicDisplay.NONE and inst.public_display_approved_by is None
     assert inst.private_display is PrivateDisplay.NONE and inst.private_display_approved_by is None
     assert inst.display_level().value == "none" and inst.private_display_level().value == "none"

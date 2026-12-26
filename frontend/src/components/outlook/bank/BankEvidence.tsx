@@ -19,6 +19,8 @@ export function BankEvidence({ item, onClose }: { item: BankForecast; onClose: (
   const unit = UNIT_LABELS[f.unit ?? ""] ?? f.unit ?? "";
   const kind = KIND_LABELS[item.report_kind] ?? "quarterly outlook";
   const isTable = item.extraction_method === "table";
+  const modelChosen = isTable && item.verifier_version.endsWith("-llm");
+  const matchedHistory = isTable && item.verifier_version.endsWith("-anchored");
 
   useEffect(() => {
     const returnTo = opener.current;
@@ -55,7 +57,7 @@ export function BankEvidence({ item, onClose }: { item: BankForecast; onClose: (
   const rows: [string, string][] = [
     ["Report", f.document_title],
     ["Report type", kind],
-    ["Published", formatCivilDate(f.published_on)],
+    [item.date_basis === "as_at" ? "As at (no publication date stated)" : "Published", formatCivilDate(f.published_on)],
     ["Measure", item.measure],
     ["Period", f.horizon],
     ["Forecast", f.value === null || f.value === undefined ? "No number stated" : formatForecastValue(f.value, unit)],
@@ -64,7 +66,11 @@ export function BankEvidence({ item, onClose }: { item: BankForecast; onClose: (
     ["Forecast made by", item.forecast_author ?? "not stated"],
     [
       "Read by",
-      isTable ? "Read directly from a table in the report. No AI was used." : "An AI reading of the report, then checked automatically.",
+      !isTable
+        ? "An AI reading of the report, then checked automatically."
+        : modelChosen
+          ? "Read directly from a table in the report. AI models on this computer chose the column, and automatic rules checked the choice."
+          : "Read directly from a table in the report. No AI was used.",
     ],
   ];
   return (
@@ -102,7 +108,9 @@ export function BankEvidence({ item, onClose }: { item: BankForecast; onClose: (
           <dt className="text-muted-foreground">{isTable ? "Reader" : "Checker"}</dt><dd><span>{item.verifier_version}</span></dd>
           <dt className="text-muted-foreground">Result</dt>
           <dd>
-            {isTable
+            {matchedHistory
+              ? "The column's past figures match the official Stats NZ series quarter by quarter, which confirms its measure, unit and periods. The forecast itself is the bank's own."
+              : isTable
               ? "The figure, period and unit are taken as printed in the table. No person has checked it, and a table can be misread."
               : "No automated issue detected. Automated checks, not a person, produced this result, and they can miss errors."}
           </dd>
