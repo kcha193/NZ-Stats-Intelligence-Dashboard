@@ -51,7 +51,7 @@ from nzstats.research.xlsx_anz import (
 )
 from nzstats.research.xlsx_cells import WorkbookCells, XSheet
 from nzstats.research.xlsx_llm import _HEADLINE_WORDS, _words, dates_in
-from nzstats.research.xlsx_mapping import parse_mapping
+from nzstats.research.xlsx_mapping import MappingRefused, parse_mapping
 from nzstats.store.repo import list_vintages, vintage_points
 
 ANCHORED_INTERPRETER_VERSION = "xlsx-anz-6-anchored"
@@ -286,15 +286,20 @@ def interpret_by_history(
         return AnchoredResult((), _unanchored(columns, set()), decisions, None)
 
     names = {s.position: s for s in wb.sheets}
-    raw = mapping_from_positions(
-        wb, workbook_sha256=workbook_sha256, decided_on=run_on.isoformat(), reviewer="history",
-        series=[(MEASURES[key].indicator, sheet, _blocks(names[sheet])[0][col][0], _a1(1, col)[:-1],
-                 MEASURES[key].basis) for (sheet, col), (key, _) in chosen.items()],
-        unit_evidence=None, published=None,
-        # Rules 3 and 4 have ruled out a variant sheet, so an unlisted word in its name is an editorial title.
-        sheet_context=[(s, "editorial") for s in sorted({s for s, _ in chosen})],
-    )  # fmt: skip
-    mapping = parse_mapping(raw)
+    try:
+        raw = mapping_from_positions(
+            wb, workbook_sha256=workbook_sha256, decided_on=run_on.isoformat(), reviewer="history",
+            series=[(MEASURES[key].indicator, sheet, _blocks(names[sheet])[0][col][0], _a1(1, col)[:-1],
+                     MEASURES[key].basis) for (sheet, col), (key, _) in chosen.items()],
+            unit_evidence=None, published=None,
+            # Rules 3 and 4 have ruled out a variant sheet, so an unlisted word in its name is an editorial title.
+            sheet_context=[(s, "editorial") for s in sorted({s for s, _ in chosen})],
+        )  # fmt: skip
+        mapping = parse_mapping(raw)
+    except MappingRefused as exc:
+        # Text no mapping may hold, such as an overlong title: the workbook is refused and the caller carries on.
+        decisions |= dict.fromkeys((key for key, _ in chosen.values()), exc.code)
+        return AnchoredResult((), _unanchored(columns, set()), decisions, None)
     forecasts, rejections = interpret_anz_workbook(
         wb, publisher_names=publisher_names, document_title=document_title, workbook_sha256=workbook_sha256,
         mapping=mapping, anchors={at: anchor for at, (_, anchor) in chosen.items()},

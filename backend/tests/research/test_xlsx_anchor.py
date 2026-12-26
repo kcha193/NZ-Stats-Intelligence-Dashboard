@@ -301,3 +301,11 @@ def test_a_date_note_may_say_how_the_date_came_about(word):
 def test_a_date_note_with_any_other_word_still_refuses(word):
     result = read(workbook(notes=(LEGEND, f"{word} data as at 5 November 2026")))
     assert result.forecasts == () and result.decisions[GDP_Q] != "accepted"
+
+
+def test_a_title_too_long_for_a_mapping_is_a_refusal_never_an_exception():
+    """The import hook always runs this reader, so an odd workbook must not stop an import."""
+    result = read(workbook(growth_blocks(title="Real GDP " + "growth " * 400)))
+    assert result.forecasts == () and result.mapping_sha256 is None
+    assert result.decisions[GDP_Q] == result.decisions[CPI_A] == "mapping_invalid"
+    assert {r.code for r in result.rejections} == {"not_history_anchored"}
