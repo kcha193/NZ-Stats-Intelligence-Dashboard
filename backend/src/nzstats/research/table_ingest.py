@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
+from nzstats.clock import AKL, from_utc_iso
 from nzstats.domain import IngestError
 from nzstats.research.banks import ADAPTERS, BankAdapter
 from nzstats.research.extract import ExtractionLimits
@@ -37,8 +38,18 @@ from nzstats.research.local_model import JsonModel
 from nzstats.research.registry import FORECASTS_WORKBOOK, ContentPolicy, Institution
 from nzstats.research.table_forecast import TableForecast, interpret
 from nzstats.research.table_grid import find_tables
-from nzstats.research.table_store import ExtractionSuperseded, load_forecasts, store_extraction
+from nzstats.research.table_store import (
+    ExtractionSuperseded,
+    latest_interpreter,
+    load_forecasts,
+    store_extraction,
+)
 from nzstats.research.table_words import extract_words, words_sha256
+from nzstats.research.xlsx_anchor import (
+    ANCHORED_INTERPRETER_VERSION,
+    interpret_by_history,
+    official_history,
+)
 from nzstats.research.xlsx_anz import INTERPRETER_VERSION as XLSX_INTERPRETER
 from nzstats.research.xlsx_anz import MAPPED_INTERPRETER_VERSION as XLSX_MAPPED_INTERPRETER
 from nzstats.research.xlsx_anz import interpret_anz_workbook, mapping_from_positions
@@ -56,7 +67,7 @@ from nzstats.sources.artifacts import ArtifactStore, valid_rel
 log = logging.getLogger(__name__)
 
 _VERSION = (
-    "SELECT v.id, v.title, p.canonical_url, v.format, v.purged_at, v.acquisition, i.key, a.path, a.sha256 AS raw_sha256"
+    "SELECT v.id, v.title, p.canonical_url, v.format, v.fetched_at, v.purged_at, v.acquisition, i.key, a.path, a.sha256 AS raw_sha256"
     " FROM research_document_version v JOIN research_publication p ON p.id = v.publication_id"
     " JOIN research_institution i ON i.id = p.institution_id"
     " LEFT JOIN raw_artifact a ON a.id = v.raw_artifact_id WHERE v.id = ?"
@@ -373,6 +384,9 @@ class AutoIngestResult:
     verifier_model: str | None = None
 
 
+_PROVEN_STAYS = "figures proven against official history stay current"
+_OWNER_STAYS = "the owner's confirmed figures stay current"
+_NOTHING_PROVEN = "no column's history matches an official series"
 _NOTHING_ACCEPTED = "no figure accepted; the earlier extraction stays current"
 
 
@@ -420,6 +434,8 @@ def auto_extract_version_tables(
     extraction as it was. The model never writes: this function does, inside the store's own transaction.
     """
     models = {"identifier_model": identifier.model, "verifier_model": verifier.model}
+    if latest_interpreter(conn, version_id) == ANCHORED_INTERPRETER_VERSION:
+        return AutoIngestResult("refused", _PROVEN_STAYS, **models)
     reason, row, inst, body = _checked_version(conn, version_id, artifacts, registry, adapters)
     if reason or row is None or inst is None or body is None:
         return AutoIngestResult("refused", reason or "unknown institution", **models)
@@ -480,5 +496,74 @@ def auto_extract_version_tables(
         return AutoIngestResult("refused", _SUPERSEDED, **summary)
     except sqlite3.IntegrityError:
         log.warning("autonomous figures for version %s were refused by the store", version_id)
+        return AutoIngestResult("refused", "purged", **summary)
+    return AutoIngestResult("stored" if stored is not None else "unchanged", None, **summary)
+
+
+# ---- Phase 4AT: columns proven by their own history (interpreter `xlsx-anz-6-anchored`) -----------------------------
+
+
+def anchor_extract_version_tables(
+    conn: sqlite3.Connection,
+    version_id: int,
+    artifacts: ArtifactStore,
+    registry: Mapping[str, Institution],
+    now: datetime,
+    *,
+    dry_run: bool = False,
+    isolate: bool | None = None,
+    adapters: Mapping[str, BankAdapter] = ADAPTERS,
+) -> AutoIngestResult:
+    """Store the forecasts of every workbook column whose history reproduces an official series (`xlsx_anchor`).
+
+    No model, no owner step and no request: the workbook is read under the same local, deterministic permission as
+    `extract_version_tables`, and compared with the Stats NZ vintages stored when the document was imported. A run that
+    proves nothing stores nothing, and figures the owner confirmed are never replaced.
+    """
+    reason, row, inst, body = _checked_version(conn, version_id, artifacts, registry, adapters)
+    if reason or row is None or inst is None or body is None:
+        return AutoIngestResult("refused", reason or "unknown institution")
+    if row["format"] != "xlsx":
+        return AutoIngestResult("refused", "history matching reads only the forecasts workbook")
+    try:
+        wb = read_cells(body, isolate=isolate)
+    except IngestError as exc:
+        log.warning(
+            "history matching refused for version %s: %s", version_id, exc.error_class.value
+        )
+        return AutoIngestResult("refused", f"workbook could not be read ({exc})")
+    result = interpret_by_history(
+        wb, official=official_history(conn, row["fetched_at"]), document_title=_document_title(row),
+        publisher_names=(inst.name, inst.key, inst.name.removesuffix(" New Zealand")),
+        workbook_sha256=row["raw_sha256"], run_on=from_utc_iso(row["fetched_at"]).astimezone(AKL).date(),
+    )  # fmt: skip
+    summary = {
+        "forecasts": len(result.forecasts), "rejections": len(result.rejections),
+        "rejection_codes": tuple(sorted(Counter(r.code for r in result.rejections).items())),
+        "by_indicator": dict(sorted(Counter(f.indicator for f in result.forecasts).items())),
+        "decisions": result.decisions, "mapping_sha256": result.mapping_sha256,
+    }  # fmt: skip
+    if not result.forecasts:
+        return AutoIngestResult("refused", _NOTHING_PROVEN, **summary)
+    if latest_interpreter(conn, version_id) in (XLSX_INTERPRETER, XLSX_MAPPED_INTERPRETER):
+        return AutoIngestResult("refused", _OWNER_STAYS, **summary)
+    if dry_run:
+        return AutoIngestResult("dry_run", None, **summary)
+    # The input is the cells and what each column was proven to be. Which stored release proved it is evidence, not
+    # input: a rerun after an unrelated vintage arrives is `unchanged`.
+    proven = sorted(
+        {(f.page, f.col, f.evidence["history_anchor"]["measure"]) for f in result.forecasts}
+    )
+    identity = json.dumps([ANCHORED_INTERPRETER_VERSION, cells_sha256(wb), proven])
+    try:
+        stored = store_extraction(
+            conn, version_id, now, result.forecasts, result.rejections,
+            words_sha256=hashlib.sha256(identity.encode()).hexdigest(),
+            interpreter_version=ANCHORED_INTERPRETER_VERSION,
+        )  # fmt: skip
+    except ExtractionSuperseded:
+        return AutoIngestResult("refused", _SUPERSEDED, **summary)
+    except sqlite3.IntegrityError:
+        log.warning("proven figures for version %s were refused by the store", version_id)
         return AutoIngestResult("refused", "purged", **summary)
     return AutoIngestResult("stored" if stored is not None else "unchanged", None, **summary)

@@ -1088,7 +1088,53 @@ def _local_models(local: Any) -> tuple[Any, Any]:
     return build_models(local)
 
 
+def _auto_lines(version: int, result: Any) -> None:
+    """Counts, fixed codes and series keys only."""
+    by = ", ".join(f"{k} {n}" for k, n in result.by_indicator.items())
+    head = f"version {version}: {result.status}"
+    if result.reason:
+        head += f" ({result.reason})"
+    _emit(
+        f"{head}, {result.forecasts} figures{f' ({by})' if by else ''}, {result.rejections} rejections"
+    )
+    for key, decision in result.decisions.items():
+        _emit(f"  series {key} {decision}")
+    for code, n in result.rejection_codes:
+        _emit(f"  rejected {code} x{n}")
+
+
+def _tables_history(
+    version: int, settings: Settings, registry: dict[str, Institution], *, dry_run: bool
+) -> bool:
+    """Phase 4AT: columns proven by their own history. True when that settled the version, so no model is needed."""
+    from nzstats.research.table_ingest import anchor_extract_version_tables
+    from nzstats.research.xlsx_anchor import ANCHORED_INTERPRETER_VERSION
+
+    conn = _open(settings)
+    try:
+        result = anchor_extract_version_tables(
+            conn, version, ArtifactStore(settings.raw_dir), registry, utc_now(), dry_run=dry_run
+        )
+    finally:
+        conn.close()
+    _auto_lines(version, result)
+    _emit(
+        f"Interpreter {ANCHORED_INTERPRETER_VERSION}. Compared with stored Stats NZ history on this machine;"
+        " no model was used and nothing was requested."
+    )
+    return result.forecasts > 0
+
+
 def _tables_auto(
+    version: int, settings: Settings, registry: dict[str, Institution], *, dry_run: bool
+) -> int:
+    """History first (Phase 4AT); the local models are asked only when no column's history proves anything."""
+    if _tables_history(version, settings, registry, dry_run=dry_run):
+        return 0
+    return _tables_model(version, settings, registry, dry_run=dry_run)
+
+
+def _tables_model(
     version: int, settings: Settings, registry: dict[str, Institution], *, dry_run: bool
 ) -> int:
     """Phase 4AS: no confirmation code and no owner step. Prints counts, fixed codes, model ids and hashes only."""
@@ -1114,17 +1160,7 @@ def _tables_auto(
         )  # fmt: skip
     finally:
         conn.close()
-    by = ", ".join(f"{k} {n}" for k, n in result.by_indicator.items())
-    head = f"version {version}: {result.status}"
-    if result.reason:
-        head += f" ({result.reason})"
-    _emit(
-        f"{head}, {result.forecasts} figures{f' ({by})' if by else ''}, {result.rejections} rejections"
-    )
-    for key, decision in result.decisions.items():
-        _emit(f"  series {key} {decision}")
-    for code, n in result.rejection_codes:
-        _emit(f"  rejected {code} x{n}")
+    _auto_lines(version, result)
     if result.publication:
         _emit(f"  publication {result.publication}")
     _emit(f"  identifier {result.identifier_model}, verifier {result.verifier_model}, prompts"
@@ -1331,14 +1367,13 @@ def _import(args: argparse.Namespace, settings: Settings, registry: dict[str, In
     _emit("Stored locally only. LLM processing, review and publication are separate decisions.")
     from nzstats.research.registry import LlmLocalWorkbook
 
-    if (
-        file_format == "xlsx"
-        and result.version_id
-        and result.outcome != "unchanged"
-        and (inst.llm_local_workbook is LlmLocalWorkbook.APPROVED)
-    ):
-        # Phase 4AS: an eligible workbook is read and verified at once, with no prompt; a refusal is reported.
-        _tables_auto(result.version_id, settings, registry, dry_run=False)
+    if file_format == "xlsx" and result.version_id and result.outcome != "unchanged":
+        # A workbook is read and verified at once, with no prompt; a refusal is reported. The history check (Phase
+        # 4AT) needs no model; the local models (Phase 4AS) also need the source's workbook approval.
+        if inst.llm_local_workbook is LlmLocalWorkbook.APPROVED:
+            _tables_auto(result.version_id, settings, registry, dry_run=False)
+        else:
+            _tables_history(result.version_id, settings, registry, dry_run=False)
     return 0
 
 

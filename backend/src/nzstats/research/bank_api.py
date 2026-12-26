@@ -79,6 +79,7 @@ def _forecast_out(n: NormalizedForecast) -> BankForecastOut:
         verifier_version=n.verifier_version,
         document_version_id=n.document_version_id,
         extraction_method=n.extraction_method,
+        date_basis=n.date_basis,
     )
 
 

@@ -105,6 +105,8 @@ class BankForecastOut(_Out):
     document_version_id: int
     # How the figure was read: a checked model claim, or read directly from a table in the PDF (Phase 4AF).
     extraction_method: Literal["llm_verified", "table"] = "llm_verified"
+    # `as_at`: the document states no publication date, so its own printed "as at" date stands in (Phase 4AT).
+    date_basis: Literal["published", "as_at"] = "published"
 
 
 class BankComparisonOut(_Out):
