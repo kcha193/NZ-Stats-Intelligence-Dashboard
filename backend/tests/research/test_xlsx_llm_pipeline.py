@@ -387,3 +387,50 @@ def test_importing_without_a_model_says_so_and_stores_no_figures(
     _cli_import(env, tmp_path, monkeypatch)
     assert "autonomous extraction not configured" in capsys.readouterr().out
     assert stored_count(env) == 0
+
+
+# --- Phase 4AU: the runtime is checked before the workbook is read ---------------------------------------------------
+
+
+def _probe(monkeypatch, status):
+    import nzstats.research.local_model as local_model
+
+    monkeypatch.setattr(local_model, "probe_runtime", lambda settings: status)
+    for k, value in LLM_ENV.items():
+        monkeypatch.setenv(k, value)
+
+
+@pytest.mark.parametrize("state", ["unavailable", "model_missing", "context_too_small"])
+def test_a_runtime_that_is_not_ready_refuses_without_an_audit_file(
+    env,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    capsys,
+    state,
+):
+    from nzstats.research.local_model import RuntimeStatus
+
+    v = _cli_import(env, tmp_path, monkeypatch)
+    _probe(monkeypatch, RuntimeStatus(state))
+    capsys.readouterr()
+    assert main(["research", "tables", "auto", str(v)]) == 2
+    assert f"local runtime not ready ({state})" in capsys.readouterr().out
+    assert stored_count(env) == 0
+
+
+def test_tables_runtime_reports_the_state_and_context(env, monkeypatch, capsys):  # noqa: F811
+    from nzstats.research.local_model import RuntimeStatus
+
+    _probe(monkeypatch, RuntimeStatus("ready", 40960))
+    assert main(["research", "tables", "runtime"]) == 0
+    out = capsys.readouterr().out
+    assert "ready" in out and "40960" in out and "local-identifier" in out
+    _probe(monkeypatch, RuntimeStatus("unavailable"))
+    assert main(["research", "tables", "runtime"]) == 1
+
+
+def test_tables_runtime_without_configuration_says_how(env, monkeypatch, capsys):  # noqa: F811
+    for k in LLM_ENV:
+        monkeypatch.delenv(k, raising=False)
+    assert main(["research", "tables", "runtime"]) == 2
+    assert "NZSTATS_TABLE_LLM_BASE_URL" in capsys.readouterr().out

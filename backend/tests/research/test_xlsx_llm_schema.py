@@ -75,8 +75,8 @@ def text(doc):
 
 def test_versions_are_pinned():
     assert (IDENTIFIER_PROMPT_VERSION, VERIFIER_PROMPT_VERSION) == (
-        "anz-series-identify-1",
-        "anz-series-verify-1",
+        "anz-series-identify-2",
+        "anz-series-verify-2",
     )
 
 
@@ -209,3 +209,31 @@ def test_the_json_schemas_are_strict_objects():
         copy.deepcopy(PROPOSAL_SCHEMA)["properties"]["series"]["items"]["additionalProperties"]
         is False
     )
+
+
+def _free_text(node, path="$"):
+    """Every free-text string or list in a JSON schema that has no upper bound."""
+    if isinstance(node, dict):
+        kind = node.get("type")
+        kinds = kind if isinstance(kind, list) else [kind]
+        if "string" in kinds and "enum" not in node and "maxLength" not in node:
+            yield path
+        if "array" in kinds and "maxItems" not in node:
+            yield path
+        for key, value in node.items():
+            yield from _free_text(value, f"{path}.{key}")
+    elif isinstance(node, list):
+        for i, value in enumerate(node):
+            yield from _free_text(value, f"{path}[{i}]")
+
+
+@pytest.mark.parametrize("schema", [PROPOSAL_SCHEMA, VERDICT_SCHEMA])
+def test_the_schema_a_server_enforces_bounds_every_string_and_list(schema):
+    """Phase 4AU: a real 9B model at 12 tokens a second spent minutes on unbounded prose nothing reads."""
+    assert list(_free_text(schema)) == []
+
+
+def test_the_prompt_says_two_bases_in_one_block_are_two_entries():
+    """Phase 4AU: the first real run called q/q and annual columns of one block "ambiguous"."""
+    system, _ = identifier_prompt({})
+    assert "different growth bases" in system and "never ambiguous" in system
