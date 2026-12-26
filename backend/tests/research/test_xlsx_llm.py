@@ -142,7 +142,7 @@ def codes_at(result, sheet, column):
 
 
 def test_versions_are_pinned():
-    assert (AUTONOMOUS_INTERPRETER_VERSION, GATE_VERSION) == ("xlsx-anz-5-llm", "anz-gate-3")
+    assert (AUTONOMOUS_INTERPRETER_VERSION, GATE_VERSION) == ("xlsx-anz-5-llm", "anz-gate-4")
 
 
 def test_agreeing_models_and_a_clean_workbook_store_only_the_canonical_columns():
@@ -164,7 +164,7 @@ def test_agreeing_models_and_a_clean_workbook_store_only_the_canonical_columns()
         and run_info["verifier_model"] == "fake-verifier"
     )
     assert run_info["identifier_prompt"] == "anz-series-identify-1"
-    assert run_info["gate"] == "anz-gate-3" and run_info["verdict"] == "supported"
+    assert run_info["gate"] == "anz-gate-4" and run_info["verdict"] == "supported"
     assert len(run_info["identifier_sha256"]) == 64 and run_info["audit_sha256"] == r.audit_sha256
     assert r.decisions == {"gdp:quarterly": "accepted", "gdp:annual": "accepted",
                            "cpi_inflation:annual": "accepted", "unemployment:quarterly": "accepted"}  # fmt: skip
@@ -526,7 +526,7 @@ def test_an_identical_rerun_gives_the_same_mapping_and_audit():
 
 def test_the_audit_records_every_decision_and_stage():
     r = run()
-    assert r.audit["interpreter"] == "xlsx-anz-5-llm" and r.audit["gate"] == "anz-gate-3"
+    assert r.audit["interpreter"] == "xlsx-anz-5-llm" and r.audit["gate"] == "anz-gate-4"
     assert r.audit["decisions"] == r.decisions
     assert set(r.audit) >= {
         "digest",
@@ -549,3 +549,59 @@ def test_a_truncated_digest_refuses_the_run():
         ]
     )
     assert (r.refusal, r.forecasts) == ("digest_truncated", ())
+
+
+# ---- one bounded retry on disagreement (Phase 4AT) --------------------------------------------------------------------
+
+DISPUTE = {("gdp", "quarterly"): {"independent_choice": None}}
+
+
+def test_a_disagreement_is_tried_once_more_and_a_settled_series_is_accepted():
+    identifier = FakeJsonModel([proposal(), proposal()], model="fake-identifier")
+    verifier = FakeJsonModel([verdict(overrides=DISPUTE), verdict()], model="fake-verifier")
+    r = run(identifier=identifier, verifier=verifier)
+    assert r.decisions["gdp:quarterly"] == "accepted" and r.audit["rounds"] == 2
+    assert len(identifier.calls) == len(verifier.calls) == 2
+    # The second round names the disputed series and never what the verifier chose, so it cannot simply give in.
+    again = identifier.calls[1][1]
+    assert "gdp:quarterly" in again and "independent_choice" not in again
+
+
+def test_a_second_disagreement_is_quarantined_without_a_third_round():
+    identifier = FakeJsonModel([proposal()] * 5, model="fake-identifier")
+    verifier = FakeJsonModel([verdict(overrides=DISPUTE)] * 5, model="fake-verifier")
+    r = run(identifier=identifier, verifier=verifier)
+    assert r.decisions["gdp:quarterly"] == "model_disagreement"
+    assert len(identifier.calls) == len(verifier.calls) == 2
+
+
+def test_an_invalid_response_is_tried_once_more():
+    identifier = FakeJsonModel(["not json", proposal()], model="fake-identifier")
+    r = run(identifier=identifier)
+    assert r.refusal is None and r.audit["rounds"] == 2 and r.forecasts
+
+
+def test_two_invalid_responses_refuse_the_run():
+    identifier = FakeJsonModel(["not json"] * 5, model="fake-identifier")
+    r = run(identifier=identifier)
+    assert r.refusal == "model_output_invalid" and r.forecasts == () and len(identifier.calls) == 2
+
+
+def test_a_series_accepted_first_must_be_chosen_again():
+    """A model that no longer selects a series it was sure of is not a stable reading of it."""
+    identifier = FakeJsonModel([proposal(), proposal([GDP_Q, CPI_A, UNEMP_Q])], model="i")
+    verifier = FakeJsonModel(
+        [verdict(overrides=DISPUTE), verdict([GDP_Q, CPI_A, UNEMP_Q])], model="v"
+    )
+    r = run(identifier=identifier, verifier=verifier)
+    assert r.decisions["gdp:quarterly"] == "accepted"
+    assert r.decisions["gdp:annual"] == "unstable_selection"
+    assert (2, "C") not in cols(r.forecasts, "gdp")
+
+
+def test_a_failed_second_round_keeps_the_first_rounds_decisions():
+    identifier = FakeJsonModel([proposal()], model="fake-identifier")
+    verifier = FakeJsonModel([verdict(overrides=DISPUTE)], model="fake-verifier")
+    r = run(identifier=identifier, verifier=verifier)
+    assert r.refusal is None and r.decisions["gdp:quarterly"] == "model_disagreement"
+    assert r.decisions["gdp:annual"] == "accepted"

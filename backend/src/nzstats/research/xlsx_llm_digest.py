@@ -7,7 +7,7 @@ its type. The model therefore cannot copy a number from the digest, and every fi
 cell by deterministic code.
 
 All text here is untrusted workbook content. It reaches only a loopback model (`local_model`) and the owner's private
-audit file, never a tool session or a hosted service. Texts are cut to `MAX_TEXT_CHARS`, and notes and other text to
+audit file, never a tool session or a hosted service. Cell texts are cut to `MAX_TEXT_CHARS`, cover paragraphs to `MAX_DRAWING_CHARS`, and notes and other text to
 `MAX_TEXT_CELLS` in total. A cut is declared (`truncated`), so a model is never shown a partial picture as if whole.
 """
 
@@ -26,10 +26,12 @@ from nzstats.research.xlsx_anz import (
 )
 from nzstats.research.xlsx_cells import WorkbookCells, XSheet
 
-DIGEST_VERSION = "anz-digest-1"
+DIGEST_VERSION = "anz-digest-2"  # 2: cover paragraphs are read whole up to their own limit
 MAX_TEXT_CHARS = 500
 MAX_TEXT_CELLS = 400
 MAX_DRAWING_TEXTS = 50
+# A cover's text boxes hold whole paragraphs (up to about 1,700 characters in the real workbook), unlike cells.
+MAX_DRAWING_CHARS = 4_000
 
 
 def _letters(col: int) -> str:
@@ -41,10 +43,10 @@ class _Budget:
         self.left = MAX_TEXT_CELLS
         self.truncated = False
 
-    def text(self, value: str) -> str:
-        if len(value) > MAX_TEXT_CHARS:
+    def text(self, value: str, limit: int = MAX_TEXT_CHARS) -> str:
+        if len(value) > limit:
             self.truncated = True
-        return value[:MAX_TEXT_CHARS]
+        return value[:limit]
 
     def take(self) -> bool:
         if self.left <= 0:
@@ -128,7 +130,7 @@ def _sheet(sheet: XSheet, date1904: bool, budget: _Budget) -> dict[str, Any]:
 def workbook_digest(wb: WorkbookCells) -> dict[str, Any]:
     budget = _Budget()
     sheets = [_sheet(s, wb.date1904, budget) for s in wb.sheets]
-    drawings = [budget.text(t) for t in wb.drawing_texts[:MAX_DRAWING_TEXTS]]
+    drawings = [budget.text(t, MAX_DRAWING_CHARS) for t in wb.drawing_texts[:MAX_DRAWING_TEXTS]]
     if len(wb.drawing_texts) > MAX_DRAWING_TEXTS:
         budget.truncated = True
     return {"digest_version": DIGEST_VERSION, "sheets": sheets, "drawing_texts": drawings,

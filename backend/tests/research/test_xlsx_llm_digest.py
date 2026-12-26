@@ -7,6 +7,7 @@ import json
 from nzstats.research.xlsx_cells import read_cells
 from nzstats.research.xlsx_llm_digest import (
     DIGEST_VERSION,
+    MAX_DRAWING_CHARS,
     MAX_TEXT_CELLS,
     MAX_TEXT_CHARS,
     workbook_digest,
@@ -99,3 +100,21 @@ def test_text_is_capped_and_the_cap_is_declared():
     texts = d["sheets"][0]["other_text"]
     assert len(texts) == MAX_TEXT_CELLS and d["truncated"] is True
     assert all(len(t["text"]) == MAX_TEXT_CHARS for t in texts)
+
+
+def test_a_long_cover_paragraph_is_read_whole():
+    """The real workbook's cover holds paragraphs of up to about 1,700 characters: cutting them refused every run."""
+    wb = read_cells(
+        build([Sheet("Cover")], drawing_paragraphs=(("y" * 1_702,),) * 45), isolate=False
+    )
+    d = workbook_digest(wb)
+    assert d["truncated"] is False and {len(t) for t in d["drawing_texts"]} == {1_702}
+
+
+def test_an_oversized_cover_paragraph_is_cut_and_declared():
+    wb = read_cells(
+        build([Sheet("Cover")], drawing_paragraphs=(("y" * (MAX_DRAWING_CHARS + 1),),)),
+        isolate=False,
+    )
+    d = workbook_digest(wb)
+    assert d["truncated"] is True and len(d["drawing_texts"][0]) == MAX_DRAWING_CHARS

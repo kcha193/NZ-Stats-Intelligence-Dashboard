@@ -215,6 +215,8 @@ class FakeJsonModel:
         self.calls.append((system, user))
         if callable(self._responses):
             return self._responses(system, user)
+        if not self._responses:  # a script that has run out is a model that no longer answers
+            raise ProviderError("timeout", retryable=True)
         item = self._responses.pop(0)
         if isinstance(item, ProviderError):
             raise item

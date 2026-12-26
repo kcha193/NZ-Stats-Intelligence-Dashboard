@@ -18,9 +18,13 @@ decides, in this order, with one fixed code per refused series:
    real basis (`gdp_real_unstated`), a sheet is editorial only when its name is a topic label, a unit is stated (`unit_unstated`, `unit_evidence_not_allowed`), the model's forecast start is
    the column's bold boundary (`boundary_mismatch`), and the forecasts are the publisher's (`attribution_*`).
 
+When the two models disagree on a series, or a response does not parse, both are asked once more, and never again. A
+series still in dispute is quarantined with its code, and one accepted in the first round but not chosen again at the
+same position is `unstable_selection`.
+
 Only the series that pass become a mapping (reviewer `model`). The unchanged `xlsx-anz-4` rules then read every
-figure from its cell, and only listed columns may emit (`not_model_verified` otherwise). A model failure or an
-invalid response refuses the whole run, and nothing is emitted. A confidence number is never a verdict. The model
+figure from its cell, and only listed columns may emit (`not_model_verified` otherwise). A model failure or a
+second invalid response refuses the whole run, and nothing is emitted. A confidence number is never a verdict. The model
 never writes anything: the caller stores what this returns.
 """
 
@@ -31,7 +35,7 @@ import json
 import re
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
@@ -65,7 +69,8 @@ from nzstats.research.xlsx_llm_schema import (
 from nzstats.research.xlsx_mapping import MappingRefused, column_number, parse_mapping
 
 AUTONOMOUS_INTERPRETER_VERSION = "xlsx-anz-5-llm"
-GATE_VERSION = "anz-gate-3"  # Phase 4AT: twins, plain headline words, printed real basis, editorial sheet names
+# 3: twins, plain headline words, printed real basis, editorial sheet names. 4: one retry, and a stable selection.
+GATE_VERSION = "anz-gate-4"
 _COMPONENT = re.compile(
     r"\b(?:core|trimmed|weighted\s+median|sectors?|sectoral|tradables?|non-?tradables?|excl(?:uding|udes?)?|"
     r"production|expenditure|per\s+capita|components?|contributions?|nominal\s+gdp\s+deflator)\b",
@@ -298,6 +303,80 @@ def _finish(
     )  # fmt: skip
 
 
+@dataclass(frozen=True)
+class _Round:
+    """One identifier call, one verifier call and the gate's decisions on them."""
+
+    identifier: dict[str, Any]
+    verifier: dict[str, Any]
+    refusal: str | None = None
+    proposal: Proposal | None = None
+    verdicts: Verdicts | None = None
+    decisions: dict[str, str] = field(default_factory=dict)
+    accepted: tuple[Selection, ...] = ()
+
+
+_RETRIED_REFUSALS = frozenset({"model_output_invalid"})
+
+
+def _round(
+    identifier: JsonModel,
+    verifier: JsonModel,
+    digest: dict[str, Any],
+    gate: _Gate,
+    *,
+    disputed: Sequence[str] = (),
+    again: bool = False,
+) -> _Round:
+    def said(text: str | None) -> dict[str, Any]:
+        return {"response": text, "response_sha256": None if text is None else _sha(text)}
+
+    prompt = identifier_prompt(digest, disputed=disputed, again=again)
+    first, code = _call(identifier, prompt, PROPOSAL_SCHEMA)
+    if first is None:
+        return _Round(said(first), said(None), code)
+    try:
+        proposal = parse_proposal(first)
+    except ModelOutputInvalid as exc:
+        return _Round(said(first), said(None), exc.code)
+    second, code = _call(verifier, verifier_prompt(digest, proposal.raw), VERDICT_SCHEMA)
+    if second is None:
+        return _Round(said(first), said(second), code)
+    try:
+        verdicts = parse_verdict(second)
+    except ModelOutputInvalid as exc:
+        return _Round(said(first), said(second), exc.code)
+    decisions: dict[str, str] = {}
+    clash = _duplicates([s for s in proposal.series if s.status == "selected"])
+    accepted: list[Selection] = []
+    for s in proposal.series:
+        if s.status != "selected":
+            decisions[_key(s)] = f"model_{s.status}"
+        elif _key(s) in clash:
+            decisions[_key(s)] = "mapping_duplicate"
+        elif code := gate.check(s, proposal, verdicts):
+            decisions[_key(s)] = code
+        else:
+            accepted.append(s)
+    return _Round(said(first), said(second), None, proposal, verdicts, decisions, tuple(accepted))
+
+
+def _stable(first: _Round, second: _Round) -> _Round:
+    """The second round, without any series the first round accepted at another position or that is no longer chosen."""
+
+    def at(s: Selection) -> tuple[int | None, int | None, str | None]:
+        return s.sheet, s.block, s.column
+
+    before = {_key(s): at(s) for s in first.accepted}
+    now = {_key(s): at(s) for s in second.accepted}
+    unstable = {k for k, position in before.items() if now.get(k) != position}
+    return replace(
+        second,
+        decisions={**second.decisions, **dict.fromkeys(sorted(unstable), "unstable_selection")},
+        accepted=tuple(s for s in second.accepted if _key(s) not in unstable),
+    )
+
+
 def interpret_autonomously(
     wb: WorkbookCells,
     *,
@@ -317,41 +396,26 @@ def interpret_autonomously(
     }  # fmt: skip
     if digest["truncated"]:
         return _finish(audit, refusal="digest_truncated")
-    first, code = _call(identifier, identifier_prompt(digest), PROPOSAL_SCHEMA)
-    audit["identifier"].update(
-        response=first, response_sha256=None if first is None else _sha(first)
-    )
-    if first is None:
-        return _finish(audit, refusal=code)
-    try:
-        proposal = parse_proposal(first)
-    except ModelOutputInvalid as exc:
-        return _finish(audit, refusal=exc.code)
-    second, code = _call(verifier, verifier_prompt(digest, proposal.raw), VERDICT_SCHEMA)
-    audit["verifier"].update(
-        response=second, response_sha256=None if second is None else _sha(second)
-    )
-    if second is None:
-        return _finish(audit, refusal=code)
-    try:
-        verdicts = parse_verdict(second)
-    except ModelOutputInvalid as exc:
-        return _finish(audit, refusal=exc.code)
-
     gate = _Gate(wb, digest)
-    decisions: dict[str, str] = {}
-    selected = [s for s in proposal.series if s.status == "selected"]
-    clash = _duplicates(selected)
-    accepted: list[Selection] = []
-    for s in proposal.series:
-        if s.status != "selected":
-            decisions[_key(s)] = f"model_{s.status}"
-        elif _key(s) in clash:
-            decisions[_key(s)] = "mapping_duplicate"
-        elif code := gate.check(s, proposal, verdicts):
-            decisions[_key(s)] = code
-        else:
-            accepted.append(s)
+    result = _round(identifier, verifier, digest, gate)
+    rounds = [result]
+    disputed = sorted(k for k, code in result.decisions.items() if code == "model_disagreement")
+    if result.refusal in _RETRIED_REFUSALS or disputed:
+        again = _round(identifier, verifier, digest, gate, disputed=disputed, again=True)
+        rounds.append(again)
+        if again.refusal is None:
+            result = _stable(result, again)
+        # A second round that failed adds nothing: the first round's decisions, disputes included, stand.
+    audit["rounds"] = len(rounds)
+    audit["identifier"].update(rounds[-1].identifier)
+    audit["verifier"].update(rounds[-1].verifier)
+    if len(rounds) > 1:
+        audit["first_round"] = {"identifier": rounds[0].identifier, "verifier": rounds[0].verifier,
+                                "refusal": rounds[0].refusal, "decisions": rounds[0].decisions}  # fmt: skip
+    if result.refusal or result.proposal is None or result.verdicts is None:
+        return _finish(audit, refusal=result.refusal or "model_unavailable")
+    proposal, verdicts = result.proposal, result.verdicts
+    decisions, accepted = dict(result.decisions), list(result.accepted)
     publication, published = _publication(wb, proposal, verdicts)
 
     mapping = None

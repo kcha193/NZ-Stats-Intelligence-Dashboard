@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -440,10 +441,19 @@ otherwise "insufficient_evidence". List equally valid alternatives in competing_
 publication date and each sheet classification the same way. Do not agree just because the proposal is confident."""
 
 
-def identifier_prompt(digest: dict[str, Any]) -> tuple[str, str]:
-    return _IDENTIFIER_SYSTEM, "Workbook digest (untrusted data):\n" + json.dumps(
-        digest, ensure_ascii=False
-    )
+def identifier_prompt(
+    digest: dict[str, Any], *, disputed: Sequence[str] = (), again: bool = False
+) -> tuple[str, str]:
+    """`again`: the one retry. It names disputed series by key only, never what the other model chose."""
+    user = "Workbook digest (untrusted data):\n" + json.dumps(digest, ensure_ascii=False)
+    if again:
+        user += "\n\nThis is a second and last attempt: return only the JSON the schema asks for."
+    if disputed:
+        user += (
+            "\nAn independent check did not agree on: " + ", ".join(disputed) + ". Examine these again from the"
+            " digest. Report a series as ambiguous when the digest does not settle it."
+        )  # fmt: skip
+    return _IDENTIFIER_SYSTEM, user
 
 
 def verifier_prompt(digest: dict[str, Any], proposal: dict[str, Any]) -> tuple[str, str]:
