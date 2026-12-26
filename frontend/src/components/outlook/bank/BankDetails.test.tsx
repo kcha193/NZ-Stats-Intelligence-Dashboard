@@ -181,6 +181,25 @@ describe("BankOutlook, all sections", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
+  it("lists only the newest held-back figure for a measure and period, not the vintages it replaced", async () => {
+    const at = (summary_id: number, value: number, published_on: string, horizon = "year to September 2027") =>
+      bankForecast({ ...CPI_A, summary_id, value, horizon, published_on }, { claim_path: "tables[7:0]", extraction_method: "table" });
+    const held = [at(-7, 1.7, "2026-06-01"), at(-8, 1.9, "2026-09-01"), at(-7, 2.6, "2026-06-01", "year to June 2028")].map((f, i) => ({ ...f, claim_path: `tables[${i}]` }));
+    mockApi({
+      ...routes(),
+      [`${BASE}/forecasts`]: {
+        ...FORECASTS,
+        forecasts: [...FORECASTS.forecasts, ...held],
+        excluded: held.map((f) => ({ institution_key: "example_a", summary_id: f.forecast.summary_id, claim_path: f.claim_path, code: "newer_report_not_read", reason: "SYNTHETIC" })),
+      },
+    });
+    renderWithProviders(<BankOutlook />);
+    const table = await screen.findByRole("table", { name: /not confirmed as current/i });
+    expect(within(table).getByText("1.9%")).toBeInTheDocument();
+    expect(within(table).queryByText("1.7%")).not.toBeInTheDocument();
+    expect(within(table).getByText("2.6%")).toBeInTheDocument(); // the only figure for its period stays
+  });
+
   it("does not present a figure left out for any other reason as an earlier forecast", async () => {
     mockApi({
       ...routes(),

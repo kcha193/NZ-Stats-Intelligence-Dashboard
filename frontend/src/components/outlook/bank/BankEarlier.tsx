@@ -8,9 +8,19 @@ import { ADJUSTMENT_LABELS, INDICATOR_NAMES } from "./labels";
 const NOT_CURRENT = new Set(["newer_report_not_read", "newer_report_incomplete"]);
 const id = (summary: number, path: string | null) => `${summary}|${path ?? ""}`;
 
+const target = ({ forecast: f, adjustment }: BankForecast) =>
+  JSON.stringify([f.institution.key, f.indicator_label, f.unit, adjustment, f.scenario, f.horizon]);
+
 export function earlierForecasts(data: BankForecasts, indicator: string): BankForecast[] {
   const held = new Set(data.excluded.filter((e) => NOT_CURRENT.has(e.code)).map((e) => id(e.summary_id, e.claim_path)));
-  return data.forecasts.filter((f) => f.forecast.indicator === indicator && held.has(id(f.forecast.summary_id, f.claim_path)));
+  const found = data.forecasts.filter((f) => f.forecast.indicator === indicator && held.has(id(f.forecast.summary_id, f.claim_path)));
+  // Every older report is held back too, so keep only the newest figure for the same measure and period.
+  const newest = new Map<string, string>();
+  for (const f of found) {
+    const date = f.forecast.published_on ?? "";
+    if (date >= (newest.get(target(f)) ?? "")) newest.set(target(f), date);
+  }
+  return found.filter((f) => (f.forecast.published_on ?? "") === newest.get(target(f)));
 }
 
 export const dateLabel = (f: BankForecast) =>
