@@ -33,6 +33,8 @@ Three verified backups were taken before any write (`data/backups/pre-4at-*`, `p
 | A disagreement ended the series at once | No retry existed | One bounded retry, then quarantine |
 | The retry could lift an unrelated refusal | Automated review of the commit; reproduced by five tests | The retry settles only the disputed series (`anz-gate-5`) |
 | An overlong title could crash an import | Self-review; reproduced by a test | Fixed refusal code |
+| A sheet name contradicting the proven series could crash an import | Codex review of PR #72; reproduced by a test | Only that column is refused, with the rule's own code |
+| Known vulnerabilities in `vite`, `react-router` and `parse5` | `npm audit` failed in CI on newly published advisories | Lockfile updated within the existing version ranges; the audit is clean |
 | Held-back figures were invisible, with no check against outcomes | The page showed nothing for 56 stored figures | A separate "not confirmed as current" table and an "Against official figures" section |
 
 ## 3. Columns proven by their own history (`xlsx-anz-6-anchored`)
@@ -116,10 +118,10 @@ BLOCKED, not passed**: no local inference runtime is installed. Hosted models ma
 | Opening the dashboard (real) | Rendered without waiting; found three releases, 11 requests 10 seconds apart. Two ingested; GDP after its fix |
 | Second opening (real) | 4 requests, 38 seconds, nothing new, no failure |
 | Forced kill and restart, twice | Page and bank data identical (only assessment timestamps differ), row counts unchanged, up in under 2 seconds |
-| Backend tests | 7,658 passed |
+| Backend tests | 7,658 passed locally; one more test was added in review |
 | Frontend tests | 635 passed; type check and build clean |
 | Browser tests | Desktop 68, tablet 68, mobile 68 passed; synthetic research 18 passed, 3 skipped |
-| Public static build | 314 passed, 54 skipped, 1 failed, then 6 of 6 on repeat |
+| Public static build | 314 passed, 54 skipped, 1 failed, then 6 of 6 on repeat; passed in full in CI |
 
 The one static failure was a screenshot comparison of the migration page. Only the text drawn inside charts differed:
 one page drew its charts before the web font had loaded. No figure or shape differed. The race is older than this

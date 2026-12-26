@@ -309,3 +309,11 @@ def test_a_title_too_long_for_a_mapping_is_a_refusal_never_an_exception():
     assert result.forecasts == () and result.mapping_sha256 is None
     assert result.decisions[GDP_Q] == result.decisions[CPI_A] == "mapping_invalid"
     assert {r.code for r in result.rejections} == {"not_history_anchored"}
+
+
+def test_a_sheet_that_contradicts_the_proven_identity_refuses_its_columns_only():
+    """The official series is seasonally adjusted; a sheet named "Unadjusted" says the opposite of it."""
+    result = read(workbook(names=("Unadjusted", "Prices")))
+    assert result.decisions[GDP_Q] == result.decisions[GDP_A] == "contradictory_adjustment"
+    assert result.decisions[CPI_A] == result.decisions[UNEMP] == "accepted"
+    assert {f.indicator for f in result.forecasts} == {"cpi_inflation", "unemployment"}

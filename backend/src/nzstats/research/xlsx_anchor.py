@@ -308,13 +308,18 @@ def interpret_by_history(
     # context rules then read it again, as every later consumer does.
     forecasts = tuple(replace(f, label=f.evidence["history_anchor"]["label"]) for f in forecasts
                       if "history_anchor" in f.evidence)  # fmt: skip
-    if any(stored_context_rejection(f.label, f.evidence) for f in forecasts):
-        raise ValueError(
-            "a proven label must satisfy the context rules its printed label satisfied"
-        )
+    # A sheet can contradict the proven identity (a tab named "Unadjusted" over an adjusted series): that column is
+    # refused with the rule's own code, and the others are read.
+    contradicted = {
+        (f.page, f.col): code
+        for f in forecasts
+        if (code := stored_context_rejection(f.label, f.evidence)) is not None
+    }
     foreign = {(f.page, f.col) for f in forecasts if f.author_role != "author"}
     kept = tuple(
-        f for f in forecasts if (f.page, f.col) in chosen and (f.page, f.col) not in foreign
+        f
+        for f in forecasts
+        if (f.page, f.col) in chosen and (f.page, f.col) not in foreign | contradicted.keys()
     )
     emitted = {(f.page, f.col) for f in kept}
     refused = [r for r in rejections if (r.page, r.col) in chosen]
@@ -322,6 +327,9 @@ def interpret_by_history(
         if at in foreign:
             decisions[key] = "attribution_contradicted"
             refused.append(Rejection("attribution_contradicted", at[0], None, None, at[1]))
+        elif at in contradicted:
+            decisions[key] = contradicted[at]
+            refused.append(Rejection(contradicted[at], at[0], None, None, at[1]))
         elif at in emitted:
             decisions[key] = "accepted"
         else:
