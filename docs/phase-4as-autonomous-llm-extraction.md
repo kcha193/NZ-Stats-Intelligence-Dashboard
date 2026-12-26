@@ -4,6 +4,9 @@
 PR #71 merged). This is a personal research project, run on the owner's own computer, with no connection to the owner's
 employer.
 
+> Superseded in part on 27 December 2026: figures are now stored by history matching, and the gate is `anz-gate-5`. See
+> [phase-4at-autonomous-intelligence.md](phase-4at-autonomous-intelligence.md).
+
 **Status: BUILT AND SYNTHETICALLY ACCEPTED; REAL PILOT BLOCKED (no local inference runtime). NO-GO for real figures
 until a loopback model runs.** The autonomous pipeline, its permission, storage, view and CLI are built and tested. A
 synthetic acceptance matrix and two independent reviews found five false-acceptance paths, all now closed test-first
