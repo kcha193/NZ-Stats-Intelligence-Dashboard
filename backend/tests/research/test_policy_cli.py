@@ -12,6 +12,7 @@ from nzstats.cli import main
 from nzstats.research import policy as pol
 from nzstats.research import policy_cli
 
+from .llm_support import NOW
 from .policy_support import policy_dict, registry, write_policy
 from .test_policy_run import KEY, Env, good_output
 
@@ -24,6 +25,8 @@ def cli(tmp_path, monkeypatch):
     monkeypatch.setattr("nzstats.research.cli.build_llm_provider", pytest.fail)
     monkeypatch.setattr("nzstats.research.cli.build_fetcher", pytest.fail)
     monkeypatch.delenv("NZSTATS_LLM_API_KEY", raising=False)
+    # The synthetic policy has a fixed 30-day window, so the commands run on the fixture's clock, not today's.
+    monkeypatch.setattr("nzstats.research.policy_cli.utc_now", lambda: NOW)
     return env
 
 

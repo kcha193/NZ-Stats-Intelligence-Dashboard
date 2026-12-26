@@ -112,6 +112,7 @@ def _execute(settings, registry, policy_path: Path, version: int, confirm: str, 
     try:
         result = run.execute_policy(
             conn, registry, settings.data_dir, policy_path, version, confirm=confirm, interactive=interactive,
+            now_fn=utc_now,  # one clock for the whole command
             ask=_ask, api_key=os.environ.get(API_KEY_ENV, ""), ordinals=ordinals,
         )  # fmt: skip
     finally:
