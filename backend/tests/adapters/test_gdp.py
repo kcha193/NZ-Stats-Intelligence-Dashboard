@@ -72,7 +72,9 @@ def edit(raw: bytes, ref: str, period: str, column: str, value: str) -> bytes:
     return out.getvalue().encode()
 
 
-@pytest.mark.parametrize(("month", "latest"), [("2026-06", "2026-06"), ("2026-03", "2026-03")])
+@pytest.mark.parametrize(
+    ("month", "latest"), [("2026-09", "2026-09"), ("2026-06", "2026-06"), ("2026-03", "2026-03")]
+)
 def test_parses_every_pinned_series_to_the_reference_quarter(month, latest):
     bundle = parse(month)
     assert [s.definition.key for s in bundle.series] == list(KEYS)
@@ -263,7 +265,7 @@ def test_unknown_chart_labels_fail_closed(label):
         chart_quarter(label)
 
 
-@pytest.mark.parametrize("month", ["2026-06", "2026-03"])
+@pytest.mark.parametrize("month", ["2026-09", "2026-06", "2026-03"])
 def test_page_charts_equal_the_published_series(month):
     data = {k: {p: o.value for p, o in v.items()} for k, v in by_key(parse(month)).items()}
     assert check_page_charts(page(month), data) == 15 * 2
@@ -274,6 +276,31 @@ def test_annual_growth_chart_is_annual_average_not_annual_change_of_the_quarter(
     data["gdp.production.cv.nsa.pct_annual_avg"] = data["gdp.production.cv.sa.pct_yoy"]
     with pytest.raises(IngestError, match="Annual growth"):
         check_page_charts(page("2026-06"), data)
+
+
+def test_growth_charts_are_found_by_their_row_label_not_their_title():
+    """The September 2026 page titles them "Gross domestic product, quarterly and annual growth rates, ..." and "Line"."""
+    titles = {c.title.strip() for c in page("2026-09").charts}
+    assert not titles & {"Quarterly growth", "Annual growth"}
+    parse("2026-09")
+
+
+def test_a_second_chart_with_the_same_row_label_must_match_too():
+    pg = page("2026-06")
+    growth = next(c for c in pg.charts if c.title == "Quarterly growth")
+    wrong = dataclasses.replace(growth, title="Line", csv=growth.csv.replace(",0.9,", ",1.9,", 1))
+    assert wrong.csv != growth.csv
+    with pytest.raises(IngestError, match="does not match"):
+        parse("2026-06", pg=dataclasses.replace(pg, charts=(*pg.charts, wrong)))
+
+
+@pytest.mark.parametrize("label", ["Quarterly growth (%)", "Annual growth (%)"])
+def test_a_missing_growth_chart_fails_even_when_the_other_is_there(label):
+    pg = page("2026-09")
+    kept = tuple(c for c in pg.charts if f'"{label}"' not in c.csv)
+    assert len(kept) == len(pg.charts) - 1
+    with pytest.raises(IngestError, match="chart"):
+        parse("2026-09", pg=dataclasses.replace(pg, charts=kept))
 
 
 def test_page_without_growth_charts_fails():

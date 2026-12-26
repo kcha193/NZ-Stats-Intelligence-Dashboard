@@ -25,6 +25,7 @@ from nzstats.sources.release_page import classify_download, parse_release_page
 
 OUT = Path(__file__).resolve().parents[1] / "backend" / "tests" / "fixtures"
 GDP_RELEASES = {
+    "2026-09": "gross-domestic-product-september-2026-quarter",
     "2026-06": "gross-domestic-product-june-2026-quarter",
     "2026-03": "gross-domestic-product-march-2026-quarter",
 }

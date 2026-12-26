@@ -9,6 +9,7 @@ Releases captured as fixtures (`backend/tests/fixtures/gdp_<YYYY-MM>*`, regenera
 |---|---|---|
 | [March 2026 quarter](https://www.stats.govt.nz/information-releases/gross-domestic-product-march-2026-quarter/) | `gdp_2026-03_page.html` | 2026-06-18 10:45 NZST |
 | [June 2026 quarter](https://www.stats.govt.nz/information-releases/gross-domestic-product-june-2026-quarter/) | `gdp_2026-06_page.html` | 2026-09-17 10:45 NZST |
+| [September 2026 quarter](https://www.stats.govt.nz/information-releases/gross-domestic-product-september-2026-quarter/) | `gdp_2026-09_page.html` | 2026-12-17 10:45 NZDT |
 
 The CSV fixtures (`gdp_<YYYY-MM>.csv`) keep the original header and every row of the twelve stored series; all other
 series in the 21 MB file are omitted. Nothing is edited.
@@ -54,6 +55,10 @@ that historical assumption and is superseded on this point by this source note a
 The release page's "Annual growth" chart equals the annual average series at all 15 quarters it shows, in both releases
 (`check_page_charts`), so the page headline "annual growth" is annual average growth. Swapping the two series fails
 ingestion (`test_annual_growth_chart_is_annual_average_not_annual_change_of_the_quarter`).
+
+The September 2026 release retitled both growth charts ("Gross domestic product, quarterly and annual growth rates, ..."
+and "Line") and ingestion stopped with `layout_changed`. The charts are now found by their row label ("Quarterly growth
+(%)", "Annual growth (%)"), which is the same in all three captured releases. The value comparison is unchanged.
 
 ## Reconciliation
 
