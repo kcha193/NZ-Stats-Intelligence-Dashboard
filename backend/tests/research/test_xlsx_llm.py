@@ -142,7 +142,7 @@ def codes_at(result, sheet, column):
 
 
 def test_versions_are_pinned():
-    assert (AUTONOMOUS_INTERPRETER_VERSION, GATE_VERSION) == ("xlsx-anz-5-llm", "anz-gate-4")
+    assert (AUTONOMOUS_INTERPRETER_VERSION, GATE_VERSION) == ("xlsx-anz-5-llm", "anz-gate-5")
 
 
 def test_agreeing_models_and_a_clean_workbook_store_only_the_canonical_columns():
@@ -164,7 +164,7 @@ def test_agreeing_models_and_a_clean_workbook_store_only_the_canonical_columns()
         and run_info["verifier_model"] == "fake-verifier"
     )
     assert run_info["identifier_prompt"] == "anz-series-identify-1"
-    assert run_info["gate"] == "anz-gate-4" and run_info["verdict"] == "supported"
+    assert run_info["gate"] == "anz-gate-5" and run_info["verdict"] == "supported"
     assert len(run_info["identifier_sha256"]) == 64 and run_info["audit_sha256"] == r.audit_sha256
     assert r.decisions == {"gdp:quarterly": "accepted", "gdp:annual": "accepted",
                            "cpi_inflation:annual": "accepted", "unemployment:quarterly": "accepted"}  # fmt: skip
@@ -526,7 +526,7 @@ def test_an_identical_rerun_gives_the_same_mapping_and_audit():
 
 def test_the_audit_records_every_decision_and_stage():
     r = run()
-    assert r.audit["interpreter"] == "xlsx-anz-5-llm" and r.audit["gate"] == "anz-gate-4"
+    assert r.audit["interpreter"] == "xlsx-anz-5-llm" and r.audit["gate"] == "anz-gate-5"
     assert r.audit["decisions"] == r.decisions
     assert set(r.audit) >= {
         "digest",
@@ -597,6 +597,51 @@ def test_a_series_accepted_first_must_be_chosen_again():
     assert r.decisions["gdp:quarterly"] == "accepted"
     assert r.decisions["gdp:annual"] == "unstable_selection"
     assert (2, "C") not in cols(r.forecasts, "gdp")
+
+
+REFUSED_FIRST = {
+    "verifier_contradicted": {"verdict": "contradicted"},
+    "verifier_insufficient_evidence": {"verdict": "insufficient_evidence"},
+    "competing_series": {"competing_series": [{"sheet": 2, "block": 2, "column": "D"}]},
+}
+
+
+@pytest.mark.parametrize("code", sorted(REFUSED_FIRST))
+def test_the_retry_settles_the_dispute_only_and_never_lifts_another_refusal(code):
+    """GDP quarterly is in dispute; GDP annual was refused for its own reason and is not asked about again."""
+    first = verdict(overrides={**DISPUTE, ("gdp", "annual"): REFUSED_FIRST[code]})
+    r = run(
+        identifier=FakeJsonModel([proposal(), proposal()], model="i"),
+        verifier=FakeJsonModel([first, verdict()], model="v"),
+    )
+    assert r.decisions["gdp:quarterly"] == "accepted"
+    assert r.decisions["gdp:annual"] == code
+    assert (2, "C") not in cols(r.forecasts, "gdp")
+
+
+def test_a_series_the_first_round_called_ambiguous_is_not_accepted_by_the_retry():
+    blank = {**CPI_A, "status": "ambiguous", "sheet": None, "block": None, "column": None, "basis": None,
+             "forecast_start": None, "evidence": []}  # fmt: skip
+    r = run(
+        identifier=FakeJsonModel([proposal([GDP_Q, blank]), proposal([GDP_Q, CPI_A])], model="i"),
+        verifier=FakeJsonModel(
+            [verdict([GDP_Q], overrides=DISPUTE), verdict([GDP_Q, CPI_A])], model="v"
+        ),
+    )
+    assert r.decisions["gdp:quarterly"] == "accepted"
+    assert r.decisions["cpi_inflation:annual"] == "model_ambiguous"
+    assert cols(r.forecasts, "cpi_inflation") == []
+
+
+def test_a_series_first_named_in_the_retry_is_not_accepted():
+    r = run(
+        identifier=FakeJsonModel([proposal([GDP_Q]), proposal([GDP_Q, CPI_A])], model="i"),
+        verifier=FakeJsonModel(
+            [verdict([GDP_Q], overrides=DISPUTE), verdict([GDP_Q, CPI_A])], model="v"
+        ),
+    )
+    assert r.decisions["cpi_inflation:annual"] == "unstable_selection"
+    assert cols(r.forecasts, "cpi_inflation") == []
 
 
 def test_a_failed_second_round_keeps_the_first_rounds_decisions():

@@ -19,8 +19,9 @@ decides, in this order, with one fixed code per refused series:
    the column's bold boundary (`boundary_mismatch`), and the forecasts are the publisher's (`attribution_*`).
 
 When the two models disagree on a series, or a response does not parse, both are asked once more, and never again. A
-series still in dispute is quarantined with its code, and one accepted in the first round but not chosen again at the
-same position is `unstable_selection`.
+series still in dispute is quarantined with its code. The second round settles only the disputed series: one accepted
+in the first round but not chosen again at the same position, or first named in the second, is `unstable_selection`,
+and one refused for any other reason stays refused.
 
 Only the series that pass become a mapping (reviewer `model`). The unchanged `xlsx-anz-4` rules then read every
 figure from its cell, and only listed columns may emit (`not_model_verified` otherwise). A model failure or a
@@ -70,7 +71,7 @@ from nzstats.research.xlsx_mapping import MappingRefused, column_number, parse_m
 
 AUTONOMOUS_INTERPRETER_VERSION = "xlsx-anz-5-llm"
 # 3: twins, plain headline words, printed real basis, editorial sheet names. 4: one retry, and a stable selection.
-GATE_VERSION = "anz-gate-4"
+GATE_VERSION = "anz-gate-5"
 _COMPONENT = re.compile(
     r"\b(?:core|trimmed|weighted\s+median|sectors?|sectoral|tradables?|non-?tradables?|excl(?:uding|udes?)?|"
     r"production|expenditure|per\s+capita|components?|contributions?|nominal\s+gdp\s+deflator)\b",
@@ -362,18 +363,29 @@ def _round(
 
 
 def _stable(first: _Round, second: _Round) -> _Round:
-    """The second round, without any series the first round accepted at another position or that is no longer chosen."""
+    """The second round, limited to what it was asked to settle.
+
+    It decides only the series that were in dispute. One accepted in the first round must be chosen again at the same
+    position, one refused for any other reason keeps that refusal, and one first named here is not accepted. A first
+    round that never produced decisions (an invalid response) limits nothing.
+    """
+    if first.refusal is not None:
+        return second
 
     def at(s: Selection) -> tuple[int | None, int | None, str | None]:
         return s.sheet, s.block, s.column
 
     before = {_key(s): at(s) for s in first.accepted}
     now = {_key(s): at(s) for s in second.accepted}
-    unstable = {k for k, position in before.items() if now.get(k) != position}
+    refused = {k: "unstable_selection" for k, position in before.items() if now.get(k) != position}
+    for s in second.accepted:
+        code = first.decisions.get(_key(s)) or first.decisions.get(s.indicator)
+        if _key(s) not in before and code != "model_disagreement":
+            refused[_key(s)] = code or "unstable_selection"
     return replace(
         second,
-        decisions={**second.decisions, **dict.fromkeys(sorted(unstable), "unstable_selection")},
-        accepted=tuple(s for s in second.accepted if _key(s) not in unstable),
+        decisions={**second.decisions, **dict(sorted(refused.items()))},
+        accepted=tuple(s for s in second.accepted if _key(s) not in refused),
     )
 
 
