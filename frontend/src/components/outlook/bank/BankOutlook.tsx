@@ -1,9 +1,10 @@
 import { useState } from "react";
 import {
-  useBankConsensus, useBankForecasts, useBankFreshness, useBankRevisions, useBankSummary,
+  useBankConsensus, useBankEvaluation, useBankForecasts, useBankFreshness, useBankRevisions, useBankSummary,
   type BankForecast, type BankForecasts, type BankSummary,
 } from "@/api/bank";
 import type { ExcludedForecast } from "@/api/types";
+import { Evaluation } from "@/components/outlook/ForecastTrack";
 import { DRAFT_NOTICE } from "@/components/outlook/InternalDrafts";
 import { ErrorState } from "@/components/QueryBoundary";
 import { Segmented } from "@/components/Segmented";
@@ -11,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { BankCards } from "./BankCards";
 import { BankConsensusChart } from "./BankConsensusChart";
 import { BankDivergence } from "./BankDivergence";
+import { BankEarlier, earlierForecasts } from "./BankEarlier";
 import { BankEvidence } from "./BankEvidence";
 import { BankForecastTable } from "./BankForecastTable";
 import { BankHealth } from "./BankHealth";
@@ -49,6 +51,7 @@ export function BankOutlook() {
   const freshness = useBankFreshness();
   const [indicator, setIndicator] = useState("cpi_inflation");
   const [bank, setBank] = useState("all");
+  const evaluation = useBankEvaluation(indicator);
   const [selected, setSelected] = useState<BankForecast | null>(null);
 
   if (summary.isPending) {
@@ -99,6 +102,11 @@ export function BankOutlook() {
           {forecasts.data.forecasts.length > 0 && (
             <BankForecastTable data={forecasts.data} banks={banks} indicator={indicator} onSelect={setSelected} />
           )}
+          <BankEarlier
+            items={earlierForecasts(forecasts.data, indicator).filter((f) => bank === "all" || f.forecast.institution.key === bank)}
+            indicator={indicator}
+            onSelect={setSelected}
+          />
           <BankLeftOut items={forecastsLeftOut} names={names} />
         </div>
       )}
@@ -120,6 +128,12 @@ export function BankOutlook() {
           <h3 className="type-card">Revisions</h3>
           <BankRevisions data={revisions.data} indicator={indicator} />
           <BankLeftOut items={revisionsLeftOut} names={names} />
+        </div>
+      )}
+      {evaluation.data && (
+        <div>
+          <h3 className="type-card">Against official figures</h3>
+          <Evaluation data={evaluation.data} indicator={indicator} />
         </div>
       )}
       {freshness.data && (

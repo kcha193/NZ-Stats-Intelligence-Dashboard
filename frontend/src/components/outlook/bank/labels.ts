@@ -45,6 +45,7 @@ export const INDICATORS = [
   { value: "gdp", label: "GDP" },
   { value: "ocr", label: "OCR" },
   { value: "unemployment", label: "Unemployment" },
+  { value: "house_prices", label: "House prices" },
 ] as const;
 
 export const INDICATOR_NAMES: Record<string, string> = {
@@ -52,4 +53,5 @@ export const INDICATOR_NAMES: Record<string, string> = {
   gdp: "GDP",
   ocr: "Official cash rate",
   unemployment: "Unemployment",
+  house_prices: "House prices",
 };
