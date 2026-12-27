@@ -145,7 +145,7 @@ refused nearly everything it was shown.
 
 ## Review remediation (PR #73)
 
-Four review findings, two in each of two rounds, were real and were fixed test-first. No threshold, permission, migration or dependency changed.
+Five review findings, over three rounds, were real and were fixed test-first. No threshold, permission, migration or dependency changed.
 
 **1. A newer Statement that could not be read left the older one shown as current.** The view chose the newest document from those
 with a stored extraction, and a Statement in which nothing is proven stores none. `table_view.newest_statements` now chooses from the
@@ -170,10 +170,14 @@ percent only, so none was affected; a PDF table or a model claim could have been
 **4. The cash rate page kept its "not confirmed" warning after a successful check that found nothing new.** Such a check changes only when
 the rate was last confirmed, which the data version does not carry. The page's query is now refetched when any check finishes.
 
-Regression tests: 15 cases in `tests/research/test_rbnz_ingest.py`, 8 in `OfficialCashRate.test.tsx`, 20 in
-`tests/research/test_bank_outlook.py` and 1 in `RefreshIndicator.test.tsx`. 13, 5, 20 and 1 of them failed before the fixes; the rest pin behaviour that had to stay.
+**5. The outlook could keep superseded cash rate averages.** When the Bank goes back to figures it published before, the stored snapshot is
+used again and no row is added. The data version followed the newest row, so nothing was refetched. It now follows the snapshot in use.
 
-Verification on this machine: 7,809 backend and 655 frontend tests, 315 static browser tests (57 skipped), 18 synthetic research (3 skipped),
+Regression tests: 15 cases in `tests/research/test_rbnz_ingest.py`, 8 in `OfficialCashRate.test.tsx`, 20 in
+`tests/research/test_bank_outlook.py` 1 in `RefreshIndicator.test.tsx` and 1 in `tests/ocr/test_ocr_collect.py`.
+13, 5, 20, 1 and 1 of them failed before the fixes; the rest pin behaviour that had to stay.
+
+Verification on this machine: 7,810 backend and 655 frontend tests, 315 static browser tests (57 skipped), 18 synthetic research (3 skipped),
 and 207 dashboard browser tests with two workers. With the default workers a few dashboard cases time out waiting for a page; the
 reviewed commit does the same, so this is the machine's load and not the change.
 
