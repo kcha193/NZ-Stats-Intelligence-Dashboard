@@ -20,8 +20,8 @@ def test_it_adds_only_its_own_tables_and_rolls_back_cleanly(tmp_path):
     assert migrate(conn) >= 18
     after = _objects(conn)
     assert {k: after[k] for k in before} == before
-    added = set(after) - set(before)
+    added = {n for n in set(after) - set(before) if "research_briefing" not in n}  # migration 019
     assert added and all("research_vintage_" in n or "research_insight" in n for n in added)
     conn.executescript(ROLLBACK.read_text(encoding="utf-8"))
-    assert _objects(conn) == before
+    assert {k: v for k, v in _objects(conn).items() if "research_briefing" not in k} == before
     assert migrate(conn) >= 18  # and it can be applied again

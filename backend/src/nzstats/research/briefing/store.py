@@ -1,0 +1,189 @@
+"""Stored briefings (Phase 5A). A briefing is written once and never changed; the same snapshot is never stored twice in a row."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal
+
+from nzstats.clock import to_utc_iso
+from nzstats.research.briefing import compose, snapshot
+from nzstats.research.briefing.compose import Content
+from nzstats.research.briefing.snapshot import Snapshot
+from nzstats.research.registry import ContentPolicy, Institution
+from nzstats.store.db import transaction
+
+Outcome = Literal["stored", "unchanged", "failed"]
+
+
+@dataclass(frozen=True)
+class Stored:
+    id: int
+    as_of: str
+    created_at: str
+    previous_id: int | None
+    snapshot: Snapshot
+    content: Content
+    unreconciled: int
+
+
+@dataclass(frozen=True)
+class Entry:
+    """A line in the list of earlier briefings. `title` is None when its content may no longer be shown."""
+
+    id: int
+    as_of: str
+    title: str | None
+
+
+@dataclass(frozen=True)
+class Reading:
+    fact_ids: tuple[str, ...]
+    text: str
+    codes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ReadingRun:
+    id: int
+    briefing_id: int
+    status: Literal["stored", "analyst_failed", "verifier_failed"]
+    model: str
+    verifier_model: str
+    prompt_version: str
+    checker_version: str
+    created_at: str
+    seconds: float
+    readings: tuple[Reading, ...]
+
+    @property
+    def rejected(self) -> Mapping[str, int]:
+        return Counter(c for r in self.readings for c in r.codes)
+
+
+def _latest(conn: sqlite3.Connection) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM research_briefing ORDER BY id DESC LIMIT 1").fetchone()
+
+
+def record_check(conn: sqlite3.Connection, now: datetime, outcome: Outcome) -> None:
+    at = to_utc_iso(now)
+    conn.execute(
+        "INSERT INTO research_briefing_check(id, checked_at, outcome, confirmed_at) VALUES (1, ?, ?, ?)"
+        " ON CONFLICT (id) DO UPDATE SET checked_at = excluded.checked_at, outcome = excluded.outcome,"
+        " confirmed_at = COALESCE(excluded.confirmed_at, confirmed_at)",
+        (at, outcome, None if outcome == "failed" else at),
+    )
+
+
+def store(conn: sqlite3.Connection, now_held: Snapshot, unreconciled: int, now: datetime) -> tuple[int, bool]:  # fmt: skip
+    """(briefing id, whether it is new). Compared and written under one lock, so two starts cannot store it twice."""
+    with transaction(conn):
+        last = _latest(conn)
+        same = last is not None and last["snapshot"] is not None and (
+            (last["snapshot_sha256"], last["template_version"]) == (now_held.sha256, compose.TEMPLATE_VERSION)
+        )  # fmt: skip
+        if same:
+            record_check(conn, now, "unchanged")
+            return int(last["id"]), False
+        before = snapshot.from_json(last["snapshot"]) if last is not None and last["snapshot"] else None  # fmt: skip
+        content = compose.compose(now_held, before)
+        briefing = conn.execute(
+            "INSERT INTO research_briefing(snapshot_sha256, template_version, as_of, created_at, previous_id, snapshot, content,"
+            " facts, unreconciled, rejected) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (now_held.sha256, compose.TEMPLATE_VERSION, now_held.as_of, to_utc_iso(now), last["id"] if last else None,
+             snapshot.to_json(now_held), compose.to_json(content), len(now_held.facts), unreconciled,
+             json.dumps(dict(content.rejected), sort_keys=True)),
+        ).lastrowid  # fmt: skip
+        conn.executemany("INSERT INTO research_briefing_source(briefing_id, version_id) VALUES (?,?)",
+                         [(briefing, v) for v in now_held.versions])  # fmt: skip
+        record_check(conn, now, "stored")
+        return int(briefing), True
+
+
+def _permitted(
+    conn: sqlite3.Connection, briefing_id: int, registry: Mapping[str, Institution]
+) -> bool:
+    """Whether every document behind a stored briefing may still be used, by the route it came in by."""
+    rows = conn.execute(
+        "SELECT DISTINCT i.key, v.acquisition FROM research_briefing_source s JOIN research_document_version v ON v.id = s.version_id"
+        " JOIN research_publication p ON p.id = v.publication_id JOIN research_institution i ON i.id = p.institution_id"
+        " WHERE s.briefing_id = ?",
+        (briefing_id,),
+    ).fetchall()  # fmt: skip
+    return all(
+        (inst := registry.get(r["key"])) is not None
+        and inst.holds(r["acquisition"])
+        and inst.content_policy is ContentPolicy.FULL_TEXT
+        for r in rows
+    )
+
+
+def _read(
+    conn: sqlite3.Connection, row: sqlite3.Row | None, registry: Mapping[str, Institution]
+) -> Stored | None:
+    if row is None or row["snapshot"] is None or row["content"] is None:
+        return None
+    if not _permitted(conn, row["id"], registry):
+        return None
+    held = snapshot.from_json(row["snapshot"])
+    return Stored(row["id"], row["as_of"], row["created_at"], row["previous_id"], held, compose.from_json(row["content"]), row["unreconciled"])  # fmt: skip
+
+
+def load(conn: sqlite3.Connection, registry: Mapping[str, Institution], briefing_id: int | None = None) -> Stored | None:  # fmt: skip
+    """One briefing, or the newest that may be shown; None when there is none."""
+    if briefing_id is not None:
+        return _read(conn, conn.execute("SELECT * FROM research_briefing WHERE id = ?", (briefing_id,)).fetchone(), registry)  # fmt: skip
+    rows = conn.execute("SELECT * FROM research_briefing ORDER BY id DESC")
+    return next((s for r in rows if (s := _read(conn, r, registry)) is not None), None)
+
+
+def history(conn: sqlite3.Connection, registry: Mapping[str, Institution], limit: int = 60) -> list[Entry]:  # fmt: skip
+    out = []
+    for r in conn.execute("SELECT * FROM research_briefing ORDER BY id DESC LIMIT ?", (limit,)):
+        held = _read(conn, r, registry)
+        out.append(Entry(r["id"], r["as_of"], held.content.title if held else None))
+    return out
+
+
+def last_check(conn: sqlite3.Connection) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM research_briefing_check").fetchone()
+
+
+def store_run(conn: sqlite3.Connection, briefing_id: int, input_sha256: str, status: str, *, model: str, verifier_model: str,
+              prompt_version: str, checker_version: str, now: datetime, seconds: float, readings: Sequence[Reading],
+              error: str | None = None) -> int:  # fmt: skip
+    with transaction(conn):
+        run = conn.execute(
+            "INSERT INTO research_briefing_reading_run(briefing_id, input_sha256, status, model, verifier_model, prompt_version,"
+            " checker_version, created_at, seconds, error) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (briefing_id, input_sha256, status, model, verifier_model, prompt_version, checker_version, to_utc_iso(now),
+             round(seconds, 1), error),
+        ).lastrowid  # fmt: skip
+        conn.executemany(
+            "INSERT INTO research_briefing_reading(run_id, ordinal, fact_ids, reading, codes) VALUES (?,?,?,?,?)",
+            [
+                (run, i, json.dumps(r.fact_ids), r.text, json.dumps(r.codes))
+                for i, r in enumerate(readings)
+            ],
+        )
+    return int(run)
+
+
+def latest_run(conn: sqlite3.Connection, briefing_id: int) -> ReadingRun | None:
+    """The newest finished run of a briefing; a failed one only when none succeeded."""
+    r = conn.execute(
+        "SELECT * FROM research_briefing_reading_run WHERE briefing_id = ? ORDER BY status = 'stored' DESC, id DESC LIMIT 1",
+        (briefing_id,),
+    ).fetchone()  # fmt: skip
+    if r is None:
+        return None
+    readings = tuple(
+        Reading(tuple(json.loads(x["fact_ids"])), x["reading"], tuple(json.loads(x["codes"])))
+        for x in conn.execute("SELECT * FROM research_briefing_reading WHERE run_id = ? ORDER BY ordinal", (r["id"],))
+    )  # fmt: skip
+    return ReadingRun(r["id"], r["briefing_id"], r["status"], r["model"], r["verifier_model"], r["prompt_version"],
+                      r["checker_version"], r["created_at"], r["seconds"], readings)  # fmt: skip
