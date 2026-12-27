@@ -313,3 +313,20 @@ def test_a_reading_holds_no_figure_and_names_only_the_quarter_it_is_about(interp
         )
         == ()
     )
+
+
+@pytest.mark.parametrize(
+    "interpretation",
+    [
+        "This may not suggest stronger growth.",
+        "This might point to growth that isn't stronger.",
+        "This might point to growth that isn\u2019t stronger.",
+        "Stronger growth may be unlikely.",
+        "This could suggest less strong growth.",
+        "This may suggest growth fails to strengthen.",
+        "This may suggest a lack of stronger growth.",
+    ],
+)
+def test_a_reading_that_turns_its_direction_round_is_refused(interpretation):
+    assert "negated_direction" in codes(REVISION.text, interpretation, ("r1",))
+    assert codes(REVISION.text, "This may suggest stronger growth.", ("r1",)) == ()

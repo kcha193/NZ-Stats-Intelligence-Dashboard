@@ -34,7 +34,7 @@ from nzstats.research.registry import Institution
 from nzstats.store.db import transaction
 
 PROMPT_VERSION = "insight-v2"
-CHECKER_VERSION = "insight-check-4"
+CHECKER_VERSION = "insight-check-5"
 MAX_FACTS = 16
 MAX_INSIGHTS = 5
 _MAX_CHARS = 320
@@ -85,7 +85,9 @@ _INDICATORS = {
 }
 _UP = r"above|higher|up|rose|risen|rises?|rising|rais\w+|increas\w+|stronger|exceed\w*|faster|upward|upwards|lifted|gain\w*|accelerat\w+"
 _DOWN = r"below|lower|lowered|lowers|lowering|down|fell|fallen|falls?|falling|cut|cuts|decreas\w+|declin\w+|weaker|slower|slowed|downward|downwards|reduc\w+|drop\w*|eased|undershot"
-_NEGATION = r"not|never|no longer|without|neither|nor|\w+n't"
+_NEGATION = r"not|never|no longer|without|neither|nor|\w+n['’]t"
+# Words that turn a reading's direction round. Refused whole: working out their reach would be guessing.
+_TURNS = rf"{_NEGATION}|cannot|no|less|least|hardly|barely|scarcely|unlikely|lack\w*|fail\w*|absence|far from|rather than|instead of"
 _CAUSE = r"because|due to|caused?|causes|causing|driven|drove|drives|led to|leads? to|as a result|result(?:ed|ing) (?:in|from)|thanks to|owing to|on the back of|reflect\w*|explain\w*|attribut\w*|stem\w* from|allow\w*|enabl\w*|prompt\w*"
 _FUTURE = r"will|won't|going to|certain(?:ly)?|guarantee\w*|definitely|inevitabl\w+|must|is set to|are set to"
 _ADVICE = r"buy|sell|invest\w*|should|recommend\w*|traders?|markets?|bonds?|shares?|mortgage\w*|borrowers?|savers?"
@@ -222,6 +224,8 @@ def _part(text: str, cited: Sequence[Fact], names: Sequence[str], *, reading: bo
         codes.add("unhedged_interpretation")
     if reading and not _reading_agrees(text, cited):
         codes.add("reading_contradicts_fact")
+    if reading and _has(_TURNS, text):
+        codes.add("negated_direction")
     return codes
 
 

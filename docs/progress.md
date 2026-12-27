@@ -19,7 +19,7 @@ Branch `feat/phase-4av-forecast-intelligence` from main `058c57a`. [record](phas
   surprises, bank consensus and calculated facts. Minimum samples are enforced: no average, ranking, index or consensus is shown today.
 - Page `/forecasts`, local server only. `nzstats research insights` asks a local model to read the facts; every point is checked without a
   person. Blocked on real figures by the registry; on synthetic ones 29 of 33 points pass and no wrong reading was found among them.
-- Tests: 7,982 backend, 670 frontend, 219 dashboard browser tests (3 skipped), 18 synthetic research (3 skipped), 318 static (69 skipped).
+- Tests: 7,989 backend, 670 frontend, 219 dashboard browser tests (3 skipped), 18 synthetic research (3 skipped), 318 static (69 skipped).
 - Next: the owner saves older Statement files, starting with September 2026.
 
 ## Phase 4AU: real forecasts beside official results, 27 December 2026

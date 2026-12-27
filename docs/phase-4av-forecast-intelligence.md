@@ -204,7 +204,7 @@ One of the first three refusals was a true sentence. The check prefers that erro
 | Independent read of the workbook (`openpyxl`, separate code) | 171 comparisons, 0 differences |
 | Official figures by separate SQL | 9 comparisons, 0 differences |
 | Metrics, bootstrap and Diebold-Mariano against SciPy | Equal to 1e-12 |
-| Backend tests | 7,982 passed |
+| Backend tests | 7,989 passed |
 | Frontend tests | 670 passed |
 | Browser tests | 219 dashboard browser tests (3 skipped), 18 synthetic research (3 skipped), 318 static (69 skipped). One dashboard case timed out once under load and passed in 4 repeats and the final run |
 | Speed on the real data | Whole analysis under 1 s, answer about 77 KB |
@@ -216,7 +216,8 @@ A review of the whole branch, by its author and not by a second reader, found an
 - The pull request review (Codex) found three more, all confirmed by failing tests: a copy captured after the forecast's day was still labelled as published;
   the check of AI text ignored a reversed sign (−3.7% for 3.7%); and two publications without a shared quarter could be called unchanged.
   No figure or sentence on the real page changed. Its second round found that a restatement could swap two right figures (from 2.6% to 2.1% for 2.1% to 2.6%). The
-  page no longer shows restatements at all, so the error cannot reach a reader. Checker `insight-check-4`.
+  page no longer shows restatements at all, so the error cannot reach a reader. Its third round found
+  that a reading could negate its direction ("may not suggest stronger growth"); any such reading is now refused. Checker `insight-check-5`.
 - An automated security review found that a revision recorded only the newer of its two documents, so purging the older would have kept its figure.
 
 ## Limits
