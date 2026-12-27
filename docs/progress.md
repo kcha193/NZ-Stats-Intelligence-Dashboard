@@ -1,11 +1,26 @@
 # Progress and verification record
 
-Last updated 2026-12-27 (Phase 4AT below; see the repository health review entry below the next paragraph). **Phase 4Y is OFFLINE READY — LIVE ACCEPTANCE PENDING: October ECT rehearsal and independent reconciliation are tested; genuine publication and an owner-authorised bounded batch remain gated.** **Phase 4X (below) verified backup and restore, confirmed migration 014 and the ledger, and prepared the first new-report run. On 8 November the owner approved Treasury hosted processing for the bounded policy workflow; it is submitted for review in one PR with the generic `summarise` guard. No inference ran.** **Phase 4W (below) built the operator-run inference policy workflow and ran no inference.** **Phase 4U (below) records the one Treasury version 3 inference: executed, complete JSON, failed `verify-4` (13 errors); nothing is independently validated.** **Phase 4T made human gold and per-summary naming optional for internal drafts, and ran no inference.** **Phase 4S prepared, and did not run, the Treasury version 3 experiment.** **Phase 4R found and reconciled the first real on-open new-release ingestion, and ran no inference.** **Phase 4Q added prompt `outlook-v5` and `verify-4` without any inference, and imported the 29 October 2026 Treasury FEU as its own document. No pipeline or OpenRouter request has processed it,
+Last updated 2026-12-27 (Phase 4AU, then 4AT, below; see the repository health review entry below the next paragraph). **Phase 4Y is OFFLINE READY — LIVE ACCEPTANCE PENDING: October ECT rehearsal and independent reconciliation are tested; genuine publication and an owner-authorised bounded batch remain gated.** **Phase 4X (below) verified backup and restore, confirmed migration 014 and the ledger, and prepared the first new-report run. On 8 November the owner approved Treasury hosted processing for the bounded policy workflow; it is submitted for review in one PR with the generic `summarise` guard. No inference ran.** **Phase 4W (below) built the operator-run inference policy workflow and ran no inference.** **Phase 4U (below) records the one Treasury version 3 inference: executed, complete JSON, failed `verify-4` (13 errors); nothing is independently validated.** **Phase 4T made human gold and per-summary naming optional for internal drafts, and ran no inference.** **Phase 4S prepared, and did not run, the Treasury version 3 experiment.** **Phase 4R found and reconciled the first real on-open new-release ingestion, and ran no inference.** **Phase 4Q added prompt `outlook-v5` and `verify-4` without any inference, and imported the 29 October 2026 Treasury FEU as its own document. No pipeline or OpenRouter request has processed it,
 and hosted processing stays refused. The Claude Code session doing the work read it.** Phase 4O started from main `26612a4`, after merged
 [PR #40](https://github.com/kcha193/NZ-Stats-Intelligence-Dashboard/pull/40).
 **One approved Treasury request ran: complete, schema-valid JSON, rejected by the verifier. RBNZ was not run. NO-GO for economic
 intelligence and private display.** Human review of the rejected output is pending. All earlier attempts and costs are
 preserved. Phase 4G live new-release acceptance still awaits the next supported release. Earlier entries are historical.
+
+## Phase 4AU: real forecasts beside official results, 27 December 2026
+
+Branch `feat/phase-4au-real-world-expansion` from main `e238b97`. [record](phase-4au-real-world-expansion.md).
+**CONDITIONAL GO for local, internal use.** Proven on a copy of the database; the owner's own database is unchanged (schema 16).
+
+- First current forecasts: 80 figures from the Reserve Bank's December Statement (GDP, CPI, unemployment, OCR), each column proven by 40
+  quarters of its own history, 80 of 80 equal in an independent read. A reference, never a bank; still no bank consensus.
+- Official Cash Rate: 215 decisions, two official sources reconciled, own page. Migration 017.
+- Local model run for the first time. Synthetic: Qwen3.5-9B 31 series accepted, 0 false, 57% coverage. Genuine ANZ workbook: 4 of 4 proposals
+  right, 0 accepted. It is a fallback; history matching does the real work.
+- ANZ's 56 figures stay held back; its newer PDF still cannot be read.
+- Automatic Reserve Bank collection is built, tested offline, never run live and off until the owner approves the registry entry.
+- Tests: 7,774 backend, 646 frontend, 207 dashboard browser tests, 18 synthetic research (3 skipped), 315 static (57 skipped).
+- Next: the owner's approval, then the first live collection.
 
 ## Phase 4AT: recovery, autonomous bank forecasts and operational readiness, 27 December 2026
 

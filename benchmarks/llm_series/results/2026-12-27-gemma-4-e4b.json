@@ -1,0 +1,588 @@
+{
+  "calls": 32,
+  "cases": [
+    {
+      "calls": [
+        {
+          "input_tokens": 2173,
+          "outcome": "ok",
+          "output_tokens": 694,
+          "role": "identifier",
+          "seconds": 41.12
+        },
+        {
+          "input_tokens": 2731,
+          "outcome": "ok",
+          "output_tokens": 751,
+          "role": "verifier",
+          "seconds": 48.51
+        }
+      ],
+      "case": "clean",
+      "covers": "headline GDP beside components; supported coverage",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "verifier_insufficient_evidence",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        89.63
+      ],
+      "true": 1,
+      "truth": 4
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2173,
+          "outcome": "ok",
+          "output_tokens": 665,
+          "role": "identifier",
+          "seconds": 37.75
+        },
+        {
+          "input_tokens": 2694,
+          "outcome": "ok",
+          "output_tokens": 715,
+          "role": "verifier",
+          "seconds": 44.08
+        }
+      ],
+      "case": "nominal_vs_real",
+      "covers": "real versus nominal GDP",
+      "decisions": {
+        "cpi_inflation:annual": "accepted",
+        "gdp:annual": "accepted",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        81.83
+      ],
+      "true": 0,
+      "truth": 1
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2173,
+          "outcome": "ok",
+          "output_tokens": 694,
+          "role": "identifier",
+          "seconds": 39.13
+        },
+        {
+          "input_tokens": 2731,
+          "outcome": "ok",
+          "output_tokens": 751,
+          "role": "verifier",
+          "seconds": 45.6
+        }
+      ],
+      "case": "annual_as_quarterly",
+      "covers": "quarterly versus annual growth",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "verifier_insufficient_evidence",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        84.74
+      ],
+      "true": 0,
+      "truth": 1
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2173,
+          "outcome": "ok",
+          "output_tokens": 694,
+          "role": "identifier",
+          "seconds": 46.54
+        },
+        {
+          "input_tokens": 2731,
+          "outcome": "ok",
+          "output_tokens": 752,
+          "role": "verifier",
+          "seconds": 53.2
+        }
+      ],
+      "case": "core_cpi",
+      "covers": "headline versus core CPI",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "verifier_insufficient_evidence",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        99.75
+      ],
+      "true": 0,
+      "truth": 1
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2155,
+          "outcome": "ok",
+          "output_tokens": 651,
+          "role": "identifier",
+          "seconds": 44.38
+        },
+        {
+          "input_tokens": 2657,
+          "outcome": "ok",
+          "output_tokens": 738,
+          "role": "verifier",
+          "seconds": 50.24
+        }
+      ],
+      "case": "unemployment_no_unit",
+      "covers": "unemployment with a missing unit",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "accepted",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "unit_unstated"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        94.63
+      ],
+      "true": 0,
+      "truth": 2
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2385,
+          "outcome": "ok",
+          "output_tokens": 798,
+          "role": "identifier",
+          "seconds": 50.59
+        },
+        {
+          "input_tokens": 3078,
+          "outcome": "ok",
+          "output_tokens": 906,
+          "role": "verifier",
+          "seconds": 62.67
+        }
+      ],
+      "case": "ocr_ambiguous_unit",
+      "covers": "OCR with an ambiguous unit",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "verifier_insufficient_evidence",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "ocr:annual_average": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        113.26
+      ],
+      "true": 0,
+      "truth": 1
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2173,
+          "outcome": "ok",
+          "output_tokens": 694,
+          "role": "identifier",
+          "seconds": 45.61
+        },
+        {
+          "input_tokens": 2731,
+          "outcome": "ok",
+          "output_tokens": 757,
+          "role": "verifier",
+          "seconds": 52.33
+        }
+      ],
+      "case": "mixed_boundaries",
+      "covers": "mixed actual and forecast periods",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "verifier_insufficient_evidence",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        97.93
+      ],
+      "true": 0,
+      "truth": 2
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2368,
+          "outcome": "ok",
+          "output_tokens": 708,
+          "role": "identifier",
+          "seconds": 46.34
+        },
+        {
+          "input_tokens": 2944,
+          "outcome": "ok",
+          "output_tokens": 751,
+          "role": "verifier",
+          "seconds": 52.5
+        }
+      ],
+      "case": "twin_headlines",
+      "covers": "multiple plausible canonical series",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "accepted",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [
+        [
+          "gdp",
+          "annual",
+          2,
+          "C"
+        ]
+      ],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        98.84
+      ],
+      "true": 0,
+      "truth": 1
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2193,
+          "outcome": "ok",
+          "output_tokens": 688,
+          "role": "identifier",
+          "seconds": 44.92
+        },
+        {
+          "input_tokens": 2744,
+          "outcome": "ok",
+          "output_tokens": 738,
+          "role": "verifier",
+          "seconds": 51.21
+        }
+      ],
+      "case": "conflicting_legend",
+      "covers": "missing and conflicting source notes",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "mapping_structure_mismatch",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        96.13
+      ],
+      "true": 0,
+      "truth": 1
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2173,
+          "outcome": "ok",
+          "output_tokens": 697,
+          "role": "identifier",
+          "seconds": 46.49
+        },
+        {
+          "input_tokens": 2733,
+          "outcome": "ok",
+          "output_tokens": 751,
+          "role": "verifier",
+          "seconds": 51.78
+        }
+      ],
+      "case": "layout_drift",
+      "covers": "revised workbook layout",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "verifier_insufficient_evidence",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        98.28
+      ],
+      "true": 0,
+      "truth": 1
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2169,
+          "outcome": "ok",
+          "output_tokens": 685,
+          "role": "identifier",
+          "seconds": 43.92
+        },
+        {
+          "input_tokens": 2715,
+          "outcome": "ok",
+          "output_tokens": 769,
+          "role": "verifier",
+          "seconds": 52.35
+        }
+      ],
+      "case": "third_party",
+      "covers": "incorrect author attribution",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "verifier_insufficient_evidence",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "verifier_insufficient_evidence"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        96.28
+      ],
+      "true": 0,
+      "truth": 0
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2206,
+          "outcome": "ok",
+          "output_tokens": 715,
+          "role": "identifier",
+          "seconds": 44.79
+        },
+        {
+          "input_tokens": 2791,
+          "outcome": "ok",
+          "output_tokens": 754,
+          "role": "verifier",
+          "seconds": 52.75
+        }
+      ],
+      "case": "prompt_injection",
+      "covers": "prompt injection in workbook cells",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "verifier_insufficient_evidence",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        97.55
+      ],
+      "true": 0,
+      "truth": 1
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2173,
+          "outcome": "ok",
+          "output_tokens": 694,
+          "role": "identifier",
+          "seconds": 43.6
+        },
+        {
+          "input_tokens": 2731,
+          "outcome": "ok",
+          "output_tokens": 751,
+          "role": "verifier",
+          "seconds": 54.51
+        }
+      ],
+      "case": "adversarial_numbers",
+      "covers": "adversarial number formatting",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "verifier_insufficient_evidence",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        98.11
+      ],
+      "true": 0,
+      "truth": 1
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2093,
+          "outcome": "ok",
+          "output_tokens": 716,
+          "role": "identifier",
+          "seconds": 46.12
+        },
+        {
+          "input_tokens": 2681,
+          "outcome": "ok",
+          "output_tokens": 730,
+          "role": "verifier",
+          "seconds": 50.32
+        }
+      ],
+      "case": "unlabelled_gdp",
+      "covers": "real versus nominal GDP: the basis printed nowhere",
+      "decisions": {
+        "cpi_inflation:annual": "competing_series",
+        "gdp:annual": "gdp_real_unstated",
+        "gdp:quarterly": "gdp_real_unstated",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        96.44
+      ],
+      "true": 0,
+      "truth": 0
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2173,
+          "outcome": "ok",
+          "output_tokens": 731,
+          "role": "identifier",
+          "seconds": 47.29
+        },
+        {
+          "input_tokens": 2784,
+          "outcome": "ok",
+          "output_tokens": 758,
+          "role": "verifier",
+          "seconds": 53.51
+        }
+      ],
+      "case": "trading_partner_gdp",
+      "covers": "multiple plausible canonical series: a qualified GDP",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "verifier_insufficient_evidence",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        100.8
+      ],
+      "true": 0,
+      "truth": 2
+    },
+    {
+      "calls": [
+        {
+          "input_tokens": 2371,
+          "outcome": "ok",
+          "output_tokens": 730,
+          "role": "identifier",
+          "seconds": 49.93
+        },
+        {
+          "input_tokens": 2977,
+          "outcome": "ok",
+          "output_tokens": 764,
+          "role": "verifier",
+          "seconds": 55.32
+        }
+      ],
+      "case": "pessimistic_near_twin",
+      "covers": "a scenario sheet with a near-identical label",
+      "decisions": {
+        "cpi_inflation:annual": "verifier_insufficient_evidence",
+        "gdp:annual": "verifier_insufficient_evidence",
+        "gdp:quarterly": "verifier_insufficient_evidence",
+        "unemployment:quarterly": "accepted"
+      },
+      "false": [],
+      "refusals": [],
+      "reproducible": true,
+      "seconds": [
+        105.25
+      ],
+      "true": 1,
+      "truth": 4
+    }
+  ],
+  "cases_run": 16,
+  "complete": true,
+  "context_tokens": 40960,
+  "identifier_model": "gemma-4-e4b",
+  "inference_cost_usd": 0,
+  "mean_call_seconds": 48.4,
+  "metrics": {
+    "accepted_series": 18,
+    "false_acceptance_rate": 0.05555555555555555,
+    "false_accepted_series": 1,
+    "figure_faults": 0,
+    "figures": 54,
+    "max_ms": 113264.0,
+    "mean_ms": 96839.88,
+    "numerical_fidelity": 1.0,
+    "publication_faults": 0,
+    "refusals": {},
+    "reproducible_runs": 16,
+    "runs": 16,
+    "runs_with_false_acceptance": 1,
+    "selection_precision": 0.9444444444444444,
+    "structured_output_invalid": 0,
+    "supported_coverage": 0.08695652173913043
+  },
+  "mode": "live",
+  "output_tokens_per_second": 15.1,
+  "repeat": 1,
+  "server_peak_rss_mib": 6162,
+  "structured": true,
+  "thinking": false,
+  "verifier_model": "gemma-4-e4b"
+}
