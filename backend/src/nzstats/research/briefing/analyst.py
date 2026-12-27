@@ -4,8 +4,8 @@ The analyst sees calculated sentences and says, hedged and without a number, wha
 the fixed check; one chance to rewrite what it refused; the verifier, which can only remove; and the fixed check once more
 each time the page is opened. Nobody is asked. A model that is missing, slow or wrong costs the readings and nothing else.
 
-Only facts whose source permits a local model are ever sent: the official Stats NZ figures (CC BY 4.0), and an institution's
-only when its registry entry allows it. The cash rate counts as the Reserve Bank's content. A hosted model is refused.
+Only official Stats NZ figures (CC BY 4.0) are ever sent. A registry entry that lets a model read an institution's document was
+approved for another use, so no entry opens this one; the cash rate is the Reserve Bank's content. A hosted model is refused.
 """
 
 from __future__ import annotations
@@ -20,17 +20,19 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from nzstats.research.briefing.facts import RESERVE_BANK, BriefFact
+from nzstats.research.briefing import forms
+from nzstats.research.briefing.facts import BriefFact
 from nzstats.research.briefing.store import Reading
 from nzstats.research.contract import ProviderError
 from nzstats.research.intelligence import interpret as i
 from nzstats.research.local_model import JsonModel
 from nzstats.research.registry import Institution
 
-PROMPT_VERSION = "briefing-analyst-2"
-CHECKER_VERSION = "briefing-check-5"
+PROMPT_VERSION = "briefing-analyst-3"
+CHECKER_VERSION = "briefing-check-6"
 MAX_READINGS = 5
 _MAX_CHARS = 280
+_MAX_IDS, _MAX_ID = 5, 80  # kept of the ids a model names, right or wrong
 
 SYSTEM = """You are an economist writing for a reader who already sees the facts below. They are official New Zealand \
 statistics and are already calculated. Say what they may mean, especially when read together. Return JSON.
@@ -38,7 +40,19 @@ statistics and are already calculated. Say what they may mean, especially when r
 Rules:
 - Write at most five readings. Each is one plain sentence and cites one to three fact ids.
 - Do not repeat the facts. Add what follows from them: which way demand, price pressure or the labour market may be leaning, \
-or where two facts agree or pull apart.
+or where two facts pull apart.
+- Use exactly one of these patterns, and nothing before or after it. A and B are things the facts you cite measure, C is what follows:
+  Falling A and rising B may suggest a weaker C.
+  A rose while B fell, which may suggest a stronger C.
+  Higher A may suggest rising C.
+  Rising A and falling B may suggest a mixed picture.
+- For A and B use only: unemployment, underutilisation, employment, participation, wage growth, annual inflation, non-tradables inflation, \
+tradables inflation, GDP, card spending, net migration.
+- For C use only: labour market, demand for workers or spare capacity (from unemployment, employment or wage growth); price pressure (from \
+inflation); economic activity (from GDP); consumer demand (from card spending); demand (from GDP or card spending); demand for housing \
+(from net migration).
+- Take the direction of A and B from the facts. Write one reading for each C the facts support.
+- What a reading suggests must follow from a fact it names first, and all of them must be cited.
 - Use may, might, could or suggests in every reading.
 - Use no numbers, no dates, and no words for quantities.
 - Mention only things that are in the facts you cite. Never mention interest rates, the Reserve Bank or any bank.
@@ -131,7 +145,7 @@ _TOPICS: tuple[tuple[str, Mapping[str, int]], ...] = (
     (r"underutilisation", {"underutilisation": 1}),
     (r"labou?r market|labou?r demand|demand for (?:labou?r|workers|staff)|job market|hiring", {"unemployment": -1, "underutilisation": -1, "employment": 1, "participation": 1, "wages": 1}),
     (r"participation|labou?r supply", {"participation": 1}),
-    (r"employment|jobs|(?:number of )?(?:people|workers) employed|people in work", {"employment": 1, "unemployment": -1}),
+    (r"employment|jobs|(?:number of )?(?:people|workers) employed|people in work", {"employment": 1}),
     (r"wage growth|wage inflation|wages?|pay|labou?r costs?", {"wages": 1}),
     (r"(?:rent|price|electricity price|petrol price|food price) inflation|inflation|cpi|price pressures?|cost pressures?|prices?|cost of living|rents?", {"cpi_inflation": 1}),
     (r"gdp|growth(?! in\b)|economic activity|activity|output|economy|economic momentum", {"gdp": 1}),
@@ -198,10 +212,16 @@ def check_reading(text: str, cited: Sequence[BriefFact], names: Sequence[str]) -
         return ("empty",)
     if not cited:
         return ("unknown_fact",)
-    codes = set()
-    if len(text) > _MAX_CHARS or len(re.findall(r"[.!?](?:\s|$)", text)) > 1:
+    if len(text) > _MAX_CHARS:
+        return (
+            "too_long",
+        )  # the patterns below take time that grows with the square of the length
+    codes = forms.codes(text, cited)
+    if len(re.findall(r"[.!?](?:\s|$)", text)) > 1:
         codes.add("too_long")
-    if re.search(r"[<>{}\[\]`|\\]|https?:|www\.", text) or not text.isprintable():
+    if re.search(
+        r"[^A-Za-z0-9 ,.'%-]|www\.", text
+    ):  # letters of another alphabet look the same and are not
         codes.add("not_plain_text")
     patterns = ((i._CAUSE, "unsupported_cause"), (_IMPLIES_CAUSE, "unsupported_cause"), (i._FUTURE, "unsupported_prediction"), (_PREDICTS, "unsupported_prediction"), (i._ADVICE, "advice"),
                 (i._SUPERLATIVE, "unsupported_superlative"), (_SUPERLATIVES, "unsupported_superlative"), (i._TURNS, "negated_direction"),
@@ -231,22 +251,12 @@ def names(registry: Mapping[str, Institution]) -> tuple[str, ...]:
 
 
 def permitted(facts: Sequence[BriefFact], registry: Mapping[str, Institution]) -> tuple[BriefFact, ...]:  # fmt: skip
-    """The facts a loopback model may read. Anything that is not Stats NZ's needs its own registry permission."""
-
-    def allows(key: str, acquisitions: Sequence[str | None]) -> bool:
-        inst = registry.get(key)
-        return inst is not None and all(inst.llm_refusal(hosted=False, acquisition=a) is None for a in acquisitions)  # fmt: skip
-
-    def allowed(f: BriefFact) -> bool:
-        if f.subject == "ocr" and not allows(RESERVE_BANK, (None,)):
-            return False  # whoever made the forecast, the rate itself is the Reserve Bank's
-        return (
-            not f.versions
-            if f.institution is None
-            else allows(f.institution, f.acquisitions or (None,))
-        )
-
-    return tuple(f for f in facts if allowed(f) and f.relevance <= 2)
+    """The facts a loopback model may read: official Stats NZ figures and nothing else, whatever the registry allows for other uses."""
+    return tuple(
+        f for f in facts
+        if f.institution is None and not f.versions and f.domain != "forecasts" and f.subject != "ocr" and f.relevance <= 2
+        and f.id != "cpi_top_group"  # it is a share of the total, always "up", whichever way inflation went
+    )  # fmt: skip
 
 
 def input_sha256(facts: Sequence[BriefFact], model: str, verifier_model: str) -> str:
@@ -304,7 +314,10 @@ def run(analyst: JsonModel, verifier: JsonModel, facts: Sequence[BriefFact], kno
                 codes = ("repeated",)
             if not codes:
                 seen.add(frozenset(ids))
-            out.append(Reading(ids, d.reading.strip()[: 4 * _MAX_CHARS], codes))
+            kept_text = (
+                d.reading.strip()[: 4 * _MAX_CHARS].encode("utf-8", "replace").decode()
+            )  # half a character cannot be stored
+            out.append(Reading(tuple(x[:_MAX_ID] for x in ids[:_MAX_IDS]), kept_text, codes))
         return out
 
     seen: set[frozenset[str]] = set()
@@ -312,7 +325,7 @@ def run(analyst: JsonModel, verifier: JsonModel, facts: Sequence[BriefFact], kno
         tried = judged(_ask(analyst, user), seen)
     except ProviderError as exc:
         return Result("analyst_failed", (), clock() - started, exc.error_class)
-    except (ValueError, ValidationError):
+    except (ValueError, ValidationError, RecursionError):
         return Result("analyst_failed", (), clock() - started, "malformed_output")
     refused = [r for r in tried if r.codes]
     if refused:
@@ -320,13 +333,13 @@ def run(analyst: JsonModel, verifier: JsonModel, facts: Sequence[BriefFact], kno
         try:  # one correction: a failure here keeps what already passed
             again = _ask(analyst, f"{user}\n\nThese readings broke a rule, named first. Rewrite only these, or leave them out:\n{notes}")  # fmt: skip
             tried += judged(again[: len(refused)], seen)
-        except (ProviderError, ValueError, ValidationError):
+        except (ProviderError, ValueError, ValidationError, RecursionError):
             pass
     kept, dropped = [r for r in tried if not r.codes][:MAX_READINGS], [r for r in tried if r.codes]
     if kept:
         try:
             kept = _verify(verifier, kept, by_id)
-        except (ProviderError, ValueError, ValidationError) as exc:
+        except (ProviderError, ValueError, ValidationError, RecursionError) as exc:
             error = exc.error_class if isinstance(exc, ProviderError) else "malformed_output"
             unread = [Reading(r.fact_ids, r.text, ("not_verified",)) for r in kept]
             return Result("verifier_failed", (*unread, *dropped), clock() - started, error)

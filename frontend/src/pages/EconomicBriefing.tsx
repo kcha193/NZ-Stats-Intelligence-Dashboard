@@ -45,7 +45,7 @@ function Changes({ data }: { data: Briefing }) {
   const items = { new: data.changes.filter((c) => c.kind === "new"), revised: data.changes.filter((c) => c.kind === "revised") };
   return (
     <Section id="changes-title" title="What has changed" lead="Since the last briefing, and each headline figure against the one before it.">
-      {data.changed_since === null ? <Thin>This is the first briefing, so there is no earlier one to compare it with.</Thin> : (
+      {data.changed_since === null ? <Thin>There is no earlier briefing to compare this one with.</Thin> : (
         <div className="grid gap-x-12 gap-y-5 text-sm md:grid-cols-2">
           {([["new", "New"], ["revised", "Restated for the same period"]] as const).map(([kind, title]) => items[kind].length > 0 && (
             <div key={kind}>
@@ -69,7 +69,7 @@ function Readings({ data, facts }: { data: Briefing; facts: Facts }) {
   if (r.state !== "shown") return null;
   return (
     <Section id="readings-title" title="Reading them together"
-      lead={`AI interpretation, not fact. Written on this computer by ${r.model}, then checked against the figures automatically. It reads only official Stats NZ figures and sources that permit it.`}>
+      lead={`AI interpretation, not fact. Written on this computer by ${r.model}, then checked against the figures automatically. It reads only official Stats NZ figures.`}>
       <ul className="grid gap-x-12 gap-y-5 md:grid-cols-2">
         {r.items.map((i) => (
           <li key={i.text} className="border-t pt-3">
@@ -145,11 +145,11 @@ const NO_AI: Record<Exclude<ReadingState, "shown">, string> = {
   not_run: "No AI interpretation has been written for this briefing.",
   not_configured: "No local AI model is set up, so there is no AI interpretation.",
   unavailable: "The local AI model did not answer, so there is no AI interpretation.",
-  failed: "The local AI model failed on this briefing, so there is no AI interpretation. It is tried again later.",
+  failed: "The local AI model failed on this briefing, so there is no AI interpretation.",
   nothing_permitted: "No source of these facts permits an AI model to read them, so there is no AI interpretation.",
 };
 
-function Method({ data }: { data: Briefing }) {
+function Method({ data, live }: { data: Briefing; live: boolean }) {
   const refused = Object.values(data.readings.refused).reduce((a, b) => a + b, 0);
   return (
     <Section id="method-title" title="Sources and method" lead="Every sentence outside “Reading them together” is calculated from stored figures, without AI. Each figure is read a second time from the database before a briefing is kept.">
@@ -164,6 +164,7 @@ function Method({ data }: { data: Briefing }) {
           <p>The summary leads with headline indicators that moved unusually, stand at a level not seen for years, or are newly published. There is no overall score.</p>
           <p>
             {data.readings.state === "shown" ? `AI interpretation: ${data.readings.items.length} shown.` : NO_AI[data.readings.state]}
+            {live && data.readings.state === "failed" && " It is tried again later."}
             {refused > 0 && ` The checks refused what a model wrote for ${refused} ${refused === 1 ? "reason" : "reasons"}.`}
             {data.left_out > 0 && ` ${data.left_out} calculated ${data.left_out === 1 ? "item was" : "items were"} left out because an automatic check failed.`}
           </p>
@@ -171,6 +172,16 @@ function Method({ data }: { data: Briefing }) {
         </div>
       </div>
     </Section>
+  );
+}
+
+/** Official, and true whether or not a briefing may be shown. */
+function Ahead({ page }: { page: BriefingPage }) {
+  return (
+    <>
+      <Upcoming page={page} />
+      <LookBack current={page.briefing?.id ?? null} />
+    </>
   );
 }
 
@@ -187,9 +198,8 @@ function Body({ data, page }: { data: Briefing; page: BriefingPage | null }) {
       </Section>
       <Forecasts section={data.sections.find((s) => s.key === FORECASTS)} facts={facts} />
       <Banking data={data} facts={facts} />
-      {page && <Upcoming page={page} />}
-      {page && <LookBack current={data.id} />}
-      <Method data={data} />
+      {page && <Ahead page={page} />}
+      <Method data={data} live={page !== null} />
     </div>
   );
 }
@@ -202,16 +212,22 @@ function Standing({ page }: { page: BriefingPage }) {
       {briefing && (
         <p>
           Written {formatAklDateTime(briefing.as_of)}.
-          {status.outcome !== "failed" && status.confirmed_at && status.confirmed_at !== briefing.as_of && ` Checked again ${formatAklDateTime(status.confirmed_at)}: nothing it states has changed.`}
+          {status.outcome !== "failed" && status.confirmed_at && status.confirmed_at !== briefing.as_of && ` Compared with the stored figures again ${formatAklDateTime(status.confirmed_at)}: nothing it states has changed.`}
         </p>
       )}
-      <div role="status">
+      <div role="status" className="space-y-2">
+        {page.newer_hidden && (
+          <p className="max-w-[70ch] border-l-2 border-rule-strong pl-3 text-foreground">A newer briefing is no longer shown, because a source it used was withdrawn. This is the last one that may be.</p>
+        )}
         {status.building && <p>Comparing the stored figures with the last briefing.</p>}
         {status.outcome === "failed" && !status.building && (
           <p className="max-w-[70ch] border-l-2 border-destructive pl-3 text-foreground">The last attempt to update this briefing, on {formatAklDateTime(status.checked_at ?? "")}, failed. {briefing ? "The one shown is the last that worked, and newer information may be missing." : ""}</p>
         )}
         {page.missing.length > 0 && (
           <p className="max-w-[70ch] border-l-2 border-rule-strong pl-3 text-foreground">Published by Stats NZ but not stored here yet, so not in this briefing: {page.missing.join("; ")}.</p>
+        )}
+        {page.due.length > 0 && (
+          <p className="max-w-[70ch] border-l-2 border-rule-strong pl-3 text-foreground">Due by now, but not yet seen as published: {page.due.join("; ")}.</p>
         )}
       </div>
     </div>
@@ -220,65 +236,89 @@ function Standing({ page }: { page: BriefingPage }) {
 
 function CheckNow() {
   const client = useQueryClient();
-  const [state, setState] = useState<"idle" | "asking" | "failed">("idle");
+  const [state, setState] = useState<"idle" | "asking" | "failed" | "offline" | "waiting">("idle");
   const ask = async () => {
+    if (state === "asking") return;
     setState("asking");
     try {
       const status = await requestRefresh(true);
       client.setQueryData(REFRESH_STATUS_KEY, status); // the header follows the check, which ends by writing the briefing
       if (!status.started && status.state !== "running") await requestBriefing();
       await client.invalidateQueries({ queryKey: ["briefing"] });
-      setState("idle");
+      setState(status.mode === "off" ? "offline" : !status.started && status.state === "failed" ? "waiting" : "idle");
     } catch {
       setState("failed");
     }
   };
   return (
     <div className="flex flex-wrap items-center gap-3 print:hidden">
-      <Button variant="outline" size="sm" className="min-h-11 sm:min-h-8" disabled={state === "asking"} onClick={() => void ask()}>Check for updates</Button>
+      <Button variant="outline" size="sm" className="min-h-11 sm:min-h-8" aria-disabled={state === "asking"} onClick={() => void ask()}>Check for updates</Button>
       {state === "failed" && <p role="alert" className="text-sm">The check could not be started. The briefing shown is unchanged.</p>}
+      {state === "offline" && <p role="status" className="text-sm">This server is offline, so Stats NZ was not contacted. The stored figures were compared again.</p>}
+      {state === "waiting" && <p role="status" className="text-sm">A check failed a short while ago, so Stats NZ was not contacted again yet. The stored figures were compared again.</p>}
     </div>
   );
 }
 
 /** Once for each visit: whatever is stored is shown at once, and the server compares it with the figures meanwhile. */
-function useCompareOnOpen(enabled: boolean): void {
+function useCompareOnOpen(enabled: boolean): boolean {
   const client = useQueryClient();
   const asked = useRef(false);
+  const [asking, setAsking] = useState(true);
   useEffect(() => {
     if (!enabled || asked.current) return;
     asked.current = true;
-    requestBriefing().then(() => client.invalidateQueries({ queryKey: ["briefing", ""] }), () => undefined); // the stored briefing stands
+    requestBriefing()
+      .then(() => client.invalidateQueries({ queryKey: ["briefing", ""] }), () => undefined) // the stored briefing stands
+      .finally(() => setAsking(false));
   }, [enabled, client]);
+  return asking;
 }
 
 function Latest() {
+  useDocumentTitle("Economic briefing");
   const query = useBriefing(true);
-  useCompareOnOpen(query.data != null);
+  const asking = useCompareOnOpen(query.data != null);
   return (
-    <QueryBoundary query={query}>
+    <QueryBoundary query={query} keepLoaded>
       {(page) => (page === null ? (
         <p className="max-w-[65ch] text-sm text-muted-foreground">There is no briefing here. This page exists only on a local server with internal analysis switched on.</p>
       ) : (
         <div className="space-y-10">
           <div className="flex flex-wrap items-start justify-between gap-4"><Standing page={page} /><CheckNow /></div>
-          {page.briefing ? <Body data={page.briefing} page={page} /> : <Thin>{page.status.building || page.status.outcome === null ? "The first briefing is being written from the stored figures." : "No briefing can be shown."}</Thin>}
+          {page.briefing ? <Body data={page.briefing} page={page} /> : (
+            <div className="space-y-16">
+              <Thin>{page.status.building || (asking && page.status.outcome === null) ? "The first briefing is being written from the stored figures."
+                : page.status.outcome === null ? "No briefing has been written yet." : "No briefing can be shown."}</Thin>
+              <Ahead page={page} />
+            </div>
+          )}
         </div>
       ))}
     </QueryBoundary>
   );
 }
 
+/** The words that say this is not the latest one take the focus: the page looks the same otherwise. */
+function Notice({ as_of }: { as_of: string | null }) {
+  const own = useRef<HTMLParagraphElement>(null);
+  useDocumentTitle(as_of ? `Economic briefing of ${formatAklDate(as_of)}` : "Economic briefing");
+  useEffect(() => own.current?.focus(), []);
+  return (
+    <p ref={own} tabIndex={-1} className="max-w-[70ch] border-l-2 border-rule-strong pl-3 text-sm outline-none">
+      {as_of ? `An earlier briefing, exactly as written ${formatAklDateTime(as_of)}. ` : "This briefing does not exist, or may no longer be shown. "}
+      <Link className="text-accent-ink underline underline-offset-4" to="/briefing">Go to the latest</Link>
+    </p>
+  );
+}
+
 function Earlier({ id }: { id: string }) {
   const query = useEarlierBriefing(id);
   return (
-    <QueryBoundary query={query}>
+    <QueryBoundary query={query} keepLoaded>
       {(data) => (
         <div className="space-y-10">
-          <p className="max-w-[70ch] border-l-2 border-rule-strong pl-3 text-sm">
-            {data ? `An earlier briefing, exactly as written ${formatAklDateTime(data.as_of)}. ` : "This briefing does not exist, or may no longer be shown. "}
-            <Link className="text-accent-ink underline underline-offset-4" to="/briefing">Go to the latest</Link>
-          </p>
+          <Notice as_of={data?.as_of ?? null} />
           {data && <Body data={data} page={null} />}
         </div>
       )}
@@ -288,15 +328,20 @@ function Earlier({ id }: { id: string }) {
 
 /** The economic briefing (Phase 5A). Local only: with internal analysis off it says so and asks for nothing. */
 export default function EconomicBriefing() {
-  useDocumentTitle("Economic briefing");
   const { id } = useParams();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const before = useRef(id);
+  useEffect(() => {
+    if (before.current !== undefined && id === undefined) heading.current?.focus(); // the link that led here is gone
+    before.current = id;
+  }, [id]);
   return (
     <div className="space-y-8">
       <header className="border-b-2 border-rule-strong pb-7">
-        <h1 className="type-masthead">Economic briefing</h1>
+        <h1 ref={heading} tabIndex={-1} className="type-masthead outline-none">Economic briefing</h1>
         <p className="mt-4 max-w-[58ch] text-lg leading-relaxed text-muted-foreground">What is happening in the New Zealand economy, what has changed, why it matters and what comes next.</p>
       </header>
-      {id === undefined ? <Latest /> : <Earlier id={id} />}
+      {id === undefined ? <Latest /> : /^[1-9]\d*$/.test(id) ? <Earlier key={id} id={id} /> : <Notice as_of={null} />}
     </div>
   );
 }

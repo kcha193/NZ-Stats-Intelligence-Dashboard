@@ -7,8 +7,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 
 from nzstats.clock import to_akl_iso
+from nzstats.research.briefing.analyst import permitted
 from nzstats.research.briefing.banking import NOTICE, Statement
-from nzstats.research.briefing.facts import BriefFact
+from nzstats.research.briefing.facts import BriefFact, published_day
 from nzstats.research.briefing.store import Stored
 
 ReadingState = Literal[
@@ -146,8 +147,10 @@ class BriefingStatusOut(_Out):
 class BriefingPageOut(_Out):
     briefing: EconomicBriefingOut | None
     status: BriefingStatusOut
+    newer_hidden: bool  # a later briefing is stored that may no longer be shown, so this one is not the last word
     upcoming: list[BriefingUpcomingOut]
     missing: list[str]  # published by Stats NZ and not held yet
+    due: list[str]  # its time has passed and the stored calendar has not seen it published
 
 
 class BriefingEntryOut(_Out):
@@ -181,10 +184,18 @@ def statement_out(s: Statement) -> BriefingStatementOut:
                                 references=[BriefingReferenceOut(title=r.title, url=r.url) for r in s.references])  # fmt: skip
 
 
-def briefing_out(b: Stored, days: dict[str, str], template: str, readings: BriefingReadingsOut) -> EconomicBriefingOut:  # fmt: skip
-    c = b.content
+def check_shown(b: Stored) -> None:
+    """Raises an error when no page can be made from what is stored."""
+    briefing_out(b, BriefingReadingsOut(state="not_run", items=[])).model_dump_json()
+    permitted(
+        b.snapshot.facts, {}
+    )  # the page asks it too, to say whether a model has anything to read
+
+
+def briefing_out(b: Stored, readings: BriefingReadingsOut) -> EconomicBriefingOut:
+    c, days = b.content, {f.id: published_day(f).isoformat() for f in b.snapshot.facts}
     return EconomicBriefingOut(
-        id=b.id, as_of=to_akl_iso(b.as_of), title=c.title, snapshot_id=b.snapshot.sha256, template_version=template,
+        id=b.id, as_of=to_akl_iso(b.as_of), title=c.title, snapshot_id=b.snapshot.sha256, template_version=b.template_version,
         leads=[BriefingLeadOut(headline=x.headline, text=x.text, why=x.why, fact_id=x.fact_id) for x in c.leads],
         changed_since=to_akl_iso(c.changes.since) if c.changes.since else None,
         changes=[BriefingChangeOut(kind=x.kind, fact_id=x.fact_id, text=x.text) for x in c.changes.items],

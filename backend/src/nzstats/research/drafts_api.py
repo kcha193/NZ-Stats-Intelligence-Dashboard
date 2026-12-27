@@ -49,6 +49,7 @@ from nzstats.research.private_api import (
     Conn,
     PrivateBlockOut,
     PrivateDocumentOut,
+    PrivateRoute,
     _blocks,
     _Out,
     _refuse_unless_local_dashboard,
@@ -287,7 +288,7 @@ def internal_drafts_router(
     """The draft routes; off unless `enabled` (the CLI passes `--internal-drafts`). The bank-intelligence routes
     (Phase 4AE) and the economic briefing (Phase 5A) are mounted here and nowhere else, behind this same gate."""
     load = registry or load_registry
-    router = APIRouter()
+    router = APIRouter(route_class=PrivateRoute)
 
     def gate(request: Request) -> None:
         if not enabled:

@@ -9,8 +9,9 @@ export const REFRESH_STATUS_KEY = ["refresh-status"] as const;
 export const POLL_MS = 1_500;
 /** Coming back to a tab hidden this long asks again; the server reuses a recent result, so this is cheap. */
 export const RECHECK_AFTER_MS = 5 * 60_000;
-/** Views a finished check may have changed without committing data: the calendar, what is due, and when the cash rate was last confirmed. */
-const CHECK_VIEWS = new Set(["calendar", "releases", "overview", "health", "ops-status", "ocr"]);
+/** Views a finished check may have changed without committing data: the calendar, what is due, when the cash rate was last
+ * confirmed, and the briefing, which shows all of these and is compared again as the check's last step. */
+const CHECK_VIEWS = new Set(["calendar", "releases", "overview", "health", "ops-status", "ocr", "briefing"]);
 
 /**
  * Ask the local server for a check. The custom header makes a cross-origin page need a CORS preflight, which the
@@ -30,7 +31,7 @@ export async function requestRefresh(manual: boolean): Promise<RefreshStatus> {
 // One automatic check per page load, however often the header mounts: React StrictMode runs effects twice in
 // development, and a remount must not start a second request. A reload is a new page load, and the server's
 // single-flight and recent-check window decide whether that means a new check.
-type Opening = { status: RefreshStatus; failed: boolean; beforeVersion: string | null };
+type Opening = { status: RefreshStatus; failed: boolean; beforeVersion: string | null; beforeCheck: string | null };
 let opening: Promise<Opening> | null = null;
 let openedAt = 0;
 let openingPending = false;
@@ -39,14 +40,17 @@ let openingPending = false;
 const localDashboard = () => import.meta.env.VITE_DATA_MODE !== "static" &&
   ["localhost", "127.0.0.1", "[::1]", "::1"].includes(window.location.hostname);
 
+/** Which check a status says has ended, or null while one runs and before the first. */
+const endedCheck = (s: RefreshStatus) => (s.state === "running" || !s.finished_at ? null : `${s.run_id}:${s.finished_at}`);
+
 async function readThenRefresh(): Promise<Opening> {
   const status = await getJson<RefreshStatus>("/api/refresh/status");
-  const beforeVersion = status.data_version ?? null;
-  if (status.mode !== "on_open" || !localDashboard() || status.state === "running") return { status, failed: false, beforeVersion };
+  const before = { beforeVersion: status.data_version ?? null, beforeCheck: endedCheck(status) };
+  if (status.mode !== "on_open" || !localDashboard() || status.state === "running") return { status, failed: false, ...before };
   try {
-    return { status: await requestRefresh(false), failed: false, beforeVersion };
+    return { status: await requestRefresh(false), failed: false, ...before };
   } catch {
-    return { status, failed: true, beforeVersion };
+    return { status, failed: true, ...before };
   }
 }
 
@@ -93,20 +97,25 @@ export type RefreshView = {
 export function useRefresh(): RefreshView {
   const client = useQueryClient();
   const live = !isStaticMode();
-  const [failed, setFailed] = useState(false);
+  const [failedAt, setFailedAt] = useState<number | null>(null);
   const [statusFailedAt, setStatusFailedAt] = useState<number | null>(null);
   const [requesting, setRequesting] = useState(false);
   const seenVersion = useRef<string | null | undefined>(undefined);
+  const seenCheck = useRef<string | null>(null);
   const watching = useRef(false);
 
   const accept = useCallback(
     (s: RefreshStatus) => {
       client.setQueryData(REFRESH_STATUS_KEY, s);
-      setFailed(false);
+      setFailedAt(null);
       setStatusFailedAt(null);
     },
     [client],
   );
+  // A failure stands until a later status arrives, also one that another part of the page asked for.
+  const failCheck = useCallback(() => {
+    setFailedAt(client.getQueryState(REFRESH_STATUS_KEY)?.dataUpdatedAt ?? 0);
+  }, [client]);
   const failStatus = useCallback(() => {
     setStatusFailedAt(client.getQueryState(REFRESH_STATUS_KEY)?.dataUpdatedAt ?? 0);
   }, [client]);
@@ -116,22 +125,41 @@ export function useRefresh(): RefreshView {
     let active = true;
     const opened = (result: Opening) => {
       if (!active) return;
-      if (seenVersion.current === undefined) seenVersion.current = result.beforeVersion;
+      if (seenVersion.current === undefined) {
+        seenVersion.current = result.beforeVersion;
+        seenCheck.current = result.beforeCheck;
+      }
       accept(result.status);
-      setFailed(result.failed);
+      if (result.failed) failCheck();
     };
-    const unavailable = () => { if (active) failStatus(); };
+    const unavailable = () => {
+      if (!active) return;
+      // Nothing is known of the state this page was loaded in, so the first status that does arrive counts as new.
+      if (seenVersion.current === undefined) seenVersion.current = "unknown";
+      failStatus();
+    };
     openOnce().then(opened, unavailable);
     const onVisible = () => {
-      if (document.visibilityState !== "visible" || Date.now() - openedAt < RECHECK_AFTER_MS) return;
-      openOnce(true).then(opened, unavailable);
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - openedAt >= RECHECK_AFTER_MS) {
+        openOnce(true).then(opened, unavailable);
+      } else if (!openingPending && client.getQueryData<RefreshStatus>(REFRESH_STATUS_KEY)?.state !== "running") {
+        // Too soon for another check, but another tab may have run one: one read, and nothing changes unless it says so.
+        const asOf = client.getQueryState(REFRESH_STATUS_KEY)?.dataUpdatedAt;
+        getJson<RefreshStatus>("/api/refresh/status").then((s) => {
+          if (!active || client.getQueryState(REFRESH_STATUS_KEY)?.dataUpdatedAt !== asOf) return; // a newer one came first
+          setStatusFailedAt(null);
+          const held = client.getQueryData<RefreshStatus>(REFRESH_STATUS_KEY);
+          if (!held || s.state === "running" || endedCheck(s) !== endedCheck(held) || s.data_version !== held.data_version) accept(s);
+        }, unavailable);
+      }
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       active = false;
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [live, accept, failStatus]);
+  }, [live, client, accept, failStatus, failCheck]);
 
   const query = useQuery({
     queryKey: REFRESH_STATUS_KEY,
@@ -141,21 +169,26 @@ export function useRefresh(): RefreshView {
     refetchInterval: (q) => (q.state.data?.state === "running" ? POLL_MS : false),
   });
   const status = query.data;
+  const failed = failedAt !== null && failedAt === query.dataUpdatedAt;
   const applicable = live && localDashboard() && status?.mode === "on_open";
   // A successful progress poll supersedes an earlier opening/visibility status error.
   const unavailable = (statusFailedAt !== null && statusFailedAt === query.dataUpdatedAt) || query.isError;
 
   // New verified data (from this check, another tab's or the CLI's): every other query refetches in the background.
-  // A check this page watched has finished: the calendar it read may list new or rescheduled releases.
+  // A check has ended that this page has not yet answered to, watched or not: another tab may have run it, or it may have been
+  // over before the server replied. The calendar it read may list new or rescheduled releases, even if it failed later.
   useEffect(() => {
     if (!status) return;
-    const finished = watching.current && status.state !== "running";
+    const check = endedCheck(status);
+    const finished = status.state !== "running" && (watching.current || (check !== null && check !== seenCheck.current));
     watching.current = status.state === "running";
     const version = status.data_version ?? null;
     if (seenVersion.current === undefined) {
       seenVersion.current = version;
+      seenCheck.current = check;
       return;
     }
+    if (check !== null) seenCheck.current = check;
     if (version !== seenVersion.current) {
       seenVersion.current = version;
       void client.invalidateQueries({ predicate: (q) => q.queryKey[0] !== REFRESH_STATUS_KEY[0] });
@@ -169,11 +202,11 @@ export function useRefresh(): RefreshView {
     if (requesting) return;
     setRequesting(true);
     const request = unavailable
-      ? openOnce(true).then((result) => { accept(result.status); setFailed(result.failed); }, failStatus)
-      : requestRefresh(true).then(accept, () => setFailed(true));
+      ? openOnce(true).then((result) => { accept(result.status); if (result.failed) failCheck(); }, failStatus)
+      : requestRefresh(true).then(accept, failCheck);
     request
       .finally(() => setRequesting(false));
-  }, [accept, applicable, unavailable, requesting, failStatus]);
+  }, [accept, applicable, unavailable, requesting, failStatus, failCheck]);
 
   return { status, failed, statusFailed: unavailable, applicable, checkNow, requesting };
 }

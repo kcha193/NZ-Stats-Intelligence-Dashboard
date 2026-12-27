@@ -2,7 +2,9 @@
 
 Point in time: a release counts once its publication time has passed. Of its stored copies the newest captured by then is
 used; when every copy was captured later, the earliest is, and the signal says so (`captured_late`), because Stats NZ may
-have corrected the file in between. Nothing published after the moment asked for can reach a signal.
+have corrected the file in between. A look back over releases marks only a copy captured on a later day than the release's own.
+Nothing published after the moment asked for can reach a signal, nor can a figure that a correction dropped or a series that
+ends before the period its release is about.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from nzstats.clock import to_utc_iso
+from nzstats.clock import AKL, from_utc_iso, to_utc_iso
 from nzstats.signals import measure
 from nzstats.signals.indicators import BY_KEY, FOLLOWED_SLUGS, INDICATORS, Indicator
 from nzstats.stats.periods import add_months, months_between
@@ -46,13 +48,16 @@ class Signal:
     move: Decimal | None
     size: measure.Size
     percentile: float | None
+    standing: measure.Standing | None
     run: int
     extreme: tuple[Literal["highest", "lowest"], str] | None
+    record: tuple[Literal["highest", "lowest"], str] | None
     history: tuple[tuple[str, Decimal], ...]
     release_key: str
     release_title: str
     published_at: str
     vintage_id: int
+    revised_vintage_id: int | None  # where `revised_from` was read
     captured_late: bool
 
     @property
@@ -86,6 +91,27 @@ class _Reader:
         self._conn = conn
         self._infos: dict[str, list[VintageInfo]] = {}
         self._points: dict[int, dict[str, float]] = {}
+        self._bundles: dict[str, list[tuple[str, str]]] = {}
+        self._periods: dict[str, str] = {}
+
+    def withdrawn(self, info: VintageInfo, as_of: str) -> bool:
+        """Whether a newer copy of its release, held by `as_of`, no longer has the series: its figures were taken back."""
+        if info.release_key not in self._bundles:
+            self._bundles[info.release_key] = [(r[0], r[1]) for r in self._conn.execute(
+                "SELECT v.captured_at, v.bundle_sha256 FROM vintage v JOIN release r ON r.id = v.release_id WHERE r.release_key = ?"
+                " ORDER BY v.activation, v.id", (info.release_key,))]  # fmt: skip
+        own = self._conn.execute("SELECT bundle_sha256, series_id FROM vintage WHERE id = ?", (info.vintage_id,)).fetchone()  # fmt: skip
+        known = [b for at, b in self._bundles[info.release_key] if at <= as_of]
+        if not known or known[-1] == own[0]:
+            return False
+        return not self._conn.execute("SELECT 1 FROM vintage WHERE series_id = ? AND bundle_sha256 = ?", (own[1], known[-1])).fetchone()  # fmt: skip
+
+    def about(self, release_key: str) -> str:
+        """The period a release is about; empty, which is before every period, when its title names none."""
+        if release_key not in self._periods:
+            row = self._conn.execute("SELECT reference_period FROM release WHERE release_key = ?", (release_key,)).fetchone()  # fmt: skip
+            self._periods[release_key] = row[0] or ""
+        return self._periods[release_key]
 
     def held(self, series: str, as_of: str) -> list[tuple[VintageInfo, bool]]:
         """(copy, captured late) for every release published by `as_of`, oldest release first."""
@@ -99,7 +125,7 @@ class _Reader:
         for copies in by_release.values():
             known = [c for c in copies if c.captured_at <= as_of]
             out.append((known[-1], False) if known else (min(copies, key=lambda c: c.vintage_id), True))  # fmt: skip
-        return out
+        return sorted(out, key=lambda c: (c[0].published_at, self.about(c[0].release_key)))
 
     def points(self, vintage_id: int) -> dict[str, float]:
         if vintage_id not in self._points:
@@ -114,26 +140,33 @@ def _signal(reader: _Reader, ind: Indicator, as_of: str, release_key: str | None
     if not held:
         return None
     info, late = held[-1]
+    if reader.withdrawn(info, as_of):
+        return None
+    if release_key is not None:  # as it stood on its day: a copy made that day is no later one
+        late = from_utc_iso(info.captured_at).astimezone(AKL).date() > from_utc_iso(info.published_at).astimezone(AKL).date()  # fmt: skip
     values = measure.transform(ind, reader.points(info.vintage_id))
     if not values:
         return None
     period = max(values)
+    if period < reader.about(info.release_key):
+        return None
     moved, before = measure.moves(ind, values), add_months(period, -ind.compare)
     previous = values.get(before)
     change = None if previous is None else values[period] - previous
-    stated = None
-    if len(held) > 1 and previous is not None:
+    stated = stated_in = None
+    if len(held) > 1 and previous is not None and not reader.withdrawn(held[-2][0], as_of):
         earlier = measure.transform(ind, reader.points(held[-2][0].vintage_id)).get(before)
-        stated = earlier if earlier is not None and earlier != previous else None
+        if earlier is not None and earlier != previous:
+            stated, stated_in = earlier, held[-2][0].vintage_id
     relative = None
     if ind.unit == "people" and change is not None and previous is not None and previous > 0 and values[period] >= 0:  # fmt: skip
         relative = (change / previous * 100).quantize(Decimal("0.1"))
     size = measure.size_of(ind, moved, period) if period in moved else measure.Size("unranked", None, None, 0)  # fmt: skip
     return Signal(
         ind.key, period, values[period], before if previous is not None else None, previous, stated, change, relative,
-        values.get(add_months(period, -12)), moved.get(period), size, measure.value_percentile(values, period),
-        measure.run_length(ind, moved, period), measure.extreme_since(values, period),
-        tuple(measure.tail(values, period, _TAIL[ind.step])), info.release_key, info.title, info.published_at, info.vintage_id, late,
+        values.get(add_months(period, -12)), moved.get(period), size, measure.value_percentile(values, period), measure.standing(values, period),
+        measure.run_length(ind, moved, period), measure.extreme_since(values, period), measure.record(values, period),
+        tuple(measure.tail(values, period, _TAIL[ind.step])), info.release_key, info.title, info.published_at, info.vintage_id, stated_in, late,
     )  # fmt: skip
 
 

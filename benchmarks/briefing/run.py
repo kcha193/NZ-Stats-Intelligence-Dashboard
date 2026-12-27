@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from cases import CASES, GOLD, SECOND, THIRD
+from cases import CASES, FOURTH, GOLD, SECOND, THIRD
 from nzstats.config import load_settings
 from nzstats.research.briefing import analyst, store
 from nzstats.research.briefing.builder import local_models, stated_now
@@ -115,7 +115,7 @@ def main() -> int:
     names = analyst.names(registry)
     report: dict[str, Any] = {"prompt": analyst.PROMPT_VERSION, "checker_version": analyst.CHECKER_VERSION, "at": time.strftime("%F")}
     if args.checker:
-        report["checker"] = checker((*GOLD, *SECOND, *THIRD), names)
+        report["checker"] = checker((*GOLD, *SECOND, *THIRD, *FOURTH), names)
     if args.live or args.real:
         state, models = local_models()
         if models is None:

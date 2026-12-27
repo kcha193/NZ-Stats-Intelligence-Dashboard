@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+from datetime import date, timedelta
 
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 
 from nzstats.api.app import create_app
+from nzstats.clock import AKL
+from nzstats.research.briefing.api import briefing_router
 from nzstats.research.briefing.builder import BriefingBuilder
 from nzstats.research.contract import ProviderError
 from nzstats.research.drafts_api import internal_drafts_router
@@ -16,7 +20,7 @@ from nzstats.research.private_api import CLIENT_HEADER
 from nzstats.research.registry import RegistryError
 from nzstats.signals.indicators import BY_KEY
 
-from .support import seed
+from .support import NOV, NOW, seed, store_decisions
 from .test_builder import GOOD, READ, YES, World
 
 LOCAL = {"host": "127.0.0.1:8000", CLIENT_HEADER: "dashboard"}
@@ -188,3 +192,38 @@ def test_a_withdrawn_forecast_is_gone_from_every_route_at_once(world):
     assert get(c, "/history").json()["items"] == [
         {"id": 1, "as_of": "2026-12-27T13:00:00+13:00", "title": None}
     ]
+
+
+def test_a_release_that_is_only_due_is_not_said_to_be_published(tmp_path):
+    w = World(tmp_path)
+    seed(w.conn)
+    add = "INSERT INTO release(release_key, series_slug, title, reference_period, published_at, status, first_seen_at, updated_at) VALUES (?,'labour-market-statistics',?,'x',?,?,'t','t')"  # fmt: skip
+    w.conn.execute(add, ("a", "Seen", "2026-12-01T21:45:00Z", "published"))
+    w.conn.execute(add, ("b", "Due", "2026-12-20T21:45:00Z", "scheduled"))
+    w.conn.commit()
+    page = get(client(w)).json()
+    assert (page["missing"], page["due"]) == (["Seen"], ["Due"])
+
+
+def test_the_last_days_are_whole_days_and_equal_the_same_dates(tmp_path):
+    w = World(tmp_path)
+    seed(w.conn)
+
+    def gate(request: Request) -> None:
+        return None
+
+    router = briefing_router(gate=gate, load=lambda: w.registry, now_fn=lambda: NOW)
+    c = TestClient(create_app(w.settings, routers=[router]))
+    today = NOW.astimezone(AKL).date()
+    days = (
+        today - NOV.astimezone(AKL).date()
+    ).days  # the first day is the one the labour figures came out on
+    last = get(c, f"/developments?days={days}").json()
+    dates = get(c, f"/developments?start={today - timedelta(days=days)}&end={today}").json()
+    assert last["items"] == dates["items"] and "unemployment" in {i["id"] for i in last["items"]}
+    ahead = today + timedelta(days=1)
+    assert get(c, f"/developments?start={ahead}&end={ahead}").status_code == 422
+    over = get(c, f"/developments?start={today}&end={ahead}").json()
+    assert (over["start"], over["end"]) == (str(today), str(today))
+    store_decisions(w.conn, [(date(2026, 7, 8), "2.50"), (NOV.astimezone(AKL).date(), "2.75")])
+    assert "ocr_decision" in str(get(c, f"/developments?days={days}").json()["items"])

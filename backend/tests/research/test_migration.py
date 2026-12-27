@@ -306,3 +306,13 @@ def test_migration_014_is_additive_and_its_rollback_removes_only_its_objects(tmp
     assert 14 not in {r[0] for r in conn.execute("SELECT version FROM schema_version")}
     assert migrate(conn) >= 14
     assert "research_policy_event" in _schema(conn, research=True)
+
+
+def test_a_database_rolled_back_and_migrated_again_takes_a_workbook(tmp_path):
+    """Migration 016 has to run again on the tables 004 makes new, or a workbook can never be stored."""
+    conn = _populated_pre_research(tmp_path)
+    migrate(conn)
+    fresh = _schema(conn, research=True)
+    conn.executescript(ROLLBACK.read_text())
+    migrate(conn)
+    assert _schema(conn, research=True) == fresh

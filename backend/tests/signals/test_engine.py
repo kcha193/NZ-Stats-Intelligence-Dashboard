@@ -141,3 +141,43 @@ def test_a_series_with_nothing_stored_is_missing_its_newest_release(conn):
     published(conn, "e", "not-followed", "Something else", "2026-12-16T21:45:00Z")
     assert calendar.not_yet_held(conn, NOW) == ("September GDP",)
     assert calendar.not_yet_held(conn, datetime(2026, 9, 1, tzinfo=UTC)) == ()
+
+
+def test_a_series_that_ended_before_its_release_is_not_current(conn):
+    """The CPI files may leave out an optional series, or stop it early. The figure for an old quarter is not news."""
+    slug, series = BY_KEY["cpi_petrol"].slug, BY_KEY["cpi_petrol"].series
+    store(conn, "cpi_annual", {"2025-09": 1000.0, "2026-09": 1030.0}, SEPT)
+    store_series(conn, slug, series, {"2023-03": 1000.0, "2024-03": 1200.0}, SEPT, name="2026-09")
+    assert one(conn, "cpi_annual") is not None and one(conn, "cpi_petrol") is None
+    assert {s.indicator for s in signals_between(conn, JUNE, NOW)} == {"cpi_annual"}
+
+
+def test_a_figure_a_correction_dropped_is_withdrawn(conn):
+    slug, series = BY_KEY["cpi_petrol"].slug, BY_KEY["cpi_petrol"].series
+    store_series(conn, slug, series, {"2025-09": 1000.0, "2026-09": 1200.0}, SEPT)
+    store(conn, "cpi_annual", {"2025-09": 1000.0, "2026-09": 1030.0}, SEPT)
+    assert one(conn, "cpi_petrol") is not None
+    later = SEPT + timedelta(days=5)
+    store(conn, "cpi_annual", {"2025-09": 1000.0, "2026-09": 1031.0}, SEPT, captured=later)
+    assert one(conn, "cpi_petrol") is None
+    assert one(conn, "cpi_petrol", later - timedelta(seconds=1)) is not None  # as it stood then
+
+
+def test_of_two_releases_at_one_moment_the_newer_period_counts(conn):
+    store(conn, "unemployment", JOBS | {"2026-09": 5.7}, SEPT)
+    store(conn, "unemployment", JOBS, SEPT, captured=SEPT + timedelta(days=1))
+    assert one(conn, "unemployment").period == "2026-09"
+
+
+def test_a_release_whose_time_has_passed_without_confirmation_is_due_and_not_published(conn):
+    store(conn, "unemployment", JOBS, JUNE)
+    slug = BY_KEY["unemployment"].slug
+    published(conn, "a", slug, "September labour", "2026-11-03T21:45:00Z")
+    conn.execute("UPDATE release SET status = 'scheduled' WHERE release_key = 'a'")
+    assert calendar.not_yet_held(conn, NOW) == () and calendar.due(conn, NOW) == ("September labour",)  # fmt: skip
+    conn.execute(
+        "UPDATE release SET status = 'unavailable' WHERE release_key = 'a'"
+    )  # looked for and not there
+    assert calendar.not_yet_held(conn, NOW) == () and calendar.due(conn, NOW) == ("September labour",)  # fmt: skip
+    conn.execute("UPDATE release SET status = 'published' WHERE release_key = 'a'")
+    assert calendar.not_yet_held(conn, NOW) == ("September labour",) and calendar.due(conn, NOW) == ()  # fmt: skip

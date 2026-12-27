@@ -59,7 +59,7 @@ from nzstats.research.drafts import (
 )
 from nzstats.research.intelligence.models import IntelligenceOut
 from nzstats.research.intelligence.service import analyse, empty_out, intelligence_out
-from nzstats.research.private_api import _HEADERS, Conn
+from nzstats.research.private_api import _HEADERS, Conn, PrivateRoute
 from nzstats.research.registry import Institution, RegistryError
 from nzstats.research.table_reconcile import summary_counts
 
@@ -126,7 +126,7 @@ def bank_router(
     load: RegistryLoader,
     adapters: Mapping[str, BankAdapter] = ADAPTERS,
 ) -> APIRouter:
-    router = APIRouter()
+    router = APIRouter(route_class=PrivateRoute)
     deps = [Depends(gate)]
 
     def read(

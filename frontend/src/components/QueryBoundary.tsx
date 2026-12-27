@@ -33,9 +33,12 @@ export function ErrorState({ error, onRetry }: { error: Error | null; onRetry: (
 }
 
 export function QueryBoundary<T>({
-  query, isEmpty, empty, children,
+  query, isEmpty, empty, keepLoaded = false, children,
 }: {
   query: QueryLike<T>;
+  /** Keep showing what was loaded when a later request fails, and say so. Only for a page whose data is one answer from one
+   * server: on the public site two files may come from two deploys, and a combined list may lack the item asked for. */
+  keepLoaded?: boolean;
   isEmpty?: (data: T) => boolean;
   empty?: ReactNode | ((data: T) => ReactNode);
   children: (data: T) => ReactNode;
@@ -48,11 +51,22 @@ export function QueryBoundary<T>({
       </div>
     );
   }
-  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  if (query.isError && !(keepLoaded && query.data != null)) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (query.data === undefined) return null;
   if (isEmpty?.(query.data)) {
     const shown = typeof empty === "function" ? empty(query.data) : empty;
     return <>{shown ?? <EmptyState title="Nothing to show" body="No data is available yet." />}</>;
   }
-  return <>{children(query.data)}</>;
+  // One tree in both states, or a failed request would build the page again and lose what the reader chose and focused.
+  return (
+    <>
+      {query.isError && (
+        <p role="status" className="mb-4 text-sm text-muted-foreground">
+          This could not be updated just now, so what was loaded before is shown.{" "}
+          <button type="button" className="underline underline-offset-4" onClick={() => void query.refetch()}>Try again</button>
+        </p>
+      )}
+      {children(query.data)}
+    </>
+  );
 }

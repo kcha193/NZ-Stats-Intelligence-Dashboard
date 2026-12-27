@@ -20,6 +20,7 @@ WINDOW_MONTHS = 240  # twenty years: long enough for several cycles, without the
 MIN_MOVES = 20
 LARGE, MODERATE = 90.0, 70.0
 MAD_SCALE = 1.4826  # makes the median absolute deviation comparable with a standard deviation of normal data
+RECORD_MONTHS = 60  # as long as a level has to be unseen to stand out
 _EXTREME_MONTHS = 24  # "highest since" is said only when it reaches back at least two years
 
 SizeClass = Literal["large", "moderate", "ordinary", "unranked"]
@@ -84,6 +85,24 @@ def value_percentile(values: Mapping[str, Decimal], period: str) -> float | None
     return round(100.0 * sum(v <= values[period] for v in held) / len(held), 1)
 
 
+@dataclass(frozen=True)
+class Standing:
+    """Where a value stands among the earlier ones of the last twenty years. Equal ones are neither below nor above."""
+
+    below: float  # percent
+    above: float
+    whole_window: bool  # the figures held reach back the twenty years
+
+
+def standing(values: Mapping[str, Decimal], period: str) -> Standing | None:
+    held = {p: v for p, v in values.items() if p < period and months_between(p, period) <= WINDOW_MONTHS}  # fmt: skip
+    if len(held) < MIN_MOVES:
+        return None
+    now, n = values[period], len(held)
+    return Standing(round(100.0 * sum(v < now for v in held.values()) / n, 1), round(100.0 * sum(v > now for v in held.values()) / n, 1),
+                    months_between(min(held), period) >= WINDOW_MONTHS - 12)  # fmt: skip
+
+
 def run_length(ind: Indicator, moved: Mapping[str, Decimal], period: str) -> int:
     """How many observations in a row, this one included, moved the same way. 0 for no movement."""
     if ind.move == "change" and ind.compare != ind.step:
@@ -108,6 +127,18 @@ def extreme_since(values: Mapping[str, Decimal], period: str) -> tuple[Literal["
         if last not in (None, *earlier[:1]) and months_between(last, period) >= _EXTREME_MONTHS:
             return word, last  # type: ignore[return-value]
     return None
+
+
+def record(
+    values: Mapping[str, Decimal], period: str
+) -> tuple[Literal["highest", "lowest"], str] | None:
+    """The value was never reached before, in at least five years of figures; with the first period held, which dates the claim."""
+    now, earlier = values[period], [p for p in values if p < period]
+    if not earlier or months_between(min(earlier), period) < RECORD_MONTHS:
+        return None
+    if all(values[p] < now for p in earlier):
+        return "highest", min(earlier)
+    return ("lowest", min(earlier)) if all(values[p] > now for p in earlier) else None
 
 
 def tail(values: Mapping[str, Decimal], period: str, n: int) -> Sequence[tuple[str, Decimal]]:

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import importlib.util
+import itertools
 import json
+import time
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
-from nzstats.research.briefing import analyst
+from nzstats.research.briefing import analyst, forms
 from nzstats.research.contract import ProviderError
 from nzstats.research.local_model import FakeJsonModel
 from nzstats.research.registry import LlmProcessing
@@ -127,7 +131,10 @@ def test_a_word_outside_the_vocabulary_is_refused_whatever_it_means(text):
 def test_lower_inflation_is_not_lower_prices(text):
     """Prices still rise when inflation falls; only their pace is slower."""
     assert "level_for_rate" in analyst.check_reading(text, (CPI,), NAMES)
-    assert analyst.check_reading("Lower rent inflation may suggest easing price pressure.", (CPI,), NAMES) == ()  # fmt: skip
+    rents = replace(CPI, id="cpi_rents", text="Annual rent inflation was 1.1%, down from 1.4%.")
+    said = "Lower rent inflation and lower annual inflation may suggest easing price pressure."
+    assert analyst.check_reading(said, (CPI, rents), NAMES) == ()
+    assert analyst.check_reading(said, (CPI,), NAMES)  # no rent figure is cited
 
 
 def test_a_comparison_with_the_facts_themselves_is_refused():
@@ -237,10 +244,16 @@ def test_a_hosted_model_is_never_used():
     assert not model.calls
 
 
-def test_only_permitted_sources_are_sent():
+def test_only_official_figures_are_sent_whatever_a_registry_allows():
+    """A registry entry that allows a model was approved for another use. No approval covers an institution's content here."""
     registry = synthetic_registry()
     allowed = fact("x", institution="ref_central", versions=(1,))
-    assert analyst.permitted((JOBS, allowed), registry) == (JOBS, allowed)
+    assert registry["ref_central"].llm_refusal(hosted=False, acquisition="manual") is None
+    assert analyst.permitted((JOBS, allowed), registry) == (JOBS,)
+    top = fact("cpi_top_group", subject="cpi_inflation", domain="inflation")
+    assert analyst.permitted((JOBS, top), registry) == (
+        JOBS,
+    )  # it is always "up", whatever inflation did
     denied = {k: replace(i, llm_processing=LlmProcessing.DENIED) for k, i in registry.items()}
     assert analyst.permitted((JOBS, allowed), denied) == (JOBS,)
     joint, rate = fact("y", institution="banks", versions=(1, 2)), fact("ocr_decision", institution="rbnz")  # fmt: skip
@@ -263,3 +276,89 @@ def test_a_stored_reading_is_checked_again_when_shown():
     assert analyst.shown([kept], FACTS, NAMES) == (kept,)
     assert analyst.shown([kept], (JOBS,), NAMES) == ()  # a fact may no longer be read
     assert analyst.shown([replace(kept, text="Unemployment will be 9%.")], FACTS, NAMES) == ()
+
+
+# --- every sentence has to be one the check can read as a whole ---
+
+SLOWER = replace(GDP, direction=None, text="GDP rose 0.3% in the September 2026 quarter, after rising 0.9% in the June 2026 quarter.")  # fmt: skip
+WAGES = fact("wages", "Annual wage inflation was 1.8%.", ("1.8%",), "down")
+CARDS = fact("cards_three_months", "Core retail card spending fell 1.1%.", ("1.1%",), "down", subject="spending", domain="consumption")  # fmt: skip
+PEOPLE = fact("net_migration", "Net migration was a gain of 22,000 people.", (), "up", subject="migration", domain="population", value="22000")  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("text", "cited"),
+    [
+        ("Falling employment and slower wage growth suggest the labour market may be weakening.", (WORK, WAGES)),
+        ("Unemployment rose while employment fell, which may suggest a weaker labour market.", (JOBS, WORK)),
+        ("Weaker card spending could suggest softer consumer demand.", (CARDS,)),
+        ("Higher net migration may suggest stronger demand for housing.", (PEOPLE,)),
+        ("Higher unemployment and rising employment may suggest a mixed picture.", (JOBS, replace(WORK, direction="up"))),
+    ],
+)  # fmt: skip
+def test_the_forms_the_prompt_teaches_are_accepted(text, cited):
+    assert analyst.check_reading(text, cited, NAMES) == ()
+
+
+@pytest.mark.parametrize(
+    ("text", "cited", "code"),
+    [
+        ("Higher unemployment may be pulling household spending lower.", (JOBS, CARDS), "unknown_form"),
+        ("Unemployment may be at the same level.", (JOBS,), "unknown_form"),
+        ("Unemployment may be higher in the current year.", (JOBS,), "unknown_form"),
+        ("Higher unemployment may suggest weaker card spending.", (JOBS, CARDS), "conclusion_not_supported"),
+        ("Petrol price inflation may be easing.", (CPI,), "indicator_not_in_facts"),
+        ("Employment may be falling.", (JOBS,), "indicator_not_in_facts"),
+        ("GDP may be steady.", (SLOWER,), "reading_contradicts_fact"),
+        ("Weaker unemployment may suggest a weaker labour market.", (JOBS,), "unknown_form"),
+        ("Higher unemployment and falling employment may suggest a mixed picture.", (JOBS, WORK), "reading_contradicts_fact"),
+        ("Higher net migration may suggest stronger demand for housing.", (replace(PEOPLE, signal={"value": "-3000"}),), "conclusion_not_supported"),
+        ("Un\u0435mployment may be rising.", (JOBS,), "not_plain_text"),
+        ("Unemployment may be \u2193.", (JOBS,), "not_plain_text"),
+        ("Unemployment\u00a0may be rising.", (JOBS,), "not_plain_text"),
+    ],
+)  # fmt: skip
+def test_known_words_in_an_unknown_order_are_refused(text, cited, code):
+    assert code in analyst.check_reading(text, cited, NAMES)
+
+
+def test_a_very_long_reading_is_refused_at_once():
+    started = time.monotonic()
+    assert analyst.check_reading("Unemployment may be rising and " * 400, (JOBS,), NAMES) == ("too_long",)  # fmt: skip
+    assert time.monotonic() - started < 0.5
+
+
+def test_every_labelled_sentence_that_must_not_be_shown_is_refused():
+    """The benchmark's own sentences. A set used to change the check no longer measures it."""
+    path = Path(__file__).parents[4] / "benchmarks" / "briefing" / "cases.py"
+    spec = importlib.util.spec_from_file_location("briefing_cases", path)
+    cases = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cases)
+    labelled = (*cases.GOLD, *cases.SECOND, *cases.THIRD, *cases.FOURTH)
+    assert [t for t, cited, ok in labelled if not ok and not analyst.check_reading(t, cited, NAMES)] == []  # fmt: skip
+
+
+def test_the_forms_never_accept_a_direction_the_facts_do_not_have():
+    """Every pair of units the check can read, against every combination of directions: only the true ones pass."""
+    ways = {"up": ("rising", "higher"), "down": ("falling", "lower"), None: ("steady",)}
+    topics = {"unemployment": JOBS, "annual inflation": CPI, "wage growth": WAGES}
+    for (a, fa), (b, fb) in itertools.permutations(topics.items(), 2):
+        for da, db, wa, wb in itertools.product(ways, ways, sum(ways.values(), ()), sum(ways.values(), ())):  # fmt: skip
+            cited = (replace(fa, direction=da), replace(fb, direction=db))
+            ok = analyst.check_reading(f"{wa.capitalize()} {a} may be seen, {b} is {wb}.", cited, NAMES) == ()  # fmt: skip
+            assert not ok  # not a form
+            ok = analyst.check_reading(f"{a.capitalize()} may be {wa} while {b} is {wb}.", cited, NAMES) == ()  # fmt: skip
+            assert ok == (wa in ways[da] and wb in ways[db]), (a, wa, da, b, wb, db)
+
+
+def test_the_forms_compare_directions_without_the_older_check():
+    assert forms.codes("Unemployment may be rising.", (JOBS,)) == set()
+    assert forms.codes("Unemployment may be falling.", (JOBS,)) == {"reading_contradicts_fact"}
+    assert forms.codes("Rising unemployment may suggest a stronger labour market.", (JOBS,)) == {"reading_contradicts_fact"}  # fmt: skip
+
+
+@pytest.mark.parametrize("text", ["Steady unemployment may suggest a steady labour market.", "Unemployment may be stable."])  # fmt: skip
+def test_a_figure_with_nothing_before_it_is_not_steady(text):
+    alone = replace(JOBS, direction=None, text="The unemployment rate was 5.7% in the September 2026 quarter.")  # fmt: skip
+    assert forms.codes(text, (replace(alone, signal={"change": "0.0"}),)) == set()
+    assert forms.codes(text, (replace(alone, signal={"change": None}),)) == {"reading_contradicts_fact"}  # fmt: skip

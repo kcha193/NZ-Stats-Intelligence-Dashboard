@@ -4,7 +4,7 @@ The server mounts them only when the operator passes the flag, and refuses that 
 no override. Every request must also come from the local dashboard: a loopback `Host` (which defeats DNS
 rebinding), an `Origin` equal to that host when one is sent, `Sec-Fetch-Site: same-origin` when sent, and the
 `X-NZStats-Client: dashboard` header, which a cross-origin page cannot add without a CORS preflight that this app
-never answers. Disabled routes answer exactly like an unknown path. Every item comes from `private.private_summaries`,
+never answers. Disabled routes answer 404 like an unknown path (with headers against caching). Every item comes from `private.private_summaries`,
 the one private gate, re-checked on each request against a registry read on each request (unreadable: nothing is
 shown), over a read-only database connection. Responses are not cached or indexed.
 
@@ -18,11 +18,14 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from collections.abc import Callable, Iterator, Mapping
-from typing import Annotated, Literal
+from collections.abc import Callable, Coroutine, Iterator, Mapping
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict
 
 from nzstats.clock import to_akl_iso
@@ -41,6 +44,27 @@ COMMENTARY_LABEL = (
     " official Stats NZ figures are on the dashboard pages."
 )
 _HEADERS = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"}
+
+
+class PrivateRoute(APIRoute):
+    """A refusal carries the same headers as an answer, so neither is kept by a browser or listed by a search engine."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        answer = super().get_route_handler()
+
+        async def handler(request: Request) -> Response:
+            try:
+                return await answer(request)
+            except HTTPException as exc:
+                exc.headers = {**(exc.headers or {}), **_HEADERS}
+                raise
+            except RequestValidationError as exc:
+                response = await request_validation_exception_handler(request, exc)
+                response.headers.update(_HEADERS)
+                return response
+
+        return handler
+
 
 Kind = Literal["institutional_view", "forecast", "third_party_forecast", "policy_decision",
                "forward_guidance", "assumption", "reported_figure"]  # fmt: skip
@@ -229,7 +253,7 @@ def private_research_router(
 ) -> APIRouter:
     """The private preview routes; off unless `enabled` (the CLI passes `--private-research`)."""
     load = registry or load_registry
-    router = APIRouter()
+    router = APIRouter(route_class=PrivateRoute)
 
     def gate(request: Request) -> None:
         if not enabled:

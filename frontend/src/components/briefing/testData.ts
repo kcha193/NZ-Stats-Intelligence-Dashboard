@@ -23,7 +23,7 @@ export const FACTS: BriefingFact[] = [
 ];
 
 export const BRIEFING: Briefing = {
-  id: 12, as_of: "2031-12-11T09:00:00+13:00", title: "Unemployment rate rose to 7.7%", snapshot_id: "ab".repeat(32), template_version: "briefing-1",
+  id: 12, as_of: "2031-12-11T09:00:00+13:00", title: "Unemployment rate rose to 7.7%", snapshot_id: "ab".repeat(32), template_version: "briefing-2",
   leads: [
     { headline: "Unemployment rate rose to 7.7%", text: FACTS[0].text, why: "Jobs are most households' main income.", fact_id: "unemployment" },
     { headline: "Official Cash Rate held at 6.00%", text: FACTS[3].text, why: "The cash rate feeds into mortgage rates.", fact_id: "ocr_decision" },
@@ -63,7 +63,7 @@ export const PAGE: BriefingPage = {
     { title: "Consumers price index: December 2031 quarter", published_at: "2032-01-20T10:45:00+13:00", state: "scheduled", followed: true },
     { title: "Building consents issued: November 2031", published_at: "2032-01-12T10:45:00+13:00", state: "moved", followed: false },
   ],
-  missing: [],
+  missing: [], due: [], newer_hidden: false,
 };
 
 export const LOOK_BACK: Developments = { start: "2031-11-11", end: "2031-12-12", held_from: "2030-01-10T10:45:00+13:00", items: [FACTS[2], FACTS[3], FACTS[1]] };

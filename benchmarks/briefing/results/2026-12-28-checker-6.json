@@ -1,0 +1,268 @@
+{
+ "prompt": "briefing-analyst-3",
+ "checker_version": "briefing-check-6",
+ "at": "2026-12-28",
+ "checker": {
+  "sentences": 174,
+  "may_be_shown": 53,
+  "accepted_wrongly": [],
+  "refused_wrongly": [
+   {
+    "text": "Easing inflation at home may suggest softer price pressures.",
+    "codes": [
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Stronger GDP alongside weaker card spending suggests households may be holding back.",
+    "codes": [
+     "reading_contradicts_fact",
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Higher inflation and weaker output could leave households squeezed.",
+    "codes": [
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Lower unemployment and higher spending suggest firmer domestic demand.",
+    "codes": [
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Higher migration may support housing demand even as rent inflation eases.",
+    "codes": [
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Employment and unemployment both rose, which may suggest more people are looking for work.",
+    "codes": [
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Slower wage growth might ease cost pressures over time.",
+    "codes": [
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Inflation eased across domestic prices and rents, which could suggest broader relief on the cost of living.",
+    "codes": [
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Spending rose with output, so household demand may be firming.",
+    "codes": [
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Rising prices and falling output could be an awkward mix for households.",
+    "codes": [
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "More migrants could add to demand for housing.",
+    "codes": [
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Card spending fell although output rose, so the growth may be coming from outside retail.",
+    "codes": [
+     "reading_contradicts_fact",
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Rising unemployment could make workers more cautious about spending.",
+    "codes": [
+     "reading_contradicts_fact",
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Lower rent inflation may be part of a broader easing in price pressure.",
+    "codes": [
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Output rose while unemployment also rose, so the picture may be mixed.",
+    "codes": [
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Inflation is steady, which suggests price pressure may be balanced.",
+    "codes": [
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Employment rose while unemployment rose, which could point to more people in the labour market.",
+    "codes": [
+     "reading_contradicts_fact",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Output fell while inflation rose, so the two may be pulling in opposite directions.",
+    "codes": [
+     "number_in_reading",
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Falling output and falling employment both suggest weaker activity.",
+    "codes": [
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Card spending rose even as inflation picked up, which could suggest resilient households.",
+    "codes": [
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Lower unemployment could suggest less spare capacity.",
+    "codes": [
+     "negated_direction",
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Higher net migration may add to demand for homes.",
+    "codes": [
+     "indicator_not_in_facts",
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Slower wage growth and rising unemployment suggest the labour market may be losing strength.",
+    "codes": [
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Price pressure may be easing across several parts of the consumer basket.",
+    "codes": [
+     "indicator_not_in_facts",
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Stronger employment and stronger GDP suggest the economy may be gaining momentum.",
+    "codes": [
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Steady inflation and steady unemployment may suggest the economy is in a stable patch.",
+    "codes": [
+     "indicator_not_in_facts",
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Weaker spending and higher unemployment could suggest households are more cautious.",
+    "codes": [
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Real wages may be falling, as inflation is higher than wage growth.",
+    "codes": [
+     "level_for_rate",
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Inflation rose while wage growth slowed, so household budgets may be under more pressure.",
+    "codes": [
+     "reading_contradicts_fact",
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "GDP growth has slowed, which may suggest weaker momentum.",
+    "codes": [
+     "reading_contradicts_fact",
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Employment fell again, so the labour market may still be weak.",
+    "codes": [
+     "reading_contradicts_fact",
+     "unfamiliar_word",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Demand may be softer, with spending and employment both lower.",
+    "codes": [
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "The labour market may be tightening, with unemployment down and employment up.",
+    "codes": [
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Rents may be rising more slowly, in line with softer domestic inflation.",
+    "codes": [
+     "level_for_rate",
+     "reading_contradicts_fact",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Output rose but card spending fell, which may suggest uneven demand.",
+    "codes": [
+     "reading_contradicts_fact",
+     "unknown_form"
+    ]
+   },
+   {
+    "text": "Higher underutilisation may suggest more spare capacity.",
+    "codes": [
+     "unknown_form"
+    ]
+   }
+  ]
+ }
+}

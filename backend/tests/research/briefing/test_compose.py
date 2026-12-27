@@ -37,7 +37,7 @@ def test_the_sentences_state_what_the_series_hold(held):
     assert c.rejected == {}
     assert said(c, "inflation") == [
         "Annual CPI inflation was 3.7% in the September 2026 quarter, down from 4.1% in the June 2026 quarter.",
-        "That is above the Reserve Bank's target range of one to three percent.",
+        "Annual CPI inflation in the September 2026 quarter was above the Reserve Bank's target range of one to three percent.",
     ]
     labour = said(c, "labour")
     assert "Unemployment rose while employment fell, so the labour market weakened on both counts." in labour  # fmt: skip

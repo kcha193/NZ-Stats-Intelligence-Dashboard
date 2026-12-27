@@ -13,16 +13,19 @@ import json
 import sqlite3
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
-from nzstats.clock import to_utc_iso
-from nzstats.research.briefing.facts import BriefFact, Source, collect_facts
-from nzstats.research.intelligence.facts import Figure
+from nzstats.clock import AKL, to_utc_iso
+from nzstats.research.briefing.facts import BriefFact, Source, collect_facts, published_day
+from nzstats.research.intelligence.facts import Figure, day_words
 from nzstats.research.intelligence.service import Analysis
 
 ENGINE_VERSION = "snapshot-1"
-_NOT_IDENTITY = ("vintage_id", "snapshot_id")
+DECISIONS_APART = timedelta(
+    days=120
+)  # longer than any pause between two decisions, the summer one included
+_NOT_IDENTITY = ("vintage_id", "revised_vintage_id", "snapshot_id")
 ALWAYS_MISSING = (
     ("housing_market", "House prices, sales and building consents are not held."),
     ("banking", "Mortgage rates, deposit rates, lending, deposits and arrears are not held."),
@@ -66,13 +69,17 @@ def _identity(facts: tuple[BriefFact, ...], gaps: tuple[Gap, ...]) -> str:
     ).hexdigest()
 
 
-def _gaps(facts: tuple[BriefFact, ...], analysis: Analysis | None) -> tuple[Gap, ...]:
+def _gaps(facts: tuple[BriefFact, ...], analysis: Analysis | None, day: date) -> tuple[Gap, ...]:
     held = {f.domain for f in facts}
     out = []
     for domain, name in (("growth", "GDP"), ("inflation", "Consumer price"), ("labour", "Labour market"),
                          ("consumption", "Card spending"), ("population", "Migration"), ("policy", "Cash rate")):  # fmt: skip
         if domain not in held:
             out.append(Gap(domain, f"{name} figures are not held."))
+    decision = next((published_day(f) for f in facts if f.id == "ocr_decision"), None)
+    if decision is not None and day - decision > DECISIONS_APART:
+        out.append(Gap("policy_age", f"The last cash rate decision held is from {day_words(decision)}. The Reserve Bank decides more"
+                       " often than that, so a later one is probably missing."))  # fmt: skip
     if "forecasts" not in held:
         out.append(Gap("forecasts", "No institution's forecast is held that may be shown."))
     if analysis is None or not any(c.state == "consensus" for c in analysis.consensus):
@@ -89,7 +96,7 @@ def build_snapshot(
 ) -> Snapshot:
     """What was known at `as_of`. `analysis` must have been made for the same moment."""
     facts = collect_facts(conn, as_of, analysis)
-    return freeze(facts, _gaps(facts, analysis), as_of)
+    return freeze(facts, _gaps(facts, analysis, as_of.astimezone(AKL).date()), as_of)
 
 
 def to_json(s: Snapshot) -> str:

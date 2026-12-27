@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Literal
 
 from nzstats.research.briefing.facts import BriefFact
@@ -58,9 +59,19 @@ def _way(facts: Mapping[str, BriefFact], key: str) -> str | None:
     return facts[key].direction if key in facts else None
 
 
+def _rate_way(facts: Mapping[str, BriefFact]) -> str | None:
+    """Which way the cash rate has gone over a year, unless it last moved the other way: then neither "the rise" nor "the fall"
+    describes it. Decisions that left the rate alone are passed over, as they contradict nothing."""
+    year = _way(facts, "ocr_year")
+    rates = [float(r) for _, r in facts["ocr_decision"].signal.get("decisions", ())] if "ocr_decision" in facts else []  # fmt: skip
+    moves = [now - then for then, now in pairwise(rates) if now != then]
+    last = ("up" if moves[-1] > 0 else "down") if moves else None
+    return year if last in (None, year) else None
+
+
 def _lending(facts: Mapping[str, BriefFact]) -> list[Statement]:
     out = _facts(facts, "ocr_decision", "ocr_year", "net_migration", "cpi_new_housing")
-    rate = _way(facts, "ocr_year") or _way(facts, "ocr_decision")
+    rate = _rate_way(facts)
     cited = tuple(i for i in ("ocr_decision", "ocr_year") if i in facts)
     if cited:
         out.append(Statement("A change in the cash rate tends to reach mortgage and deposit rates. A loan on a fixed rate does not change until"
@@ -72,9 +83,10 @@ def _lending(facts: Mapping[str, BriefFact]) -> list[Statement]:
         out.append(Statement("If the fall reaches fixed mortgage rates, a household refixing a loan could pay less, and a new borrower could"
                              " qualify for more.", "implication", cited))  # fmt: skip
     if "net_migration" in facts:
-        out.append(Statement("Net migration adds to the demand for housing. New Zealand studies link it more clearly to house prices than to"
-                             " rents, and disagree about how much.", "mechanism", ("net_migration",), (MIGRATION, LOCAL_PRICES)))  # fmt: skip
-        if _way(facts, "net_migration") == "up" and rate == "up":
+        gain = float(facts["net_migration"].signal["value"]) > 0
+        out.append(Statement("A net gain of people adds to the demand for housing, and a net loss takes away from it. New Zealand studies link"
+                             " migration more clearly to house prices than to rents, and disagree about how much.", "mechanism", ("net_migration",), (MIGRATION, LOCAL_PRICES)))  # fmt: skip
+        if gain and _way(facts, "net_migration") == "up" and rate == "up":
             out.append(Statement("Stronger migration could support mortgage demand while higher borrowing costs restrain it. Which effect is larger"
                                  " cannot be judged from the figures held.", "speculative", ("net_migration", *cited)))  # fmt: skip
         elif _way(facts, "net_migration") == "down":
@@ -84,7 +96,7 @@ def _lending(facts: Mapping[str, BriefFact]) -> list[Statement]:
 
 def _deposits(facts: Mapping[str, BriefFact]) -> list[Statement]:
     out = _facts(facts, "ocr_decision", "cpi_annual", "cards_three_months")
-    rate = _way(facts, "ocr_year") or _way(facts, "ocr_decision")
+    rate = _rate_way(facts)
     cited = tuple(i for i in ("ocr_decision", "ocr_year") if i in facts)
     if cited:
         out.append(Statement("Deposit rates tend to follow the cash rate, and with them the interest households earn on savings.", "mechanism", cited, (TRANSMISSION,)))  # fmt: skip
@@ -102,7 +114,9 @@ def _deposits(facts: Mapping[str, BriefFact]) -> list[Statement]:
 
 def _slower_than_prices(facts: Mapping[str, BriefFact]) -> bool:
     wages, prices = facts["wages"].signal, facts["cpi_annual"].signal
-    return wages["period"] == prices["period"] and float(wages["value"]) < float(prices["value"])
+    return wages["period"] == prices["period"] and 0 <= float(wages["value"]) < float(
+        prices["value"]
+    )
 
 
 def _credit(facts: Mapping[str, BriefFact]) -> list[Statement]:

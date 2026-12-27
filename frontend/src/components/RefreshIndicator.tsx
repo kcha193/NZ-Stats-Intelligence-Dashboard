@@ -60,6 +60,7 @@ export function RefreshIndicator() {
     ? { tone: "problem" as const, message: "Refresh status unavailable — showing stored data" }
     : describeRefresh(status, failed);
   const busy = tone === "busy" || requesting;
+  const unverified = status?.failures.filter((f) => f.key !== "briefing").length ?? 0; // the message names the briefing itself
 
   return (
     <div ref={root} className="sm:relative" data-refresh-indicator>
@@ -118,9 +119,9 @@ export function RefreshIndicator() {
             </ul>
           </div>
         )}
-        {status && status.failures.length > 0 && (
+        {unverified > 0 && (
           <p className="mt-3 text-xs">
-            {status.failures.length} item{status.failures.length === 1 ? "" : "s"} could not be verified, so the last
+            {unverified} item{unverified === 1 ? "" : "s"} could not be verified, so the last
             verified data is shown. <Link className="underline underline-offset-4" to="/health">Data health</Link> has
             the detail.
           </p>

@@ -4,7 +4,7 @@ A fact is one sentence (sometimes two) with the figures in it as data, so any te
 the same indicator keeps its id from one briefing to the next, which is how two briefings are compared.
 
 `notable` applies the published rule in `docs/phase-5a-economic-briefing.md`: a movement larger than at least 70% of the
-indicator's own earlier ones, a level last seen five or more years ago, inflation outside the target range, a change of the
+indicator's own earlier ones, a level last seen five or more years ago or never in at least five years held, inflation outside the target range, a change of the
 cash rate, or a forecast revision or surprise at least as large as the series' usual quarterly move.
 """
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
@@ -28,6 +28,7 @@ from nzstats.research.intelligence.facts import (
     Figure,
     build_facts,
     day_words,
+    printed,
     quarter_words,
 )
 from nzstats.research.intelligence.measures import SPECS, quarter_at, quarter_index
@@ -130,7 +131,7 @@ def _way(value: Decimal | None) -> Literal["up", "down"] | None:
 def _stands_out(s: Signal) -> bool:
     """The level itself is unusual, whatever the size of the last movement."""
     outside = s.indicator == "cpi_annual" and not TARGET_LOW <= s.value <= TARGET_HIGH
-    return s.extreme_months >= _LONG_AGO_MONTHS or outside
+    return s.extreme_months >= _LONG_AGO_MONTHS or s.record is not None or outside
 
 
 def _is_notable(s: Signal) -> bool:
@@ -155,27 +156,35 @@ def _growth_sentence(s: Signal) -> tuple[str, str]:
     return f"{first_up(spec.noun)} {_size_words(now, 'grew' if spec.subject == 'gdp' else 'rose', 'fell', 'was flat')}", text + "."  # fmt: skip
 
 
+def _than_before(now: Decimal, before: Decimal) -> str:
+    """How a gain or loss of people compares. "Up" and "down" fit gains only: a loss that grows is a number that falls."""
+    if (now >= 0) != (before >= 0):
+        return f"after a {'gain' if before >= 0 else 'loss'} of"
+    if now == before:
+        return "unchanged from"
+    if now >= 0:
+        return "up from" if now > before else "down from"
+    return "a larger loss than" if now < before else "a smaller loss than"
+
+
 def _level_sentence(s: Signal) -> tuple[str, str]:
     spec = s.spec
     if spec.unit == "people":
         gain = "gain" if s.value >= 0 else "loss"
         text = f"{first_up(spec.noun)} was a {gain} of {people(s.value)} people in the year ended {month_words(s.period)}"
         if s.previous is not None:
-            word = (
-                "up from"
-                if s.value > s.previous
-                else "down from"
-                if s.value < s.previous
-                else "unchanged from"
-            )
-            was = f"{people(s.previous)}" if (s.previous >= 0) == (s.value >= 0) else f"a {'gain' if s.previous >= 0 else 'loss'} of {people(s.previous)}"  # fmt: skip
-            text += f", {word} {was} a year earlier"
+            text += f", {_than_before(s.value, s.previous)} {people(s.previous)} a year earlier"
         return f"Net migration {gain} of {people(s.value)} in a year", text + "."
     text = f"{first_up(spec.noun)} was {_pct(s.value)} in the {period_words(s)}"
     if s.previous is not None and s.previous_period:
         word = {"up": "up from", "down": "down from", None: "unchanged from"}[_way(s.change)]
         text += f", {word} {_pct(s.previous)} in the {_earlier_words(s, s.previous_period)}"
-    moved = {"up": "rose to", "down": "fell to", None: "held at"}[_way(s.change)]
+    # With nothing before it, a figure did not move and did not hold either.
+    moved = (
+        "was"
+        if s.change is None
+        else {"up": "rose to", "down": "fell to", None: "held at"}[_way(s.change)]
+    )
     title = spec.noun.removeprefix("the ")
     return f"{first_up(title)} {moved} {_pct(s.value)}", text + "."
 
@@ -208,6 +217,9 @@ def _signal_fact(s: Signal) -> BriefFact:
     if s.extreme is not None and spec.move == "change" and spec.unit == "percent":
         text += f" That is the {s.extreme[0]} since the {_earlier_words(s, s.extreme[1])}."
         dates.append(s.extreme[1])
+    elif s.record is not None and spec.move == "change" and spec.unit == "percent":
+        text += f" That is the {s.record[0]} in the figures held, which begin in the {_earlier_words(s, s.record[1])}."
+        dates.append(s.record[1])
     if s.revised_from is not None and s.previous_period:
         text += f" {_before_revision(s, s.revised_from, s.previous_period)}"
         values.append(s.revised_from)
@@ -240,6 +252,8 @@ def _signal_data(s: Signal) -> dict[str, Any]:
         "relative_change": _text(s.relative_change), "year_ago": _text(s.year_ago), "move": spec.move, "movement": _text(s.move),
         "size": s.size.label, "size_percentile": s.size.percentile, "robust_z": s.size.robust_z, "compared_with": s.size.n,
         "value_percentile": s.percentile, "run": s.run, "extreme": list(s.extreme) if s.extreme else None,
+        "record": s.record[0] if s.record else None, "standing": asdict(s.standing) if s.standing else None,
+        "revised_vintage_id": s.revised_vintage_id,
         "history": [[p, str(v)] for p, v in s.history], "published_at": s.published_at, "vintage_id": s.vintage_id,
         "captured_late": s.captured_late,
     }  # fmt: skip
@@ -295,7 +309,8 @@ def _rate_facts(conn: sqlite3.Connection, day: date) -> list[BriefFact]:
         return []
     last = known[-1]
     out = [_decision_fact(known, held.snapshot_id)]
-    year_ago = date(day.year - 1, day.month, min(day.day, 28))
+    leap_day = (day.month, day.day) == (2, 29)
+    year_ago = date(day.year - 1, day.month, 28 if leap_day else day.day)
     then = next((d for d in reversed(known) if d.announced_on <= year_ago), None)
     if then is not None and then is not last:
         moved = last.rate - then.rate
@@ -334,8 +349,9 @@ def _forecast_facts(a: Analysis) -> list[BriefFact]:
             size = next((Decimal(x.value) for x in f.figures if x.unit == "points"), Decimal(0))
         name = f.institution_name or "Banks"
         what = TITLES[f.measure]
+        first = "first " if f.kind == "surprise" and "It has since been revised" in f.text else ""
         headline = {
-            "surprise": f"{first_up(what)} {'came in above' if f.direction == 'up' else 'came in below' if f.direction else 'matched'} the forecast of {name}",
+            "surprise": f"{first_up(what)} {first}{'came in above' if f.direction == 'up' else 'came in below' if f.direction else 'matched'} the forecast of {name}",
             "revision": f"{name} {'raised' if f.direction == 'up' else 'lowered' if f.direction else 'kept'} its forecast of {what}",
             "disagreement": f"Banks differ on {what}",
         }[f.kind]  # fmt: skip
@@ -361,18 +377,22 @@ def _projection_facts(a: Analysis) -> list[BriefFact]:
         later = quarter_at(quarter_index(near) + 4)
         chosen = [rows[q] for q in (near, later) if q in rows]
         places, name = SPECS[measure].decimals, chosen[0].institution_name
-        said = [f"{r.value:.{places}f}%" for r in chosen]
-        text = " and ".join(f"{v} for the {quarter_words(r.target)}" for v, r in zip(said, chosen, strict=True))  # fmt: skip
-        day = chosen[0].published_on
+        values = [printed(r.value, places) for r in chosen]
+        said = [
+            f"{v}% for the {quarter_words(r.target)}" for v, r in zip(values, chosen, strict=True)
+        ]
+        # The newest forecast for each quarter can come from another publication, which keeps its own date.
+        days = list(dict.fromkeys(r.published_on for r in chosen))
+        text = f"Forecasts {name} published on {day_words(days[0])} put {FORECAST_NOUN[measure]} at " + (
+            " and ".join(said) if len(days) == 1 else f"{said[0]}, and those it published on {day_words(days[1])} put it at {said[1]}")  # fmt: skip
         versions = tuple(sorted({r.version_id for r in chosen}))
-        way = _way(chosen[-1].value - chosen[0].value)
+        way = _way(chosen[-1].value - chosen[0].value) if len(days) == 1 else None
         out.append(BriefFact(
             f"projection.{measure}.{key}", "forecasts", SPECS[measure].indicator, "forecast", f"{name}: {TITLES[measure]}",
-            f"Forecasts {name} published on {day_words(day)} put {FORECAST_NOUN[measure]} at {text}.",
-            tuple(Figure(f"{r.value:.{places}f}", "percent") for r in chosen), tuple(dict.fromkeys(v.lstrip("-") for v in said)),
-            (*(r.target for r in chosen), day.isoformat()), way, 2, False, 0.0, key, _document_source(name, a, versions),
+            f"{text}.", tuple(Figure(v, "percent") for v in values), tuple(dict.fromkeys(f"{v.lstrip('-')}%" for v in values)),
+            (*(r.target for r in chosen), *(d.isoformat() for d in days)), way, 2, False, 0.0, key, _document_source(name, a, versions),
             versions, tuple(sorted({a.acquisitions[v] for v in versions})),
-            {"kind": "projection", "measure": measure, "points": [[r.target, f"{r.value:.{places}f}"] for r in chosen]},
+            {"kind": "projection", "measure": measure, "points": [[r.target, v] for r, v in zip(chosen, values, strict=True)]},
             tuple(sorted(r.key for r in chosen)),
         ))  # fmt: skip
     return out

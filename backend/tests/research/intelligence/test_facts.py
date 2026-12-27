@@ -73,6 +73,24 @@ def test_banks_together_are_not_one_institution(facts):
     assert outcomes["disagreement"].versions == (1, 2, 3)
 
 
+def test_a_result_that_was_taken_back_is_not_compared(facts, conn):
+    one = row("ref_x", JOBS, SEP, "2026-09", "5.5")
+    assert "surprise" in facts(one)
+    known = {p: 5.0 for p in QUARTERS if p <= "2026-06"}
+    store_release(conn, JOBS, "2026-09", release_day("2026-09", 40), known, captured_on=date(2026, 12, 1))  # fmt: skip
+    assert "surprise" not in facts(one)
+
+
+def test_a_narrow_range_is_printed_so_that_it_shows(facts):
+    """Never "from 5.2% to 5.2%, with a median of 5.22%", nor a median outside the range printed."""
+    for values, words in [(("5.21", "5.22", "5.24"), "run from 5.21% to 5.24%, with a median of 5.22%."),
+                          (("5.16", "5.17", "5.31"), "run from 5.16% to 5.31%, with a median of 5.17%.")]:  # fmt: skip
+        rows = [row(f"bank_{i}", JOBS, SEP, "2027-06", v, version_id=i) for i, v in enumerate(values, 1)]  # fmt: skip
+        f = facts(*rows)["disagreement"]
+        assert f.text.endswith(words)
+        assert [x.value for x in f.figures[:2]] == [values[0], values[2]]
+
+
 def test_a_result_against_the_banks_median_reads_as_such(facts):
     rows = [row(f"bank_{i}", JOBS, SEP, "2026-09", v, version_id=i) for i, v in enumerate(("5.2", "5.4", "5.9"), 1)]  # fmt: skip
     # `consensus` sorts last, so it is the one kept for the kind.

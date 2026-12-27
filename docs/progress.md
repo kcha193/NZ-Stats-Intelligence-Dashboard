@@ -23,8 +23,11 @@ Branch `feat/phase-5a-economic-briefing` from main `591962a`. [record](phase-5a-
   forecast fact now names every stored figure it rests on, and each must still be permitted. This also closed two gaps: other permitted quarters
   could stand in for a withdrawn one, and a withdrawn figure came back when its document was read again. No migration; an earlier briefing with
   forecasts is hidden and replaced at the next start. A second review round: the page now also names the newest release of a series that was never
-  stored. 20 new tests (8,173 backend).
+  stored, and reads the briefing again when a check ends without new figures. 21 new tests (8,173 backend, 692 frontend).
   [Record](phase-5a-economic-briefing.md#provenance-of-forecasts).
+- Audit of the whole phase before the merge: six specialist audits and three rounds of independent review. 62 findings fixed, 9 left with reasons. The largest:
+  a withdrawn or damaged row could hide every briefing, wrong AI readings passed a list of allowed words (now closed sentence forms), and the page
+  stayed old after a background check. 8,330 backend and 727 frontend tests. [Audit](phase-5a-audit.md).
 - Next: the owner reviews the pull request and takes a backup before the first start; older Statement files; then Phase 5B.
 
 ## Phase 4AV: forecast evaluation, revisions and surprises, 27 December 2026

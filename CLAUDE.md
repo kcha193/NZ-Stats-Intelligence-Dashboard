@@ -109,7 +109,7 @@ nzstats export-snapshot ./snapshot && nzstats validate-snapshot ./snapshot --for
   bank figures: the same rule as the bank page applies, and it stays out of `netlify.toml`, `ROUTE_META` and every snapshot.
 - The economic briefing (Phase 5A, `research/briefing/`) shows forecasts, so the `/forecasts` rule applies to its page, API and screenshots. A stored
   briefing is never rewritten and is hidden while any forecast in it may no longer be shown. A sentence holds only numbers its facts print; run
-  `benchmarks/briefing/audit.py` on a COPY after changing one. An AI reading may use only words from the closed list in `analyst.py`: never add a word
+  `benchmarks/briefing/audit.py` on a COPY after changing one. An AI reading may use only the closed forms in `forms.py` and words from the closed list in `analyst.py`: never add a word
   that carries a claim, and measure a changed check on new labelled sentences. Only facts `analyst.permitted` allows reach a model, and the cash rate is
   the Reserve Bank's. The banking section says nothing about any bank's prices, customers or results.
 - Operational monitoring (`nzstats/ops/`) is read-only and offline: `status` opens the database `mode=ro`, never builds a

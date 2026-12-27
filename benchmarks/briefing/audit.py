@@ -1,7 +1,8 @@
 """A second opinion on a stored briefing's numbers: plain SQL and arithmetic, sharing no code with the calculation.
 
 It reads the newest briefing in a COPY of the data directory and checks every number in every sentence shown: facts,
-leads, sections and the banking topics. Official figures are recalculated from `observation`; the cash rate comes from
+leads, sections, the banking topics, the title and the list of changes. For an official figure and the cash rate it also checks that no
+expected figure is missing, the words that give a direction, and any claim of a highest or lowest. Official figures are recalculated from `observation`; the cash rate comes from
 `ocr_decision`; a forecast must be a stored figure, or the difference of two. Prints ids, counts and True or False, never a figure.
 """
 
@@ -71,6 +72,29 @@ def vintages(conn: sqlite3.Connection, series: str, as_of: str) -> list[dict[str
     return out
 
 
+def directions(key: str, text: str, values: list[Decimal]) -> bool:
+    """The words that say which way each figure went, against the rounded figures themselves."""
+    now, *earlier = values
+    if key == "net_migration":
+        kind = lambda v: "gain" if v >= 0 else "loss"  # noqa: E731
+        if f"was a {kind(now)} of" not in text:
+            return False
+        if not earlier:
+            return True
+        was = earlier[0]
+        if kind(now) != kind(was):
+            return f"after a {kind(was)} of" in text
+        bigger, smaller = ("up from", "down from") if now >= 0 else ("a larger loss than", "a smaller loss than")
+        return ("unchanged from" if now == was else bigger if abs(now) > abs(was) else smaller) in text
+    if OFFICIAL[key][1] == 0 and key != "gdp_quarterly":  # a rate: its own level, compared with the one before
+        return not earlier or ("unchanged from" if now == earlier[0] else "up from" if now > earlier[0] else "down from") in text
+    if key.startswith("cpi_") or key == "gdp_annual_average":
+        return not earlier or ("unchanged from" if now == earlier[0] else "up from" if now > earlier[0] else "down from") in text
+    words = re.findall(r"rose|a rise of|rising|fell|a fall of|falling|did not change|no change", text)
+    sign = [1 if w in ("rose", "a rise of", "rising") else 0 if "change" in w else -1 for w in words]
+    return sign == [(v > 0) - (v < 0) for v in values]
+
+
 def official(conn: sqlite3.Connection, key: str, text: str, as_of: str) -> bool:
     series, how, gap, places = OFFICIAL[key]
     held = vintages(conn, series, as_of)
@@ -79,7 +103,13 @@ def official(conn: sqlite3.Connection, key: str, text: str, as_of: str) -> bool:
     values = [calculated(held[0], how, period), calculated(held[0], how, before)]
     if "before revision" in text.lower():
         values.append(next(v for h in held[1:] if (v := calculated(h, how, before)) is not None and v.quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP) != values[1].quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP)))
-    ok = numbers(text) == [n for n in (rounded(v, places) for v in values) if n in numbers(text)] and quarters(text)[0] == period
+    level = Decimal(1).scaleb(-places)
+    exact = [v.quantize(level, ROUND_HALF_UP) for v in values if v is not None]
+    growth = OFFICIAL[key][1] != 0 and not key.startswith("cpi_")
+    ok = numbers(text) == [str(abs(v)) for v in exact if v or not growth] and quarters(text)[0] == period and directions(key, text, exact)
+    if record := re.search(r"the (highest|lowest) in the figures held, which begin in the", text):
+        path = [v.quantize(level, ROUND_HALF_UP) for p in held[0] if p != period and (v := calculated(held[0], how, p)) is not None]
+        ok = ok and all(v < exact[0] if record[1] == "highest" else v > exact[0] for v in path) and quarters(text)[-1] == min(p for p in held[0] if calculated(held[0], how, p) is not None)
     if since := re.search(rf"the (highest|lowest) since the ((?:{'|'.join(MONTHS)}) \d{{4}})", text):
         path = {p: v for p in sorted(held[0]) if (v := calculated(held[0], how, p)) is not None}
         # The newest earlier period at least as extreme, at the precision printed.
@@ -133,10 +163,13 @@ def cash_rate(conn: sqlite3.Connection, key: str, text: str, as_of: str) -> bool
                         " AND announced_on <= ? ORDER BY announced_on", (as_of[:10],)).fetchall()  # fmt: skip
     last, before = Decimal(rows[-1]["rate"]), Decimal(rows[-2]["rate"])
     said = [Decimal(n) for n in numbers(text)]
+    word = lambda a, b, down, same, up: up if a > b else down if a < b else same  # noqa: E731
     if key == "ocr_decision":
-        return said == [x for x in (abs(last - before) * 100, last) if x in said] and last in said
-    year = f"{int(rows[-1]['announced_on'][:4]) - 1}{rows[-1]['announced_on'][4:]}"
-    return said == [last, Decimal([r["rate"] for r in rows if r["announced_on"] <= year][-1])]
+        return said == ([abs(last - before) * 100] if last != before else []) + [last] and f" {word(last, before, 'lowered', 'left', 'raised')} " in text
+    # "A year earlier" is a year before the day the sentence was written; 29 February has 28 February.
+    year = f"{int(as_of[:4]) - 1}{as_of[4:10]}".replace("-02-29", "-02-28")
+    was = Decimal([r["rate"] for r in rows if r["announced_on"] <= year][-1])
+    return said == [last, was] and word(last, was, "down from", "the same as", "up from") in text
 
 
 def main(data: str) -> int:
@@ -168,10 +201,15 @@ def main(data: str) -> int:
     for text, ids in sentences:
         allowed = {n for i in ids for n in numbers(facts[i]["text"])}
         loose += any(n not in allowed for n in numbers(text))
+    # The title is the headlines of the first two leads, and a change repeats a fact it names.
+    title_ok = not numbers(content["title"]) or content["title"] == "; ".join(x["headline"] for x in content["leads"][:2])
+    changes = content["changes"]
+    loose_changes = sum(any(n not in numbers(facts[c["fact_id"]]["text"]) for n in numbers(c["text"])) for c in changes["items"] if c["fact_id"] in facts)
     figures = sum(len(numbers(t)) for t, _ in sentences)
     print(json.dumps({"briefing": b["id"], "facts": len(facts), "recalculated": checked, "wrong": wrong, "not_recalculated": unchecked,
-                      "sentences": len(sentences), "numbers_in_sentences": figures, "sentences_with_an_uncited_number": loose}, indent=1))  # fmt: skip
-    return 1 if wrong or unchecked or loose else 0
+                      "sentences": len(sentences), "numbers_in_sentences": figures, "sentences_with_an_uncited_number": loose,
+                      "changes": len(changes["items"]), "changes_with_an_uncited_number": loose_changes, "title_repeats_the_leads": title_ok}, indent=1))  # fmt: skip
+    return 1 if wrong or unchecked or loose or loose_changes or not title_ok else 0
 
 
 if __name__ == "__main__":

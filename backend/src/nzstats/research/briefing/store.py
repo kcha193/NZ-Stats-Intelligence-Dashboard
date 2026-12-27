@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
@@ -10,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from nzstats.clock import to_utc_iso
+from nzstats.clock import from_utc_iso, to_utc_iso
 from nzstats.research.briefing import compose, snapshot
 from nzstats.research.briefing.compose import Content
 from nzstats.research.briefing.snapshot import Snapshot
@@ -18,6 +19,7 @@ from nzstats.research.intelligence.panel import ForecastKey
 from nzstats.research.registry import ContentPolicy, Institution
 from nzstats.store.db import transaction
 
+log = logging.getLogger(__name__)
 Outcome = Literal["stored", "unchanged", "failed"]
 Stated = Collection[ForecastKey]  # `panel.stated`: the forecasts that may be shown now
 
@@ -72,6 +74,28 @@ def _latest(conn: sqlite3.Connection) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM research_briefing ORDER BY id DESC LIMIT 1").fetchone()
 
 
+def _decoded(row: sqlite3.Row | None) -> Stored | None:
+    """What a row holds. None once purged, or when no page can be made from it: damaged, or written by another version of the program.
+
+    One such row costs itself and nothing else: not the page, not the list, not the next build."""
+    if row is None or row["snapshot"] is None or row["content"] is None:
+        return None
+    from nzstats.research.briefing.models import check_shown  # here: models reads this module
+
+    try:
+        held = Stored(row["id"], row["as_of"], row["created_at"], row["previous_id"], snapshot.from_json(row["snapshot"]),
+                      compose.from_json(row["content"]), row["unreconciled"], row["template_version"])  # fmt: skip
+        check_shown(held)
+        return held
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError, OverflowError) as exc:
+        log.error("stored briefing %s cannot be read: %s", row["id"], type(exc).__name__)
+        return None
+
+
+def newest_id(conn: sqlite3.Connection) -> int | None:
+    return conn.execute("SELECT MAX(id) FROM research_briefing").fetchone()[0]
+
+
 def record_check(conn: sqlite3.Connection, now: datetime, outcome: Outcome) -> None:
     at = to_utc_iso(now)
     conn.execute(
@@ -86,14 +110,14 @@ def store(conn: sqlite3.Connection, now_held: Snapshot, unreconciled: int, now: 
     """(briefing id, whether it is new). Compared and written under one lock, so two starts cannot store it twice."""
     with transaction(conn):
         last = _latest(conn)
-        same = last is not None and last["snapshot"] is not None and (
+        before = _decoded(last)
+        same = last is not None and before is not None and (
             (last["snapshot_sha256"], last["template_version"]) == (now_held.sha256, compose.TEMPLATE_VERSION)
         )  # fmt: skip
         if same:
             record_check(conn, now, "unchanged")
             return int(last["id"]), False
-        before = snapshot.from_json(last["snapshot"]) if last is not None and last["snapshot"] else None  # fmt: skip
-        content = compose.compose(now_held, before)
+        content = compose.compose(now_held, before.snapshot if before else None)
         briefing = conn.execute(
             "INSERT INTO research_briefing(snapshot_sha256, template_version, as_of, created_at, previous_id, snapshot, content,"
             " facts, unreconciled, rejected) VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -141,14 +165,9 @@ def _still_stated(held: Snapshot, stated: Stated) -> bool:
 
 
 def _read(conn: sqlite3.Connection, row: sqlite3.Row | None, registry: Mapping[str, Institution], stated: Stated) -> Stored | None:  # fmt: skip
-    if row is None or row["snapshot"] is None or row["content"] is None:
+    if row is None or not _permitted(conn, row["id"], registry) or (found := _decoded(row)) is None:
         return None
-    if not _permitted(conn, row["id"], registry):
-        return None
-    held = snapshot.from_json(row["snapshot"])
-    if not _still_stated(held, stated):
-        return None
-    return Stored(row["id"], row["as_of"], row["created_at"], row["previous_id"], held, compose.from_json(row["content"]), row["unreconciled"], row["template_version"])  # fmt: skip
+    return found if _still_stated(found.snapshot, stated) else None
 
 
 def load(conn: sqlite3.Connection, registry: Mapping[str, Institution], stated: Stated,
@@ -164,6 +183,10 @@ def history(conn: sqlite3.Connection, registry: Mapping[str, Institution], state
     out = []
     for r in conn.execute("SELECT * FROM research_briefing ORDER BY id DESC LIMIT ?", (limit,)):
         held = _read(conn, r, registry, stated)
+        try:
+            from_utc_iso(r["as_of"])
+        except ValueError:
+            continue  # a line without a time says nothing
         out.append(Entry(r["id"], r["as_of"], held.content.title if held else None))
     return out
 
@@ -192,17 +215,28 @@ def store_run(conn: sqlite3.Connection, briefing_id: int, input_sha256: str, sta
     return int(run)
 
 
+def _strings(text: str) -> tuple[str, ...]:
+    found = json.loads(text)
+    if not isinstance(found, list) or not all(isinstance(x, str) for x in found):
+        raise ValueError("not a list of strings")
+    return tuple(found)
+
+
 def latest_run(conn: sqlite3.Connection, briefing_id: int) -> ReadingRun | None:
-    """The newest finished run of a briefing; a failed one only when none succeeded."""
+    """The newest finished run of a briefing; a failed one only when none succeeded. None too when it cannot be read."""
     r = conn.execute(
         "SELECT * FROM research_briefing_reading_run WHERE briefing_id = ? ORDER BY status = 'stored' DESC, id DESC LIMIT 1",
         (briefing_id,),
     ).fetchone()  # fmt: skip
     if r is None:
         return None
-    readings = tuple(
-        Reading(tuple(json.loads(x["fact_ids"])), x["reading"], tuple(json.loads(x["codes"])))
-        for x in conn.execute("SELECT * FROM research_briefing_reading WHERE run_id = ? ORDER BY ordinal", (r["id"],))
-    )  # fmt: skip
+    try:
+        readings = tuple(
+            Reading(_strings(x["fact_ids"]), x["reading"], _strings(x["codes"]))
+            for x in conn.execute("SELECT * FROM research_briefing_reading WHERE run_id = ? ORDER BY ordinal", (r["id"],))
+        )  # fmt: skip
+    except (ValueError, RecursionError) as exc:
+        log.error("the readings of briefing %s cannot be read: %s", briefing_id, type(exc).__name__)
+        return None
     return ReadingRun(r["id"], r["briefing_id"], r["status"], r["model"], r["verifier_model"], r["prompt_version"],
                       r["checker_version"], r["created_at"], r["seconds"], readings)  # fmt: skip

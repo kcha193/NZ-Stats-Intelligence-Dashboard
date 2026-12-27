@@ -49,16 +49,27 @@ def not_yet_held(conn: sqlite3.Connection, as_of: datetime) -> tuple[str, ...]:
     """Titles of followed releases already published, newer than the newest one held, and not stored.
 
     A series with nothing stored has no such cutoff: its newest published release is named."""
+    return _outstanding(conn, as_of, confirmed=True)
+
+
+def due(conn: sqlite3.Connection, as_of: datetime) -> tuple[str, ...]:
+    """The same, for releases whose time has passed while the stored calendar still has them to come, or that were looked for and not
+    found: out, or put back."""
+    return _outstanding(conn, as_of, confirmed=False)
+
+
+def _outstanding(conn: sqlite3.Connection, as_of: datetime, *, confirmed: bool) -> tuple[str, ...]:
     marks = ",".join("?" * len(FOLLOWED_SLUGS))
     return tuple(
         r["title"] for r in conn.execute(
-            "WITH out AS (SELECT r.*, EXISTS (SELECT 1 FROM vintage v WHERE v.release_id = r.id) AS stored FROM release r"
+            "WITH out AS (SELECT r.*, EXISTS (SELECT 1 FROM vintage v WHERE v.release_id = r.id) AS stored,"
+            " (r.status NOT IN ('scheduled', 'delayed', 'unavailable')) = ? AS wanted FROM release r"
             f" WHERE r.series_slug IN ({marks}) AND r.published_at <= ?),"
-            " newest AS (SELECT series_slug, MAX(published_at) AS published, MAX(CASE WHEN stored THEN published_at END) AS held"
-            " FROM out GROUP BY series_slug)"
-            " SELECT o.title FROM out o JOIN newest n ON n.series_slug = o.series_slug WHERE NOT o.stored"
+            " newest AS (SELECT series_slug, MAX(CASE WHEN wanted THEN published_at END) AS published,"
+            " MAX(CASE WHEN stored THEN published_at END) AS held FROM out GROUP BY series_slug)"
+            " SELECT o.title FROM out o JOIN newest n ON n.series_slug = o.series_slug WHERE NOT o.stored AND o.wanted"
             " AND CASE WHEN n.held IS NULL THEN o.published_at = n.published ELSE o.published_at > n.held END"
             " ORDER BY o.published_at",
-            (*FOLLOWED_SLUGS, to_utc_iso(as_of)),
+            (confirmed, *FOLLOWED_SLUGS, to_utc_iso(as_of)),
         )
     )  # fmt: skip

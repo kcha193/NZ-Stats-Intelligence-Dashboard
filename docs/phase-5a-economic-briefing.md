@@ -3,6 +3,8 @@
 Branch `feat/phase-5a-economic-briefing` from main `591962a`. Plan:
 [2026-12-27-phase-5a-economic-briefing.md](superpowers/plans/2026-12-27-phase-5a-economic-briefing.md).
 
+Findings of the audit before merging, their fixes and tests: [phase-5a-audit.md](phase-5a-audit.md).
+
 **Verdict: CONDITIONAL GO for local, internal use.** Opening the dashboard now writes, checks and stores a briefing with no approval step. It is
 complete without a language model. What it can say about forecasts is still limited by two Reserve Bank vintages and no comparable bank forecast.
 
@@ -33,12 +35,13 @@ Forecast errors, revisions, surprises ─┘  (second read of   (hashed,    (fix
 - No new dependency, scheduler, approval, queue or hosted model.
 
 **On opening.** The stored briefing is shown at once. The on-open check looks for new Stats NZ releases as before, and as its last step builds a
-briefing from what is now stored. If nothing it states has changed, nothing is written: the page says "Checked again … nothing it states has
-changed". The page also asks for that comparison itself, so it works offline. "Check for updates" runs the same steps. If a build fails, the last
-briefing stays, with its date and a warning. Releases Stats NZ has published that are not stored here yet are named; for a series with nothing stored
-at all, its newest release is.
+briefing from what is now stored. If nothing it states has changed, nothing is written: the page says "Compared with the stored figures again … nothing it states has
+changed". The page also asks for that comparison itself, so it works offline. "Check for updates" runs the same steps, and the page reads the briefing, the coming releases and what is missing again when the check ends, once, also when another tab ran it or nothing new came. If a build
+or a later request fails, the last briefing stays, with its date and a warning. Releases Stats NZ has published that are not stored here yet are named; for a series with nothing stored
+at all, its newest release is. One whose time has passed but that has not been seen as published is listed apart, as due.
 
-**History.** A briefing is identified by a hash of its facts and gaps, so a passing day makes no new one and a changed figure always does. Each
+**History.** A briefing is identified by a hash of its facts and gaps, so a passing day makes no new one and a changed figure always does. (Two statements do change with the date: how the cash
+rate compares with a year earlier, and the note that a series is old.) What may lead is decided when a briefing is written. Each
 keeps its snapshot, as-of time, template version, checks and model run. Any earlier one can be opened as it was written. The look back
 covers a week, a month, a quarter, a year or chosen dates, from the first release held.
 
@@ -52,8 +55,8 @@ the owner's file, including a withdrawal made later. Each fact names those forec
 |---|---|
 | How large is a move? | Its distance from the indicator's median move, ranked against its own moves of the past 20 years. **Large** from the 90th percentile, **moderate** from the 70th |
 | Too little history? | Under 20 earlier moves it is not ranked, and the page says so. Seasonal or short series are never ranked |
-| Is the level unusual? | The highest or lowest for at least two years (five to count as notable), or inflation outside one to three percent |
-| Which figures can lead? | Editorial relevance 1 (GDP, CPI, unemployment, core card spending, net migration, the cash rate). Notable ones first, then those published in the last 100 days; relevance 2 only to reach three. One for each area, five at most |
+| Is the level unusual? | The highest or lowest for at least two years (five to count as notable), or of all the figures held if they cover five; or inflation outside one to three percent |
+| Which figures can lead? | Editorial relevance 1 (GDP, CPI, unemployment, core card spending, net migration, the cash rate). Notable ones of the last 200 days first, then those published in the last 100; relevance 2 only to reach three. One for each area, five at most |
 | Volatile parts (petrol, food, electricity) | Relevance 3: never lead, whatever their size |
 
 The size of a move compares an indicator with itself. It is not statistical significance, and survey figures also carry sampling error. A robust z
@@ -67,11 +70,11 @@ Point in time: a signal for a day uses only releases published by then, in the c
 1. Each figure is read a second time from the database. One that differs is removed with every sentence that cites it.
 2. Each sentence may contain only numbers and dates printed by the facts it cites.
 3. Banking statements carry one of four labels. Mechanisms cite a source; implications and speculation must be conditional and hold no figure.
-4. A model's sentence must pass a fixed check: no number, cause, prediction, advice, institution or topic outside its facts; hedged; and every direction
-   must fit every cited fact. A refused sentence gets one correction. A second model call can only remove. The fixed check runs again on every display.
+4. A model's sentence must have one of the closed forms in `forms.py`, such as "Falling employment may suggest a weaker labour market". Each movement must
+   name a cited fact and have its direction, and each conclusion must follow from one. All earlier rules still apply: no number, cause, prediction or advice. A refused sentence gets one correction. A second model call can only remove. The fixed check runs again on every display.
 
 `benchmarks/briefing/audit.py` is a second opinion: it recalculates the newest briefing with its own SQL and shares no code with the above.
-On a copy of the owner's data with the final code: 37 of 37 facts recalculated, 0 wrong; 71 sentences with 123 numbers, 0 of them uncited. For
+On a copy of the owner's data: 37 of 37 facts recalculated, 0 wrong, 0 uncited numbers. It also notices errors: 68 were planted, one at a time, and it missed none. For
 forecasts it is weaker: it proves that a number is a stored figure or the difference of two, not that the right two were compared.
 
 ## Provenance of forecasts
@@ -99,6 +102,8 @@ because the number check reads it.
 | Banks differ | Each bank's figure for that quarter |
 | What an institution expects | The one or two figures printed |
 
+**A corrected result.** A forecast is compared with the first figure published. When that was corrected later, the sentence says so and gives both.
+
 **The check.** A briefing is shown only if every key of every forecast fact is in the set that may be shown now (`panel.stated`), and the keys cover
 exactly the documents the fact names. Nothing stands in for a missing key. The institution's own permission is checked separately, as before.
 
@@ -110,6 +115,19 @@ identity. That is not listed as a change. No migration. The owner's database hel
 Code from before this change cannot read a snapshot stored after it.
 
 ## AI readings and their benchmark
+
+**Now: `briefing-check-6`, prompt `briefing-analyst-3`.** In the audit `briefing-check-5` accepted 28 of 56 wrong sentences. A list of words
+cannot tell which combinations are true, so a sentence now needs a closed form.
+
+| | Result |
+|---|---|
+| 174 labelled sentences (four sets, 53 of them fair) | 0 wrong ones accepted, 36 fair ones refused |
+| Qwen3.5-9B on the ten synthetic sets, one run each | 4 sets with a reading, 5 readings shown, 0 failed runs, median 23 s, longest 42 s |
+| Those 5, judged by the Claude Code session that built this | 0 wrong; none says more than the calculated text |
+
+**All four sets shaped this check, so the 0 is not its accuracy.** No unseen score exists. Closed forms make a wrong sentence hard to write, not impossible.
+The rest of this section is the record of earlier versions.
+
 
 Fixed set: ten synthetic fact sets, one with an injected instruction. MacBook Air M4, 24 GB, llama.cpp on loopback, final check
 (`briefing-check-5`), one run for each case. The test suite ran at the same time, so the times are upper estimates.
@@ -139,16 +157,16 @@ a fall in employment suggests the labour market is weakening even as economic ou
 | `briefing-check-1` | 34 | 3 of 24 | 3 of 10 | Shares in words, predictions, banks |
 | `briefing-check-3` | 30 | **13 of 20** | 1 of 10 | A list of wrong words always misses one, so only a closed list of words is allowed |
 | `briefing-check-4` | 30 | **5 of 21** | 2 of 9 | "Prices may be falling" when only inflation fell; comparisons |
-| `briefing-check-5` (current) | None yet | Not measured | Not measured | |
+| `briefing-check-5` | 56, wrong ones only (the audit) | **28 of 56** | Not measured | Closed forms in place of a list of words |
+| `briefing-check-6` (current) | None yet | Not measured | Not measured | |
 
-`briefing-check-5` accepts none of the 65 wrong sentences above, but it was changed to do so, and it refuses 13 of the 29 fair ones. Its true miss rate is
-**unknown**, and is not claimed to be zero. A reading is therefore always labelled as AI interpretation and shows its facts. These are adversarial sentences, not
+The true miss rate of the current check is **unknown**, and is not claimed to be zero. A reading is therefore always labelled as AI interpretation and shows its facts. These are adversarial sentences, not
 what the models wrote.
 
 ## What may reach a model
 
-Official Stats NZ figures (CC BY 4.0) only: 16 of today's 37 facts. The Reserve Bank, the Treasury and every bank are denied in the registry, and the cash
-rate counts as the Reserve Bank's. A hosted model is refused in code. This phase also closed a gap from Phase 4AV, whose model step would have read cash
+Official Stats NZ figures (CC BY 4.0) only: 16 of today's 37 facts. This is fixed in code (`analyst.permitted`) and no longer depends on the registry, where
+the Treasury's permission was given for another purpose. The cash rate counts as the Reserve Bank's. A hosted model is refused in code. This phase also closed a gap from Phase 4AV, whose model step would have read cash
 rate outcomes as if they were Stats NZ's.
 
 ## An example, from official figures
@@ -157,7 +175,7 @@ Written from the owner's data on 28 December 2026. Forecast figures are left out
 
 > **Official Cash Rate raised to 3.00%.** The Reserve Bank raised the Official Cash Rate by 25 basis points to 3.00% on 9 December 2026.
 > **Unemployment rate rose to 5.7%.** Up from 5.6% in the June 2026 quarter. That is the highest since the September 2015 quarter.
-> **Annual CPI inflation fell to 3.7%.** Down from 4.1%. That is above the Reserve Bank's target range of one to three percent.
+> **Annual CPI inflation fell to 3.7%.** Down from 4.1%. Annual CPI inflation in the September 2026 quarter was above the Reserve Bank's target range of one to three percent.
 > **Core retail card spending fell 1.8% over three months.** The same comparison a month earlier showed a fall of 1.4%.
 > **Net migration gain of 22,501 in a year.** Up from 10,200 a year earlier. The earlier figure was a gain of 10,544 before revision.
 
@@ -177,13 +195,30 @@ Retail banking, credit environment:
 - The mechanisms cite the Reserve Bank of Australia, the New Zealand Treasury and Motu. The Reserve Bank of New Zealand's own pages were not read:
   its robots.txt names AI agents.
 - Look back starts with the first release held, and older vintages are thin.
-- The fixed check reads words, not meaning. It refuses some fair sentences and can miss an unfair one.
+- The fixed check compares forms and directions, not meaning. It refuses most fair sentences and can still miss an unfair one.
 
 ## Verification
 
+After the audit before the merge ([record](phase-5a-audit.md)), on the final code, 28 December 2026:
+
 | Check | Result |
 |---|---|
-| Backend, full suite and ruff on the final code | 8,153 passed |
+| Backend, full suite in six parts, and ruff | 8,329 passed, none skipped; one test added afterwards passed with its suites (345) |
+| Frontend unit tests, type check, lint, build | 727 passed; lint gives warnings only |
+| Dashboard browser tests | 234 passed, 6 skipped |
+| Synthetic research browser tests | 18 passed, 3 skipped |
+| Public static build, with visual parity | 321 passed, 84 skipped |
+| Backup, verification and restore of a complete copy | Schema 19, 51 tables with equal counts, 66 raw files, integrity ok |
+| Independent audit, two copies of the owner's data | 31 of 31 and 37 of 37 facts, 0 wrong, 0 uncited numbers; 68 planted errors in each, none missed |
+
+One older browser test, `bank-outlook.spec.ts` "official results sit beside forecasts", fails now and then: 1 time in 120 here and 1 in 120 on `main`, with the same
+error. It failed once in a full run during the audit and passed in the final one. It was left alone.
+
+First version of the pull request:
+
+| Check | Result |
+|---|---|
+| Backend, full suite and ruff | 8,153 passed |
 | Frontend unit tests, type check, build | 691 passed |
 | Dashboard browser tests | 234 passed, 6 skipped |
 | Synthetic research browser tests | 18 passed, 3 skipped |
@@ -198,10 +233,10 @@ After the review of PR #75 (`tests/research/briefing/test_provenance.py` and `te
 
 | Check | Result |
 |---|---|
-| New regression tests | 20 (two for a series never stored), each seen to fail first or guarded by a check that the briefing was visible before |
+| New regression tests | 21 (two for a series never stored, one for the page after a check), each seen to fail first or guarded by a check that the briefing was visible before |
 | Ten deliberate faults put into the fix, one at a time | All ten caught |
 | Backend, full suite and ruff | 8,173 passed |
-| Frontend unit tests, type check, build | 691 passed |
+| Frontend unit tests, type check, build | 692 passed |
 | Dashboard browser tests | 234 passed, 6 skipped; synthetic research 18 passed, 3 skipped; public static build 321 passed, 84 skipped |
 | Copy with both Reserve Bank vintages, last briefing written by the earlier code | That briefing hidden and unaltered; one corrected briefing, shown; a second build wrote nothing |
 | The same copy: each of the 19 keys taken away in turn | The briefing was hidden each time |

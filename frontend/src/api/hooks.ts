@@ -122,13 +122,18 @@ export async function orUnpublished<T>(request: Promise<T>): Promise<T | null> {
  * These routes are outside the published API, so their types are in `drafts.ts`.
  */
 export async function draftsAreOn(client: QueryClient): Promise<boolean> {
-  if (isStaticMode()) return false;
   try {
-    const caps = await client.ensureQueryData({ queryKey: ["capabilities"], queryFn: ({ signal }) => getJson<Capabilities>("/api/capabilities", signal) });
-    return caps.internal_drafts === true;
+    return await internalIsOn(client);
   } catch {
     return false;
   }
+}
+
+/** The same switch for a page that has to tell "off" from "the server cannot be reached", which is an error here. */
+export async function internalIsOn(client: QueryClient): Promise<boolean> {
+  if (isStaticMode()) return false;
+  const caps = await client.ensureQueryData({ queryKey: ["capabilities"], queryFn: ({ signal }) => getJson<Capabilities>("/api/capabilities", signal) });
+  return caps.internal_drafts === true;
 }
 
 export const DASHBOARD_CLIENT = { "X-NZStats-Client": "dashboard" };

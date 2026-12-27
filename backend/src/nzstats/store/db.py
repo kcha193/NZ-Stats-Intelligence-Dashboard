@@ -74,6 +74,22 @@ def _migrate_locked(conn: sqlite3.Connection) -> int:
 
 
 @contextmanager
+def one_moment(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    """Everything read inside comes from one state of the database, whatever another connection commits meanwhile.
+
+    It takes no write lock, so it never delays a check. Do not write inside it."""
+    if conn.in_transaction:
+        yield conn
+        return
+    conn.execute("BEGIN")
+    try:
+        yield conn
+    finally:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")  # nothing was written
+
+
+@contextmanager
 def transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
     conn.execute("BEGIN IMMEDIATE")
     try:

@@ -1,7 +1,7 @@
 """The briefing in fixed sentences (Phase 5A). Pure: a snapshot, and the one before it, in; checked content out.
 
-What leads is decided by a published rule, in this order: a notable headline indicator; a headline indicator released in the
-last 100 days; a notable supporting figure or forecast change, only to reach three. One entry for each domain, five at most.
+What leads is decided by a published rule, in this order: a notable headline indicator released in the last 200 days; a
+headline indicator released in the last 100; a notable supporting figure or forecast change, only to reach three. One entry for each domain, five at most.
 Inside a class the more unusual movement comes first, then the more recent. There is no composite score.
 """
 
@@ -26,16 +26,22 @@ from nzstats.research.briefing.check import check_text
 from nzstats.research.briefing.facts import TARGET_HIGH, TARGET_LOW, BriefFact, published_day
 from nzstats.research.briefing.snapshot import Snapshot
 from nzstats.research.briefing.words import first_up, join
+from nzstats.research.intelligence.facts import quarter_words
+from nzstats.research.intelligence.panel import quarter_index
 
-TEMPLATE_VERSION = "briefing-1"
+TEMPLATE_VERSION = "briefing-2"
 MAX_LEADS, MIN_LEADS = 5, 3
 _RECENT = timedelta(days=100)  # one quarterly release cycle, with slack
+_NOTABLE_FOR = timedelta(days=200)  # two: after that even a large movement is history
+_DERIVED = frozenset(
+    {"ocr_year"}
+)  # it moves with the calendar, so it is never news and never a revision
 WHY = {
     "growth": "GDP is the broadest measure of what the economy produces, and of the income it creates.",
     "inflation": "Inflation decides what incomes can buy, and it is what the Reserve Bank is asked to control.",
     "labour": "Jobs are most households' main income, so they shape spending and the ability to repay debt.",
     "consumption": "Household spending is the largest part of demand, and card data show it within weeks.",
-    "population": "Migration adds to the number of workers, customers and people who need housing.",
+    "population": "Migration changes the number of workers, customers and people who need housing.",
     "policy": "The cash rate feeds into mortgage, business and deposit rates.",
     "forecasts": "A changed forecast shows how an institution's view of the economy has moved.",
 }
@@ -89,7 +95,7 @@ def choose_leads(facts: Iterable[BriefFact], as_of: str) -> list[BriefFact]:
     def order(f: BriefFact) -> tuple:
         return -f.rank, -published_day(f).toordinal(), f.id
 
-    held = list(facts)
+    held = [f for f in facts if today - published_day(f) <= _NOTABLE_FOR]
     first = sorted((f for f in held if f.relevance == 1 and f.notable), key=order)
     second = sorted((f for f in held if f.relevance == 1 and not f.notable and today - published_day(f) <= _RECENT), key=order)  # fmt: skip
     third = sorted((f for f in held if f.relevance == 2 and f.notable), key=order)
@@ -101,25 +107,43 @@ def choose_leads(facts: Iterable[BriefFact], as_of: str) -> list[BriefFact]:
     return out
 
 
+def _periods(*facts: BriefFact) -> set[str]:
+    return {f.signal["period"] for f in facts}
+
+
 def _agreement(facts: Mapping[str, BriefFact]) -> Statement | None:
     names = {"gdp_quarterly": "GDP", "gdp_expenditure": "the expenditure measure of GDP", "gdp_per_person": "GDP per person",
              "cards_three_months": "core retail card spending"}  # fmt: skip
     held = {k: float(facts[k].signal["value"]) for k in names if k in facts}
-    up, down = [names[k] for k, v in held.items() if v > 0], [names[k] for k, v in held.items() if v < 0]  # fmt: skip
-    if len(up) + len(down) < 2:
+    up, down, flat = ([names[k] for k, v in held.items() if test(v)] for test in (lambda v: v > 0, lambda v: v < 0, lambda v: v == 0))  # fmt: skip
+    if len(held) < 2 or not (up or down):
         return None
-    if up and down:
-        text = f"The growth indicators do not tell one story: {join(up)} rose, while {join(down)} fell. They cover different periods."
+    if len(up) == len(held) or len(down) == len(held):
+        verb = "rose" if up else "fell"
+        text = f"The growth indicators agree: {join(up or down)} all {verb}." if len(held) > 2 else f"{first_up(join(up or down))} both {verb}."  # fmt: skip
     else:
-        text = f"The growth indicators agree: {join(up or down)} all {'rose' if up else 'fell'}." if len(up or down) > 2 else f"{first_up(join(up or down))} both {'rose' if up else 'fell'}."  # fmt: skip
+        parts = [
+            f"{join(names)} {verb}"
+            for names, verb in ((up, "rose"), (down, "fell"), (flat, "did not change"))
+            if names
+        ]
+        text = f"The growth indicators do not tell one story: {parts[0]}, while {join(parts[1:])}."
+    if len(_periods(*(facts[k] for k in held))) > 1:
+        text += " They cover different periods."
     return Statement(text, "analysis", tuple(held))
 
 
 def _pace(f: BriefFact | None) -> Statement | None:
-    share = f.signal["value_percentile"] if f else None
-    if f is None or share is None or 40 <= share <= 60:
+    """Said only when clearly more than half of the earlier quarters were weaker, or stronger. Equal ones are neither."""
+    held = f.signal.get("standing") if f else None
+    if f is None or held is None or max(held["below"], held["above"]) <= 60:
         return None
-    return Statement(f"That was {'stronger' if share > 60 else 'weaker'} than in most quarters of the past twenty years.", "analysis", (f.id,))  # fmt: skip
+    among = (
+        "most quarters of the past twenty years"
+        if held["whole_window"]
+        else "most of the earlier quarters held"
+    )
+    return Statement(f"Growth in the {quarter_words(f.signal['period'])} was {'stronger' if held['below'] > 60 else 'weaker'} than in {among}.", "analysis", (f.id,))  # fmt: skip
 
 
 def _target(f: BriefFact | None) -> Statement | None:
@@ -127,11 +151,11 @@ def _target(f: BriefFact | None) -> Statement | None:
         return None
     value = float(f.signal["value"])
     where = "above" if value > TARGET_HIGH else "below" if value < TARGET_LOW else "inside"
-    return Statement(f"That is {where} the Reserve Bank's target range of one to three percent.", "analysis", (f.id,))  # fmt: skip
+    return Statement(f"Annual CPI inflation in the {quarter_words(f.signal['period'])} was {where} the Reserve Bank's target range of one to three percent.", "analysis", (f.id,))  # fmt: skip
 
 
 def _breadth(facts: Mapping[str, BriefFact]) -> Statement | None:
-    if not {"cpi_tradables", "cpi_non_tradables"} <= facts.keys():
+    if not {"cpi_tradables", "cpi_non_tradables"} <= facts.keys() or len(_periods(facts["cpi_tradables"], facts["cpi_non_tradables"])) > 1:  # fmt: skip
         return None
     t, n = (
         float(facts["cpi_tradables"].signal["value"]),
@@ -145,22 +169,26 @@ def _breadth(facts: Mapping[str, BriefFact]) -> Statement | None:
 
 
 def _jobs_story(facts: Mapping[str, BriefFact]) -> Statement | None:
-    if not {"unemployment", "employment"} <= facts.keys():
+    ids = ("unemployment", "employment")
+    if not set(ids) <= facts.keys() or len(_periods(*(facts[i] for i in ids))) > 1:
         return None
     rate, jobs = facts["unemployment"].direction, float(facts["employment"].signal["value"])
-    ids = ("unemployment", "employment")
     if rate == "up" and jobs < 0:
         return Statement("Unemployment rose while employment fell, so the labour market weakened on both counts.", "analysis", ids)  # fmt: skip
     if rate == "down" and jobs > 0:
         return Statement("Unemployment fell while employment rose, so the labour market strengthened on both counts.", "analysis", ids)  # fmt: skip
-    return Statement(
-        "Unemployment and employment give a mixed picture this quarter.", "analysis", ids
-    )
+    if rate and jobs:
+        return Statement("Unemployment and employment give a mixed picture this quarter.", "analysis", ids)  # fmt: skip
+    if not jobs and facts["unemployment"].signal["change"] is not None and not rate:
+        return Statement("The unemployment rate and the number of people employed were both unchanged.", "analysis", ids)  # fmt: skip
+    return None  # one moved and the other did not: each says so in its own sentence
 
 
 def _real_pay(facts: Mapping[str, BriefFact]) -> Statement | None:
     if not {"wages", "cpi_annual"} <= facts.keys() or facts["wages"].signal["period"] != facts["cpi_annual"].signal["period"]:  # fmt: skip
         return None
+    if min(float(facts[k].signal["value"]) for k in ("wages", "cpi_annual")) <= 0:
+        return None  # one of them did not rise
     slower = _slower_than_prices(facts)
     if not slower and facts["wages"].signal["value"] == facts["cpi_annual"].signal["value"]:
         return None
@@ -170,6 +198,11 @@ def _real_pay(facts: Mapping[str, BriefFact]) -> Statement | None:
 def _tension(facts: Mapping[str, BriefFact]) -> Statement | None:
     if not {"unemployment", "cpi_annual", "ocr_decision"} <= facts.keys():
         return None
+    held = _periods(facts["unemployment"], facts["cpi_annual"])
+    if quarter_index(max(held)) - quarter_index(min(held)) > 1:
+        return (
+            None  # the two are published weeks apart, so one can be a quarter newer, but not more
+        )
     high = float(facts["cpi_annual"].signal["value"]) > TARGET_HIGH
     low = float(facts["cpi_annual"].signal["value"]) < TARGET_LOW
     worse = facts["unemployment"].direction == "up"
@@ -217,7 +250,8 @@ def _changes(now: Snapshot, before: Snapshot | None) -> Changes:
     if before is None:
         return Changes(None, (), 0)
     old, items = before.by_id, []
-    for f in now.facts:
+    compared = [f for f in now.facts if f.id not in _DERIVED]
+    for f in compared:
         was = old.get(f.id)
         # Figures are compared, not sentences: new wording is no news.
         if was is not None and (was.figures, was.dates, was.direction) == (f.figures, f.dates, f.direction):  # fmt: skip
@@ -232,7 +266,7 @@ def _changes(now: Snapshot, before: Snapshot | None) -> Changes:
         items.append(
             ChangeItem("revised" if same else "new", f.id, f.text if hidden else f.headline)
         )
-    return Changes(before.as_of, tuple(items), len(now.facts) - len(items))
+    return Changes(before.as_of, tuple(items), len(compared) - len(items))
 
 
 def compose(now: Snapshot, before: Snapshot | None) -> Content:
@@ -254,7 +288,9 @@ def compose(now: Snapshot, before: Snapshot | None) -> Content:
         if kept:
             sections.append(Section(s.key, s.title, kept))
     banking = tuple(BankingTopic(t.key, t.title, tuple(x for x in t.statements if passes(x.text, x.fact_ids))) for t in retail_topics(facts))  # fmt: skip
-    title = "; ".join(x.headline for x in leads[:2]) or "No official figures are held yet"
+    title = "; ".join(x.headline for x in leads[:2]) or (
+        "No recent figure stands out" if now.facts else "No official figures are held yet"
+    )
     return Content(title, leads, _changes(now, before), tuple(sections), banking, dict(rejected))
 
 
