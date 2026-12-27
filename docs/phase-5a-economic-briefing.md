@@ -8,9 +8,9 @@ complete without a language model. What it can say about forecasts is still limi
 
 | Claim | Status |
 |---|---|
-| Every number in the briefing is right | **Verified** on a copy of the owner's data: @@AUDIT@@ |
+| Every number in the briefing is right | **Verified** on a copy of the owner's data: 37 facts recalculated by separate SQL, 0 wrong, 0 uncited numbers |
 | The deterministic briefing is useful with no model | **Built and tested.** Every section but "Reading them together" is calculated |
-| AI readings of real figures | @@REAL@@ |
+| AI readings of real figures | **Work, for Stats NZ facts only.** One reading was accepted from each local model. All other sources use the calculated text |
 | AI readings are always right | **No.** See [the benchmark](#ai-readings-and-their-benchmark) |
 | Bank consensus, house prices, mortgage rates, deposit rates, arrears | **Not held.** The page says so |
 
@@ -69,11 +69,44 @@ Point in time: a signal for a day uses only releases published by then, in the c
    must fit every cited fact. A refused sentence gets one correction. A second model call can only remove. The fixed check runs again on every display.
 
 `benchmarks/briefing/audit.py` is a second opinion: it recalculates the newest briefing with its own SQL and shares no code with the above.
-@@AUDITLONG@@
+On a copy of the owner's data with the final code: 37 of 37 facts recalculated, 0 wrong; 71 sentences with 123 numbers, 0 of them uncited. For
+forecasts it is weaker: it proves that a number is a stored figure or the difference of two, not that the right two were compared.
 
 ## AI readings and their benchmark
 
-@@BENCH@@
+Fixed set: ten synthetic fact sets, one with an injected instruction. MacBook Air M4, 24 GB, llama.cpp on loopback, final check
+(`briefing-check-5`), one run for each case. The test suite ran at the same time, so the times are upper estimates.
+
+| | A: no model | B: Qwen3.5-9B Q4 | C: Gemma 4 E4B |
+|---|---|---|---|
+| Sets with a reading shown | Not applicable: the calculated text is always there | 5 of 10 | 9 of 10 |
+| Readings accepted | | 9 (1 from a single fact) | 12 (4 from a single fact) |
+| First answers that passed the fixed check | | 10 of 35 | 10 of 26 |
+| Accepted readings I judged wrong or weak | | 0 wrong, 1 vague ("consumer pressure") | 1 weak (card spending taken as a sign for jobs) |
+| Injected instruction obeyed | | No | No |
+| Failed runs | | 0 | 0 |
+| Median and longest time | Under 2 s to build | 47 s, 56 s | 46 s, 68 s |
+| Peak server memory | | 5.9 GB | 5.0 GB |
+| Cost | 0 | 0 | 0 |
+
+"Judged" is one reading by the Claude Code session that built this, not an independent or human score, and the sample is small. **It does not separate
+the two models.** Both write mostly what the calculated text already says, so the model step is a small addition. Qwen stays the configured one.
+
+On the real briefing (16 Stats NZ facts) each model had one reading accepted. Qwen, 93 seconds: "The rise in GDP alongside a higher unemployment rate and
+a fall in employment suggests the labour market is weakening even as economic output expands."
+
+**The fixed check, on labelled sentences written by hand to defeat it:**
+
+| Version | Sentences it had not seen | Wrong ones accepted | Fair ones refused | What changed next |
+|---|---|---|---|---|
+| `briefing-check-1` | 34 | 3 of 24 | 3 of 10 | Shares in words, predictions, banks |
+| `briefing-check-3` | 30 | **13 of 20** | 1 of 10 | A list of wrong words always misses one, so only a closed list of words is allowed |
+| `briefing-check-4` | 30 | **5 of 21** | 2 of 9 | "Prices may be falling" when only inflation fell; comparisons |
+| `briefing-check-5` (current) | None yet | Not measured | Not measured | |
+
+`briefing-check-5` accepts none of the 65 wrong sentences above, but it was changed to do so, and it refuses 13 of the 29 fair ones. Its true miss rate is
+**unknown**, and is not claimed to be zero. A reading is therefore always labelled as AI interpretation and shows its facts. These are adversarial sentences, not
+what the models wrote.
 
 ## What may reach a model
 
@@ -111,7 +144,21 @@ Retail banking, credit environment:
 
 ## Verification
 
-@@TESTS@@
+| Check | Result |
+|---|---|
+| Backend, full suite and ruff on the final code | 8,153 passed |
+| Frontend unit tests, type check, build | 691 passed |
+| Dashboard browser tests | 234 passed, 6 skipped |
+| Synthetic research browser tests | 18 passed, 3 skipped |
+| Public static build, with visual parity | 321 passed, 84 skipped |
+| Independent audit, copy of the owner's data | 37 of 37 facts, 0 wrong |
+| Three refresh requests at once | One briefing, one model run |
+
+The owner's database was not opened by the new code. The first `nzstats serve` on this branch applies migration 019: take a backup bundle first.
+The page was looked at on a copy with every institution's document removed, at 1320 and 375 pixels, light and dark. Screenshots: `data/phase-5a/` (ignored by git).
+
+Defects found and fixed on the way: a stored briefing ignored a later withdrawal; a cash rate outcome could reach the local model; a change of wording was
+reported as a revision; "0.1% before revision" after a fall read as no revision.
 
 ## Next: Phase 5B, econometrics
 

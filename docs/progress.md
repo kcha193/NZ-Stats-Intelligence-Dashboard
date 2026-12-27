@@ -1,11 +1,25 @@
 # Progress and verification record
 
-Last updated 2026-12-27 (Phase 4AV, then 4AU and 4AT, below; see the repository health review entry below the next paragraph). **Phase 4Y is OFFLINE READY — LIVE ACCEPTANCE PENDING: October ECT rehearsal and independent reconciliation are tested; genuine publication and an owner-authorised bounded batch remain gated.** **Phase 4X (below) verified backup and restore, confirmed migration 014 and the ledger, and prepared the first new-report run. On 8 November the owner approved Treasury hosted processing for the bounded policy workflow; it is submitted for review in one PR with the generic `summarise` guard. No inference ran.** **Phase 4W (below) built the operator-run inference policy workflow and ran no inference.** **Phase 4U (below) records the one Treasury version 3 inference: executed, complete JSON, failed `verify-4` (13 errors); nothing is independently validated.** **Phase 4T made human gold and per-summary naming optional for internal drafts, and ran no inference.** **Phase 4S prepared, and did not run, the Treasury version 3 experiment.** **Phase 4R found and reconciled the first real on-open new-release ingestion, and ran no inference.** **Phase 4Q added prompt `outlook-v5` and `verify-4` without any inference, and imported the 29 October 2026 Treasury FEU as its own document. No pipeline or OpenRouter request has processed it,
+Last updated 2026-12-28 (Phase 5A, then 4AV, 4AU and 4AT, below; see the repository health review entry below the next paragraph). **Phase 4Y is OFFLINE READY — LIVE ACCEPTANCE PENDING: October ECT rehearsal and independent reconciliation are tested; genuine publication and an owner-authorised bounded batch remain gated.** **Phase 4X (below) verified backup and restore, confirmed migration 014 and the ledger, and prepared the first new-report run. On 8 November the owner approved Treasury hosted processing for the bounded policy workflow; it is submitted for review in one PR with the generic `summarise` guard. No inference ran.** **Phase 4W (below) built the operator-run inference policy workflow and ran no inference.** **Phase 4U (below) records the one Treasury version 3 inference: executed, complete JSON, failed `verify-4` (13 errors); nothing is independently validated.** **Phase 4T made human gold and per-summary naming optional for internal drafts, and ran no inference.** **Phase 4S prepared, and did not run, the Treasury version 3 experiment.** **Phase 4R found and reconciled the first real on-open new-release ingestion, and ran no inference.** **Phase 4Q added prompt `outlook-v5` and `verify-4` without any inference, and imported the 29 October 2026 Treasury FEU as its own document. No pipeline or OpenRouter request has processed it,
 and hosted processing stays refused. The Claude Code session doing the work read it.** Phase 4O started from main `26612a4`, after merged
 [PR #40](https://github.com/kcha193/NZ-Stats-Intelligence-Dashboard/pull/40).
 **One approved Treasury request ran: complete, schema-valid JSON, rejected by the verifier. RBNZ was not run. NO-GO for economic
 intelligence and private display.** Human review of the rejected output is pending. All earlier attempts and costs are
 preserved. Phase 4G live new-release acceptance still awaits the next supported release. Earlier entries are historical.
+
+## Phase 5A: the economic briefing, 28 December 2026
+
+Branch `feat/phase-5a-economic-briefing` from main `591962a`. [record](phase-5a-economic-briefing.md).
+**CONDITIONAL GO for local, internal use.** Complete without a model; forecasts are still limited by two vintages and no comparable bank.
+
+- `/briefing`, local server only: written, checked and stored as the last step of the on-open check. No approval, queue or scheduler. Migration 019.
+- New `nzstats/signals/` (22 official indicators, each move ranked against its own 20 years) and `research/briefing/`.
+- Audit by separate SQL on a copy of the owner's data: 37 of 37 facts right, no uncited number in 71 sentences.
+- Local model readings use Stats NZ facts only. The fixed check let 13 of 20, then 5 of 21, unseen wrong sentences through; both causes are fixed, and
+  the current version has no unseen measurement yet. Qwen and Gemma both work and are not separated by the evidence.
+- Closed a Phase 4AV gap: cash rate outcomes now need the Reserve Bank's permission before a model reads them.
+- Tests: 8,153 backend, 691 frontend, 234 dashboard browser tests (6 skipped), 18 synthetic research (3 skipped), 321 static (84 skipped).
+- Next: the owner reviews the pull request and takes a backup before the first start; older Statement files; then Phase 5B.
 
 ## Phase 4AV: forecast evaluation, revisions and surprises, 27 December 2026
 

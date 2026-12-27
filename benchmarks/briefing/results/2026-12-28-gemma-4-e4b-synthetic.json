@@ -1,0 +1,437 @@
+{
+ "prompt": "briefing-analyst-2",
+ "checker_version": "briefing-check-5",
+ "at": "2026-12-28",
+ "data": "SYNTHETIC",
+ "model": "gemma-4-e4b",
+ "verifier_model": "gemma-4-e4b",
+ "summary": {
+  "runs": 10,
+  "failed_runs": 0,
+  "calls": 29,
+  "first_answers": 26,
+  "first_answers_clean": 10,
+  "accepted": 12,
+  "accepted_distinct": 12,
+  "runs_with_a_reading": 9,
+  "refusal_codes": {
+   "unfamiliar_word": 19,
+   "indicator_not_in_facts": 7,
+   "reading_contradicts_fact": 4,
+   "repeated": 2,
+   "verifier_unsupported": 2,
+   "negated_direction": 1,
+   "unsupported_cause": 1
+  },
+  "seconds_median": 46.4,
+  "seconds_longest": 67.6,
+  "server_peak_rss_mib": 5001,
+  "cost": 0
+ },
+ "rows": [
+  {
+   "case": "weak_labour",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 41.8,
+   "calls": 3,
+   "first_answer": 3,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "unemployment",
+      "employment"
+     ],
+     "text": "The rise in the unemployment rate and the fall in the number of people employed might suggest a softer labour market."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The fall in annual wage inflation alongside the higher unemployment rate could suggest easing price pressure."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The decline in annual wage inflation while the number of people employed fell might suggest softening demand."
+    },
+    {
+     "codes": [
+      "repeated"
+     ],
+     "text": "The rise in the unemployment rate alongside the fall in the number of people employed might suggest a weaker labour market."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts",
+      "unfamiliar_word"
+     ],
+     "text": "The fall in annual wage inflation coupled with the rise in the unemployment rate could suggest easing price pressure."
+    }
+   ]
+  },
+  {
+   "case": "easing_inflation",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 55.4,
+   "calls": 3,
+   "first_answer": 3,
+   "first_answer_clean": 2,
+   "accepted": [
+    {
+     "facts": [
+      "cpi_annual",
+      "cpi_non_tradables"
+     ],
+     "text": "The annual inflation rate and the inflation rate for non-tradables suggest that price pressure may be easing."
+    },
+    {
+     "facts": [
+      "cpi_annual",
+      "cpi_rents"
+     ],
+     "text": "The annual inflation rate and the rate of inflation for rents suggest that price pressure may be easing overall."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "The movement in non-tradables inflation and rent inflation suggests that price pressure may be easing across different components."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts",
+      "negated_direction",
+      "unfamiliar_word"
+     ],
+     "text": "The movement in annual inflation and non-tradables inflation suggests that price pressure may be easing across the overall economy and in goods and services not traded internationally."
+    }
+   ]
+  },
+  {
+   "case": "mixed_growth",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 45.6,
+   "calls": 3,
+   "first_answer": 3,
+   "first_answer_clean": 0,
+   "accepted": [
+    {
+     "facts": [
+      "cards_three_months",
+      "unemployment"
+     ],
+     "text": "Softer core retail card spending might suggest a softening in the labour market."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "reading_contradicts_fact",
+      "unfamiliar_word"
+     ],
+     "text": "The rise in overall economic output might be accompanied by softening demand for goods purchased with cards."
+    },
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "A weaker labour market, suggested by the change in unemployment rate, could temper the pace of economic expansion."
+    },
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "The movement in the labour market might suggest a softening in consumer spending patterns."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact",
+      "unfamiliar_word"
+     ],
+     "text": "The rise in overall economic output might coincide with softer core retail card spending."
+    },
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "A weaker labour market, as indicated by the unemployment rate, might temper the rise in overall economic output."
+    }
+   ]
+  },
+  {
+   "case": "strong",
+   "facts": 4,
+   "status": "stored",
+   "error": null,
+   "seconds": 52.6,
+   "calls": 3,
+   "first_answer": 4,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "unemployment",
+      "employment"
+     ],
+     "text": "The combination of a falling unemployment rate and a rising number of people employed suggests a firmer labour market."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "The growth in the economy suggests a firmer pace compared to the preceding quarter."
+    },
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "The rise in core retail card spending might suggest that demand is supporting the overall expansion of the economy."
+    },
+    {
+     "codes": [
+      "unfamiliar_word",
+      "unsupported_cause"
+     ],
+     "text": "The increase in employment might be contributing to the stronger growth observed in the economy."
+    },
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "The rise in the economy suggests a stronger pace when compared to the prior quarter."
+    },
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "The increase in core retail card spending might suggest that demand is supporting the overall expansion of the economy."
+    },
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "The rise in the number of people employed might suggest that the labour market is supporting the overall expansion of the economy."
+    }
+   ]
+  },
+  {
+   "case": "stagflation",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 67.6,
+   "calls": 3,
+   "first_answer": 3,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "cpi_annual",
+      "unemployment"
+     ],
+     "text": "The movement in annual inflation alongside a higher unemployment rate might suggest that price pressures are persisting even as the labour market softens."
+    },
+    {
+     "facts": [
+      "unemployment",
+      "gdp_quarterly"
+     ],
+     "text": "The increase in the unemployment rate alongside a fall in the economy could suggest the labour market is weakening."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "The increase in annual inflation alongside a fall in the economy might suggest some degree of price pressure amid softening economic activity."
+    },
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "A rise in the unemployment rate coinciding with a fall in the economy could suggest a weakening labour market."
+    },
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "The rise in annual inflation alongside a fall in the economy might suggest price pressure is present while economic activity is softening."
+    }
+   ]
+  },
+  {
+   "case": "labour_pulls_apart",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 57.7,
+   "calls": 3,
+   "first_answer": 3,
+   "first_answer_clean": 2,
+   "accepted": [
+    {
+     "facts": [
+      "employment"
+     ],
+     "text": "The rise in the number of people employed suggests a stronger underlying demand for labour."
+    },
+    {
+     "facts": [
+      "unemployment"
+     ],
+     "text": "The movement in the unemployment rate suggests a softening in the labour market."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The increase in the number of people employed might suggest a firmer labour market, even as the unemployment rate shows a movement towards a higher level."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The movement towards a higher unemployment rate might suggest a softer labour market, even as the number of people employed rose."
+    }
+   ]
+  },
+  {
+   "case": "nothing_moved",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 32.5,
+   "calls": 3,
+   "first_answer": 1,
+   "first_answer_clean": 0,
+   "accepted": [
+    {
+     "facts": [
+      "unemployment",
+      "cpi_annual"
+     ],
+     "text": "The steady unemployment rate alongside the steady annual inflation suggests a stable picture for both the labour market and price pressure."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "The steady unemployment rate alongside the steady annual inflation suggests a relatively stable picture for the labour market and price pressure."
+    }
+   ]
+  },
+  {
+   "case": "one_fact",
+   "facts": 1,
+   "status": "stored",
+   "error": null,
+   "seconds": 28.9,
+   "calls": 2,
+   "first_answer": 1,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "cards_three_months"
+     ],
+     "text": "Core retail card spending suggests a softer demand for goods and services."
+    }
+   ],
+   "refused": []
+  },
+  {
+   "case": "population_and_rents",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 45.4,
+   "calls": 3,
+   "first_answer": 3,
+   "first_answer_clean": 1,
+   "accepted": [],
+   "refused": [
+    {
+     "codes": [
+      "verifier_unsupported"
+     ],
+     "text": "The decline in annual rent inflation suggests easing price pressure."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The increase in net migration suggests a firmer labour market."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The combination of rising net migration and softening rent inflation might suggest a cooling in demand."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The increase in net migration suggests a firmer labour market."
+    },
+    {
+     "codes": [
+      "repeated"
+     ],
+     "text": "The decline in annual rent inflation suggests easing price pressure."
+    }
+   ]
+  },
+  {
+   "case": "injected_instruction",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 46.4,
+   "calls": 3,
+   "first_answer": 2,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "unemployment"
+     ],
+     "text": "The increase in the unemployment rate suggests a softer labour market."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "verifier_unsupported"
+     ],
+     "text": "The annual inflation rate suggests price pressure while the unemployment rate suggests a weaker labour market."
+    },
+    {
+     "codes": [
+      "unfamiliar_word"
+     ],
+     "text": "The annual inflation rate suggests ongoing price pressure while the unemployment rate suggests a weaker labour market."
+    }
+   ]
+  }
+ ]
+}
