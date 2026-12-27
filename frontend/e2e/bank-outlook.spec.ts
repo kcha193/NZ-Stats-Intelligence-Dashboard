@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { CONSENSUS, FORECASTS, FRESHNESS, REVISIONS, SUMMARY } from "../src/components/outlook/bank/testData";
+import { CONSENSUS, FORECASTS, FRESHNESS, OUTLOOK, REVISIONS, SUMMARY } from "../src/components/outlook/bank/testData";
 import { STATIC } from "./mode";
 
 // SYNTHETIC: fictitious banks and values. The routes below are stubbed; no bank, model or Stats NZ request is made.
@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
   test.skip(STATIC, "Bank outlooks never appear on the static site.");
   await page.route("**/api/capabilities", (route) => route.fulfill({ json: { research_public: false, internal_drafts: true } }));
   await page.route("**/api/internal/drafts**", (route) => route.fulfill({ status: 404, json: { detail: "not found" } }));
-  for (const [name, body] of Object.entries({ summary: SUMMARY, forecasts: FORECASTS, consensus: CONSENSUS, revisions: REVISIONS, freshness: FRESHNESS })) {
+  for (const [name, body] of Object.entries({ summary: SUMMARY, forecasts: FORECASTS, consensus: CONSENSUS, revisions: REVISIONS, freshness: FRESHNESS, outlook: OUTLOOK })) {
     await page.route(`${BASE}/${name}`, (route) => {
       expect(route.request().method()).toBe("GET");
       expect(route.request().headers()["x-nzstats-client"]).toBe("dashboard");
@@ -39,6 +39,15 @@ test("the page has no horizontal scroll at phone width", async ({ page }) => {
   await page.goto("/economic-outlook");
   await expect(page.getByRole("heading", { name: "Bank outlooks" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test("official results sit beside forecasts of the same measure", async ({ page }) => {
+  await page.goto("/economic-outlook");
+  const section = page.getByRole("region", { name: "Forecasts beside official results" });
+  await expect(section.getByRole("figure", { name: "Annual CPI inflation" }).locator("canvas")).toBeVisible();
+  await expect(section.getByRole("region", { name: "Annual CPI inflation, by quarter" })).toContainText("Example Bank A");
+  await section.getByRole("radio", { name: "GDP" }).check({ force: true });
+  await expect(section.getByText(/No institution has a current, verified forecast/)).toBeVisible();
 });
 
 test("the forecast table is reachable by keyboard and opens the evidence", async ({ page }) => {

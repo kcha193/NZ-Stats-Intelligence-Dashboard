@@ -78,8 +78,8 @@ VERDICT = verdict_schema(parse_proposal(text(proposal())))
 
 def test_versions_are_pinned():
     assert (IDENTIFIER_PROMPT_VERSION, VERIFIER_PROMPT_VERSION) == (
-        "anz-series-identify-3",
-        "anz-series-verify-3",
+        "anz-series-identify-4",
+        "anz-series-verify-4",
     )
 
 

@@ -43,7 +43,7 @@ function Measure({ m }: { m: OutlookMeasure }) {
           <tbody>
             {last && (
               <tr className="border-b">
-                <th scope="row" className="py-2 pr-4 text-left font-normal">{m.actual_source}</th>
+                <th scope="row" className="min-w-36 py-2 pr-4 text-left font-normal">{m.actual_source}</th>
                 <td className="px-3 py-2 text-right font-medium">{showRate(last.value, m.decimals)}</td>
                 {ahead.map((p) => <td key={p} className="px-3 py-2 text-right text-muted-foreground">not yet published</td>)}
               </tr>
@@ -53,7 +53,7 @@ function Measure({ m }: { m: OutlookMeasure }) {
               const cell = (q: string) => (by.has(q) ? showRate(by.get(q)!, m.decimals) : "–");
               return (
                 <tr key={p.key} className="border-b">
-                  <th scope="row" className="py-2 pr-4 text-left font-normal">
+                  <th scope="row" className="min-w-36 py-2 pr-4 text-left font-normal">
                     {p.name}
                     <span className="block text-xs text-muted-foreground">Published {formatCivilDate(p.published_on)}</span>
                   </th>
@@ -91,7 +91,7 @@ function Coverage({ rows }: { rows: OutlookCoverage[] }) {
           <tbody>
             {institutions.map(([key, name]) => (
               <tr key={key} className="border-b">
-                <th scope="row" className="py-2 pr-4 text-left font-normal">{name}</th>
+                <th scope="row" className="min-w-36 py-2 pr-4 text-left font-normal">{name}</th>
                 {indicators.map((i) => {
                   const r = rows.find((x) => x.institution_key === key && x.indicator === i)!;
                   return (

@@ -4,7 +4,7 @@
  */
 import type {
   Adjustment, BankCard, BankConsensus, BankConsensusGroup, BankForecast, BankForecasts, BankFreshness, BankRevisions,
-  BankSummary, ReportKind,
+  BankSummary, InstitutionOutlook, OutlookMeasure, ReportKind,
 } from "@/api/bank";
 import type { Forecast, ForecastGroup } from "@/api/types";
 
@@ -145,4 +145,23 @@ export const FRESHNESS: BankFreshness = {
         ingested_at: "2026-10-26T14:00:00+13:00", analysed_at: "2026-10-27T09:00:00+13:00", last_checked_at: "2026-11-10T14:00:00+13:00" }],
     },
   ],
+};
+
+/** Phase 4AU: official results beside forecasts of the same measure. SYNTHETIC: fictitious institutions and values. */
+export const CPI_OUTLOOK: OutlookMeasure = {
+  key: "cpi_inflation:annual", indicator: "cpi_inflation", title: "Annual CPI inflation", definition: "SYNTHETIC definition.", unit: "percent", decimals: 1,
+  actual_source: "Stats NZ", actuals: [{ period: "2026-06", value: 7.1 }, { period: "2026-09", value: 7.2 }],
+  paths: [
+    { key: "example_a", name: "Example Bank A", kind: "bank", published_on: "2026-11-01", points: [{ period: "2026-12", value: 7.4 }] },
+    { key: "example_ref", name: "Example Central Bank", kind: "central_bank", published_on: "2026-12-01", points: [{ period: "2026-09", value: 7.3 }, { period: "2026-12", value: 7.5 }, { period: "2027-03", value: 7.6 }] },
+  ],
+};
+const cover = (key: string, name: string, state: InstitutionOutlook["coverage"][number]["state"], reason: string | null = null) =>
+  ["gdp", "cpi_inflation", "unemployment", "ocr"].map((indicator) => ({
+    institution_key: key, institution_name: name, kind: "bank" as const, indicator, state, figures: state === "current" ? 3 : 0,
+    published_on: state === "current" ? "2026-11-01" : null, reason,
+  }));
+export const OUTLOOK: InstitutionOutlook = {
+  measures: [CPI_OUTLOOK],
+  coverage: [...cover("example_a", "Example Bank A", "current"), ...cover("example_b", "Example Bank B", "not_permitted", "SYNTHETIC reason.")],
 };

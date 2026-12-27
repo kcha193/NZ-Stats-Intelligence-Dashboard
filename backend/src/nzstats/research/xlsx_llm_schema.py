@@ -18,8 +18,8 @@ from datetime import date
 from typing import Any
 
 # 2 (Phase 4AU): two bases in one block are two entries, compact JSON, and a schema that bounds every string and list.
-IDENTIFIER_PROMPT_VERSION = "anz-series-identify-3"
-VERIFIER_PROMPT_VERSION = "anz-series-verify-3"
+IDENTIFIER_PROMPT_VERSION = "anz-series-identify-4"
+VERIFIER_PROMPT_VERSION = "anz-series-verify-4"
 PROPOSAL = "anz-series-proposal-1"
 VERDICT = "anz-series-verdict-1"
 INDICATORS = ("gdp", "cpi_inflation", "unemployment", "ocr")
@@ -455,7 +455,8 @@ _IDENTIFIER_SYSTEM = f"""You identify the canonical economic forecast series in 
 
 Indicators and what counts as canonical:
 - gdp: headline total real GDP growth. Not a component (production, expenditure, sector, per capita), not nominal \
-GDP, not a level. One entry per growth basis the same headline block states: quarterly (q/q), annual (y/y, annual % \
+GDP, not a level: when the workbook shows both, select only the real column and list the nominal one in alternatives. \
+One entry per growth basis the same headline block states: quarterly (q/q), annual (y/y, annual % \
 change) or annual_average.
 - cpi_inflation: headline CPI inflation. Not core, trimmed, tradables, non-tradables, sector or component measures. \
 One entry per basis the headline block states.
@@ -477,7 +478,8 @@ Fields of a selected entry:
 - unit: look for the character % in the column's title and header. If it is there ("% q/q", "Annual % change"), unit is \
 "percent"; that is reading, not inventing. Also "percent" when unit_evidence cites a cell that says so. \
 unit_evidence is only for unemployment and ocr; it is null for gdp and cpi_inflation.
-- evidence: the column's title_cell and, when the column has a header, its header_cell, each with that cell's exact text.
+- evidence: the column's title_cell and, when the column has a header, its header_cell, each with that cell's exact text. When header_cell is \
+null the column has no header: cite the title_cell alone.
 - alternatives: other columns someone might confuse with it, with why_not.
 
 Workbook fields:
@@ -520,13 +522,13 @@ and basis (or null if there is none). Then judge each proposal. For each, answer
 - is_headline: it is the headline total measure, not a sub-measure.
 - not_component_or_alternative: it is not a component, core, sector, nominal or alternative series.
 - basis_matches_source: the column's own title or header states this growth basis. For the unemployment rate and the ocr, \
-which are levels, it passes when the title names the rate.
+which are levels, it passes when the title names the rate, even with no header.
 - unit_belongs_to_column: percent is stated for this column. A % sign or the word percent in its title or header is \
-enough; for unemployment and ocr a note that names the series and percent also is.
+enough, and unit_evidence is then rightly null; for unemployment and ocr a note that names the series and percent also is.
 - boundary_supported_by_legend: a note says bold figures are forecasts and forecast_start equals the column's \
 first_bold_date with bold_contiguous true.
 - attributed_to_publisher: a note says the forecasts are those of the publisher named above the digest.
-- no_competing_series: no other column is an equally valid headline series for this same indicator and this same basis. \
+- no_competing_series: answer "pass" when competing_series is empty. It is empty when no other column is an equally valid headline series for this same indicator and this same basis. \
 A column on another growth basis, or for a component, is not competing.
 - qualifiers_considered: no qualifier in a title, header, note or sheet name (scenario, region, seasonally adjusted, \
 excluding, sector) was ignored.

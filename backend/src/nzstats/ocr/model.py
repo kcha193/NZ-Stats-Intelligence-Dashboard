@@ -6,7 +6,7 @@ month-end rate is the rate in force on the month's last day; the monthly average
 in force that day, and exists only for months wholly covered by known decisions. These three can differ in a month
 with a decision, so forecasts are matched to the one they state.
 
-No OCR source is approved (docs/data-sources/ocr.md); this module is tested on synthetic decisions only.
+The genuine source is read by `ocr/source.py` (docs/data-sources/ocr.md).
 """
 
 from __future__ import annotations

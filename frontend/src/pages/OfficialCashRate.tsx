@@ -55,7 +55,7 @@ function Dashboard({ data }: { data: Ocr }) {
       </dl>
       <ChartCard
         title="Official Cash Rate" question="How has the policy rate moved? It holds from one decision to the next." unit="percent"
-        source={{ label: data.source, url: data.rates_url, captured: data.checked_at }}
+        source={{ label: data.source, url: data.rates_url, updated: data.announced_on, captured: data.checked_at }}
         caveat="Drawn from the day each rate applied. For decisions before 2018 only the announcement date is held, usually one day earlier."
         controls={<Segmented label="History" value={range} onChange={setRange} options={RANGES} />}
         option={ocrOption(data, years, theme)} ariaLabel="Official Cash Rate history" csvFilename="official-cash-rate.csv"

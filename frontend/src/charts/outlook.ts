@@ -26,8 +26,10 @@ export function outlookOption(m: OutlookMeasure, theme: ChartTheme): EChartsCore
   ];
   return {
     aria: { enabled: true }, animation: false, textStyle: { color: theme.text },
-    legend: { top: 0, left: 0, textStyle: { color: theme.text }, data: lines.map((l) => l.name) },
-    grid: { left: 8, right: 16, top: 40, bottom: 8, containLabel: true },
+    legend: { top: 0, left: 0, textStyle: { color: theme.text }, data: lines.map((l) => ({
+      name: l.name, lineStyle: { type: l.dash }, ...(l.symbol === "none" ? { itemStyle: { opacity: 0 } } : {}),
+    })) },
+    grid: { left: 8, right: 28, top: 40, bottom: 8, containLabel: true },
     tooltip: {
       trigger: "axis",
       formatter: (params: { dataIndex: number }[] | { dataIndex: number }) => {
