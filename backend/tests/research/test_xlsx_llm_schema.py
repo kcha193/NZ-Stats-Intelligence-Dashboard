@@ -10,12 +10,12 @@ import pytest
 from nzstats.research.xlsx_llm_schema import (
     IDENTIFIER_PROMPT_VERSION,
     MAX_RESPONSE_CHARS,
-    PROPOSAL_SCHEMA,
     VERIFIER_PROMPT_VERSION,
     ModelOutputInvalid,
     identifier_prompt,
     parse_proposal,
     parse_verdict,
+    proposal_schema,
     verdict_schema,
     verifier_prompt,
 )
@@ -73,6 +73,7 @@ def text(doc):
     return json.dumps(doc)
 
 
+PROPOSAL_SCHEMA = proposal_schema({})
 VERDICT = verdict_schema(parse_proposal(text(proposal())))
 
 
@@ -298,3 +299,24 @@ def test_a_schema_bound_verifier_judges_each_proposed_series_exactly_once():
                       forecast_start=None)  # fmt: skip
     none = verdict_schema(parse_proposal(text(proposal(series=[blank]))))
     assert _allows(none, verdict(verdicts=[])) and not _allows(none, verdict())
+
+
+def test_only_cells_that_hold_text_can_be_cited():
+    """Phase 4AU: real models cited the empty half of a merged title. The quote stays the model's own, for the gate."""
+    from nzstats.research.xlsx_llm_digest import workbook_digest
+
+    from .llm_golden import CASES, workbook
+
+    built = next(c for c in CASES if c.name == "clean").sheets()
+    schema = proposal_schema(workbook_digest(workbook(built)))
+    cite = schema["properties"]["attribution"]["properties"]["evidence"]["items"]
+    ok = {"sheet": 2, "cell": "B1", "quote": "anything"}
+    assert _allows(cite, ok) and _allows(cite, {**ok, "cell": "A14"})
+    assert not _allows(cite, {**ok, "cell": "C1"})  # merged under B1
+    assert not _allows(cite, {**ok, "sheet": 3, "cell": "D2"})  # no header there
+    offered = {
+        (n["properties"]["sheet"]["enum"][0], c)
+        for n in cite["anyOf"]
+        for c in n["properties"]["cell"]["enum"]
+    }
+    assert all(built[s - 1].cells for s, _ in offered) and len(offered) < 60

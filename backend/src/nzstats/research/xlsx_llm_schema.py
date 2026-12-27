@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -363,42 +363,59 @@ def _some(items: dict[str, Any], high: int) -> dict[str, Any]:
     return {"type": "array", "items": items, "maxItems": high}
 
 
-_NCITE = {"anyOf": [_CITE, {"type": "null"}]}
+def _citation_schema(digest: Mapping[str, Any]) -> dict[str, Any]:
+    """A citation of a cell that holds text. Without any (no digest), any address: the gate checks every quote anyway."""
+    by_sheet: dict[int, list[str]] = {}
+    for sheet in digest.get("sheets", ()):
+        cells = {c["title_cell"] for c in sheet.get("columns", ()) if c["title"]}
+        cells |= {c["header_cell"] for c in sheet.get("columns", ()) if c["header"]}
+        cells |= {t["cell"] for t in (*sheet.get("notes", ()), *sheet.get("other_text", ()))}
+        if cells:
+            by_sheet[sheet["sheet"]] = sorted(cells)
+    if not by_sheet:
+        return _CITE
+    return {"anyOf": [_strict({"sheet": {"type": "integer", "enum": [n]}, "cell": _enum(tuple(cells)), "quote": _QUOTE})
+                      for n, cells in by_sheet.items()]}  # fmt: skip
+
+
 _PLACE = _strict({"sheet": _INT, "block": _INT, "column": _COLUMN_LETTERS})
 
 
-def _series_entry(*statuses: str) -> dict[str, Any]:
+def _series_entry(cite: dict[str, Any], *statuses: str) -> dict[str, Any]:
     """A selected series states its whole position; any other states none of it, as `_selection` requires."""
     chosen = statuses == ("selected",)
     return _strict({
         "indicator": _enum(INDICATORS), "status": _enum(statuses), "basis": _enum(BASES) if chosen else _NULL,
         "sheet": _INT if chosen else _NULL, "block": _INT if chosen else _NULL,
         "column": _COLUMN_LETTERS if chosen else _NULL,
-        "evidence": {**_some(_CITE, 4), "minItems": 1 if chosen else 0}, "price_basis": _enum(PRICE_BASES),
-        "measure": _enum(MEASURES), "unit": _enum(UNITS), "unit_evidence": _NCITE,
+        "evidence": {**_some(cite, 4), "minItems": 1 if chosen else 0}, "price_basis": _enum(PRICE_BASES),
+        "measure": _enum(MEASURES), "unit": _enum(UNITS), "unit_evidence": {"anyOf": [cite, _NULL]},
         "forecast_start": _ISO_DATE if chosen else _NULL,
         "alternatives": _some(_strict({**_PLACE["properties"], "why_not": _STR}), 2),
         "reasons": _STR, "missing_evidence": _some(_STR, 1),
     })  # fmt: skip
 
 
-def _publication_entry(status: str) -> dict[str, Any]:
+def _publication_entry(cite: dict[str, Any], status: str) -> dict[str, Any]:
     stated = status == "stated"
     return _strict({"status": _enum((status,)), "date": _ISO_DATE if stated else _NULL,
-                    "evidence": _CITE if stated else _NULL})  # fmt: skip
+                    "evidence": cite if stated else _NULL})  # fmt: skip
 
 
-PROPOSAL_SCHEMA = _strict({
-    "schema": {"type": "string", "enum": [PROPOSAL]},
-    "series": {**_some({"anyOf": [_series_entry("selected"), _series_entry("not_found", "ambiguous")]}, 12),
-               "minItems": 1},
-    "sheets": _some(_strict({"sheet": _INT, "classification": _enum(("editorial", "substantive")),
-                             "reason": _STR}), 20),
-    "publication": {"anyOf": [_publication_entry("stated"), _publication_entry("not_stated")]},
-    "attribution": _strict({"evidence": _some(_CITE, 3),
-                            "status": _enum(("publisher", "third_party", "not_stated"))}),
-    "other_indicators": _some(_strict({**_PLACE["properties"], "name": _STR}), 4),
-})  # fmt: skip
+def proposal_schema(digest: Mapping[str, Any]) -> dict[str, Any]:
+    """The identifier's answer, able to cite only cells this workbook has."""
+    cite = _citation_schema(digest)
+    return _strict({
+        "schema": {"type": "string", "enum": [PROPOSAL]},
+        "series": {**_some({"anyOf": [_series_entry(cite, "selected"), _series_entry(cite, "not_found", "ambiguous")]}, 12),
+                   "minItems": 1},
+        "sheets": _some(_strict({"sheet": _INT, "classification": _enum(("editorial", "substantive")),
+                                 "reason": _STR}), 20),
+        "publication": {"anyOf": [_publication_entry(cite, "stated"), _publication_entry(cite, "not_stated")]},
+        "attribution": _strict({"evidence": _some(cite, 3),
+                                "status": _enum(("publisher", "third_party", "not_stated"))}),
+        "other_indicators": _some(_strict({**_PLACE["properties"], "name": _STR}), 4),
+    })  # fmt: skip
 
 
 def verdict_schema(proposal: Proposal) -> dict[str, Any]:
@@ -441,6 +458,12 @@ _EXAMPLE = json.dumps({
         "price_basis": "real", "measure": "headline", "unit": "percent", "unit_evidence": None,
         "forecast_start": "2031-03-01",
         "alternatives": [], "reasons": "Only headline real GDP column on a quarterly basis.", "missing_evidence": [],
+    }, {
+        "indicator": "gdp", "status": "selected", "basis": "annual", "sheet": 4, "block": 2, "column": "G",
+        "evidence": [{"sheet": 4, "cell": "F3", "quote": "Real GDP"}, {"sheet": 4, "cell": "G4", "quote": "Ann % chg"}],
+        "price_basis": "real", "measure": "headline", "unit": "percent", "unit_evidence": None,
+        "forecast_start": "2031-03-01",
+        "alternatives": [], "reasons": "Same block and title as F, on an annual basis.", "missing_evidence": [],
     }],
     "sheets": [{"sheet": 4, "classification": "editorial", "reason": "A topic name."}],
     "publication": {"status": "stated", "date": "2031-05-09", "evidence": {"sheet": 4, "cell": "A31", "quote": "As at 9 May 2031"}},
@@ -492,8 +515,9 @@ YYYY-MM-DD and cite the cell.
 cite that cell. "third_party" when a cell credits the forecasts to anyone else. Otherwise "not_stated".
 - other_indicators: any other indicator columns you see.
 
-Worked example (an invented workbook published by Example Bank, not the one you are given). Sheet 4 is named "Activity". Column F has title_cell F3 \
-"Real GDP" and header_cell F4 "Qtly % chg", first_bold_date 2031-03-01. Notes on sheet 4: A30 "Bold numbers are Example \
+Worked example (an invented workbook published by Example Bank, not the one you are given). Sheet 4 is named "Activity". \
+Columns F and G are one block: both have title_cell F3 "Real GDP". F has header_cell F4 "Qtly % chg" and G has G4 "Ann % chg"; \
+both have first_bold_date 2031-03-01. Notes on sheet 4: A30 "Bold numbers are Example \
 Bank forecasts", A31 "As at 9 May 2031". Correct answer for it:
 {_EXAMPLE}"""
 

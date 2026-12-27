@@ -54,7 +54,6 @@ from nzstats.research.xlsx_cells import WorkbookCells
 from nzstats.research.xlsx_llm_digest import DIGEST_VERSION, workbook_digest
 from nzstats.research.xlsx_llm_schema import (
     IDENTIFIER_PROMPT_VERSION,
-    PROPOSAL_SCHEMA,
     VERIFIER_PROMPT_VERSION,
     Citation,
     ModelOutputInvalid,
@@ -64,6 +63,7 @@ from nzstats.research.xlsx_llm_schema import (
     identifier_prompt,
     parse_proposal,
     parse_verdict,
+    proposal_schema,
     verdict_schema,
     verifier_prompt,
 )
@@ -334,7 +334,7 @@ def _round(
         return {"response": text, "response_sha256": None if text is None else _sha(text)}
 
     prompt = identifier_prompt(digest, publisher=publisher, disputed=disputed, again=again)
-    first, code = _call(identifier, prompt, PROPOSAL_SCHEMA)
+    first, code = _call(identifier, prompt, proposal_schema(digest))
     if first is None:
         return _Round(said(first), said(None), code)
     try:

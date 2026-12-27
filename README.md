@@ -9,7 +9,9 @@ local only (a log and `data/ops/alerts.jsonl`, never a network channel).
 **Implemented official-statistics categories**: international migration, electronic card transactions (ECT),
 consumers price index (CPI), gross domestic product (GDP) and labour market statistics. Pages: Economic overview,
 Release analysis, Migration, Inflation, Electronic card transactions, GDP, Labour market, Release calendar, Data
-health and Stories. The Official Cash Rate is not acquired (no documented access decision; synthetic data only).
+health and Stories. The Official Cash Rate page shows the rate, its dates and
+its history once the Reserve Bank's own files are imported (`nzstats ocr-import`); automatic collection is off until the
+owner approves the source, and the public site holds no rate ([details](docs/data-sources/ocr.md)).
 Housing, trade, population, the Data Explorer and the Revision Explorer are not built. The current state is in
 [docs/progress.md](docs/progress.md); earlier entries there are dated historical records.
 
