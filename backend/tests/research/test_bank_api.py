@@ -19,7 +19,7 @@ from .test_drafts_auto import RAW, store_hosted
 NOW = datetime(2026, 11, 10, 1, 0, tzinfo=UTC)
 LOCAL = {"host": "127.0.0.1:8000", CLIENT_HEADER: "dashboard"}
 BASE = "/api/internal/bank-intelligence"
-ROUTES = ("summary", "forecasts", "revisions", "consensus", "evaluation", "freshness")
+ROUTES = ("summary", "forecasts", "outlook", "intelligence", "revisions", "consensus", "evaluation", "freshness")  # fmt: skip
 AUTO_FILE = {
     "auto_display": {
         "enabled": True,
@@ -276,3 +276,43 @@ def test_zero_provider_calls_and_fetches_on_every_route(bank_app, monkeypatch):
     for route in ROUTES:
         assert get(c, route).status_code == 200
     assert conn.execute("SELECT COUNT(*) FROM research_llm_usage").fetchone()[0] == before
+
+
+def quarterly(conn, key, cpi, **kw):
+    """The same report with its CPI forecast given for one quarter."""
+    v = seed_version(conn, (SECTIONS[0], f"Annual CPI inflation is forecast to fall to {cpi}% in the June 2027 quarter."), key=key, **kw)  # fmt: skip
+    out = draft(v)
+    out["forecasts"][1] |= {"value": cpi, "horizon": "June 2027 quarter"}
+    out["forecasts"][1]["evidence"][0]["quote"] = f"forecast to fall to {cpi}% in the June 2027 quarter"  # fmt: skip
+    out["outlook"]["evidence"][1]["quote"] = f"Annual CPI inflation is forecast to fall to {cpi}%"
+    return store_hosted(conn, v, output=out)
+
+
+def test_forecast_intelligence_covers_banks_and_never_ranks_a_thin_sample(bank_app):
+    client, conn = bank_app
+    quarterly(conn, "bank_a", 2.0, doc="research/outlook/i3", published_on="2026-07-02")
+    for key, cpi in (("bank_a", 2.4), ("bank_b", 2.2), ("bank_c", 2.8), ("ref_central", 9.1)):
+        quarterly(conn, key, cpi, doc="research/outlook/i4", published_on="2026-10-02")
+    body = get(client(), "intelligence").json()
+    assert {c["institution"] for c in body["coverage"]} >= {"bank_a", "bank_b", "bank_c"}
+    (cell,) = [c for c in body["consensus"] if c["measure"] == "cpi_inflation:annual"]
+    assert (cell["state"], cell["n"], cell["median"]) == ("consensus", 3, 2.4)
+    assert "Example Central Bank" not in [b["institution_name"] for b in cell["banks"]]
+    table = next(t for t in body["revisions"] if t["institution"] == "bank_a" and t["measure"] == "cpi_inflation:annual")  # fmt: skip
+    assert [(c["old"], c["new"]) for c in table["changes"]] == [(2.0, 2.4)]
+    assert (body["scored"], body["surprises"], body["rankings"], body["insights"]) == (
+        [],
+        [],
+        [],
+        [],
+    )
+
+
+def test_forecast_intelligence_shows_nothing_when_the_registry_is_unreadable(bank_app):
+    client, _ = bank_app
+
+    def broken():
+        raise RegistryError("boom")
+
+    body = get(client(registry=broken), "intelligence").json()
+    assert (body["coverage"], body["facts"], body["ai_state"]) == ([], [], "not_run")

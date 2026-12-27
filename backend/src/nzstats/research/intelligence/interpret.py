@@ -235,9 +235,10 @@ def permitted_facts(facts: Sequence[Fact], registry: Mapping[str, Institution]) 
         if f.institution is None:
             return True
         inst = registry.get(f.institution)
-        return (
-            inst is not None and inst.llm_refusal(hosted=False, acquisition=f.acquisition) is None
-        )
+        if inst is None:
+            return False
+        routes = f.acquisitions or (None,)
+        return all(inst.llm_refusal(hosted=False, acquisition=r) is None for r in routes)
 
     return tuple(f for f in facts if allowed(f))[:MAX_FACTS]
 
@@ -316,6 +317,11 @@ def _latest_run(conn: sqlite3.Connection, sha: str) -> sqlite3.Row | None:
         " ORDER BY accepted > 0 DESC, id DESC LIMIT 1",
         (sha, PROMPT_VERSION, CHECKER_VERSION),
     ).fetchone()
+
+
+def run_state(conn: sqlite3.Connection, sha: str) -> bool:
+    """Whether a model has already answered about exactly these facts."""
+    return _latest_run(conn, sha) is not None
 
 
 def current_insights(

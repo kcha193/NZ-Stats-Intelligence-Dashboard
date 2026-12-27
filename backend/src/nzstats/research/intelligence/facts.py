@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Literal
 from nzstats.research.intelligence.measures import SPECS, quarter_at, quarter_index
 
 if TYPE_CHECKING:
+    from nzstats.research.intelligence.panel import PanelRow
     from nzstats.research.intelligence.service import Analysis
 
 Kind = Literal[
@@ -55,14 +56,13 @@ class Fact:
     figures: tuple[Figure, ...]
     dates: tuple[str, ...]  # YYYY-MM for a quarter, YYYY-MM-DD for a day
     direction: Way | None
-    versions: tuple[int, ...]  # research documents behind it
-    acquisition: str | None = (
-        None  # how those documents were obtained, for the source's model permission
-    )
+    # Every research document a figure in it was read from, and how those were obtained: each needs the source's permission.
+    versions: tuple[int, ...]
+    acquisitions: tuple[str, ...] = ()
 
 
 def facts_sha256(facts: Iterable[Fact]) -> str:
-    body = [[f.id, f.kind, f.measure, f.institution, f.text] for f in facts]
+    body = [[f.id, f.kind, f.measure, f.institution, f.text, list(f.versions)] for f in facts]
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
 
 
@@ -91,8 +91,22 @@ def _signed(value: Decimal, measure: str) -> tuple[Figure, ...]:
     return (Figure(_size(value, measure), "percent"),)
 
 
+def _name(row: PanelRow) -> str:
+    """The institution inside a sentence. A central bank or ministry takes an article; a bank does not."""
+    return (
+        row.institution_name
+        if row.kind == "bank"
+        else "the " + row.institution_name.removeprefix("The ")
+    )
+
+
 def _first_up(text: str) -> str:
     return text[0].upper() + text[1:]
+
+
+def _provenance(a: Analysis, rows: Iterable[PanelRow]) -> tuple[tuple[int, ...], tuple[str, ...]]:
+    versions = tuple(sorted({r.version_id for r in rows}))
+    return versions, tuple(sorted({a.acquisitions[v] for v in versions}))
 
 
 def build_facts(a: Analysis) -> tuple[Fact, ...]:
@@ -100,11 +114,12 @@ def build_facts(a: Analysis) -> tuple[Fact, ...]:
     out: list[Fact] = []
 
     def add(kind: Kind, measure: str, text: str, figures: tuple[Figure, ...], dates: tuple[str, ...],
-            direction: Way | None, row=None) -> None:  # fmt: skip
+            direction: Way | None, *rows: PanelRow) -> None:  # fmt: skip
+        """`rows`: every forecast the sentence rests on, all from one institution; none for official figures alone."""
+        versions, acquisitions = _provenance(a, rows)
         out.append(Fact(
-            f"{kind}-{len(out) + 1}", kind, SPECS[measure].indicator, measure, row.institution if row else None,
-            row.institution_name if row else None, text, figures, dates, direction,
-            (row.version_id,) if row else (), a.acquisitions.get(row.version_id) if row else None,
+            f"{kind}-{len(out) + 1}", kind, SPECS[measure].indicator, measure, rows[0].institution if rows else None,
+            rows[0].institution_name if rows else None, text, figures, dates, direction, versions, acquisitions,
         ))  # fmt: skip
 
     for m in HEADLINE:
@@ -135,7 +150,7 @@ def build_facts(a: Analysis) -> tuple[Fact, ...]:
         for s in a.surprises:
             if s.measure != m or s.target != latest_target:
                 continue
-            noun, who, day = _NOUN[m], s.institution_name, day_words(s.forecast.published_on)
+            noun, who, day = _NOUN[m], _name(s.forecast), day_words(s.forecast.published_on)
             actual, forecast = _rate(s.actual.value, m), _rate(s.forecast.value, m)
             dates = (s.target, s.forecast.published_on.isoformat())
             figures = _signed(s.actual.value, m) + _signed(s.forecast.value, m)
@@ -156,15 +171,15 @@ def build_facts(a: Analysis) -> tuple[Fact, ...]:
         rows = {(r.published_on, r.target): r for r in a.panel.rows if (r.institution, r.measure) == (t.institution, t.measure)}  # fmt: skip
         if not latest:
             any_row = next(r for (day, _), r in rows.items() if day == new)
-            add("revision", t.measure, f"{t.institution_name} left its forecasts of {noun} unchanged between"
-                f" {day_words(old)} and {day_words(new)}.", (), dates, None, any_row)  # fmt: skip
+            add("revision", t.measure, f"{_first_up(_name(any_row))} left its forecasts of {noun} unchanged between"
+                f" {day_words(old)} and {day_words(new)}.", (), dates, None, *(r for (day, _), r in rows.items() if day in (old, new)))  # fmt: skip
             continue
         c = max(latest, key=lambda c: (abs(c.change), c.target))
         verb = "raised" if c.change > 0 else "lowered"
-        add("revision", t.measure, f"{t.institution_name} {verb} its forecast of {noun} for the {quarter_words(c.target)}"
+        add("revision", t.measure, f"{_first_up(_name(rows[(new, c.target)]))} {verb} its forecast of {noun} for the {quarter_words(c.target)}"
             f" from {_rate(c.old, t.measure)} to {_rate(c.new, t.measure)} between {day_words(old)} and {day_words(new)},"
-            " its largest change to that forecast.", _signed(c.old, t.measure) + _signed(c.new, t.measure),
-            (c.target, *dates), _way(c.change), rows[(new, c.target)])  # fmt: skip
+            " the largest change to that forecast.", _signed(c.old, t.measure) + _signed(c.new, t.measure),
+            (c.target, *dates), _way(c.change), rows[(old, c.target)], rows[(new, c.target)])  # fmt: skip
 
     for c in a.consensus:
         if (
@@ -179,14 +194,12 @@ def build_facts(a: Analysis) -> tuple[Fact, ...]:
             x.target for x in a.consensus if x.measure == c.measure and x.state == "consensus"
         ):
             continue
-        for r in c.contributors[:1]:  # one row carries the sources of a joint fact
-            text = (f"{c.n} banks' forecasts of {_NOUN[c.measure]} for the {quarter_words(c.target)} run from"
-                    f" {_rate(c.low, c.measure)} to {_rate(c.high, c.measure)}, with a median of {c.median:.2f}%.")  # fmt: skip
-            figures = (*_signed(c.low, c.measure), *_signed(c.high, c.measure), Figure(f"{c.median:.2f}", "percent"),
-                       Figure(str(c.n), "count"))  # fmt: skip
-            out.append(Fact(f"disagreement-{len(out) + 1}", "disagreement", SPECS[c.measure].indicator, c.measure,
-                            "banks", "banks", text, figures, (c.target,), None,
-                            tuple(sorted({x.version_id for x in c.contributors})), a.acquisitions.get(r.version_id)))  # fmt: skip
+        text = (f"{c.n} banks' forecasts of {_NOUN[c.measure]} for the {quarter_words(c.target)} run from"
+                f" {_rate(c.low, c.measure)} to {_rate(c.high, c.measure)}, with a median of {c.median:.2f}%.")  # fmt: skip
+        figures = (*_signed(c.low, c.measure), *_signed(c.high, c.measure), Figure(f"{c.median:.2f}", "percent"),
+                   Figure(str(c.n), "count"))  # fmt: skip
+        out.append(Fact(f"disagreement-{len(out) + 1}", "disagreement", SPECS[c.measure].indicator, c.measure, "banks",
+                        "banks", text, figures, (c.target,), None, *_provenance(a, c.contributors)))  # fmt: skip
 
     for m in HEADLINE:
         record = next(
@@ -194,8 +207,8 @@ def build_facts(a: Analysis) -> tuple[Fact, ...]:
         )
         if record is None or m == "ocr:quarterly_average":
             continue
-        miss = f"{record.summary.mae:.1f}"
-        add("uncertainty", m, f"Assuming no change from the last published figure would have missed {_NOUN[m]} by"
-            f" {miss} points on average over the {record.n} quarters to the {quarter_words(record.last_target)}.",
+        miss = f"{record.summary.median_ae:.1f}"
+        add("uncertainty", m, f"In half of the {record.n} quarters to the {quarter_words(record.last_target)}, assuming no"
+            f" change from the last published figure would have missed {_NOUN[m]} by {miss} points or more.",
             (Figure(miss, "points"), Figure(str(record.n), "count")), (record.last_target,), None)  # fmt: skip
     return tuple(out)

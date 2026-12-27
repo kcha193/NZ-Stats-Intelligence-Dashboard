@@ -51,11 +51,14 @@ from nzstats.research.bank_view import BankView, bank_view
 from nzstats.research.banks import ADAPTERS, BankAdapter
 from nzstats.research.drafts import (
     ALLOWLIST_FILE,
+    DraftAllowlist,
     DraftAllowlistError,
     DraftSummary,
     draft_summaries,
     load_allowlist,
 )
+from nzstats.research.intelligence.models import IntelligenceOut
+from nzstats.research.intelligence.service import analyse, empty_out, intelligence_out
 from nzstats.research.private_api import _HEADERS, Conn
 from nzstats.research.registry import Institution, RegistryError
 from nzstats.research.table_reconcile import summary_counts
@@ -128,7 +131,7 @@ def bank_router(
 
     def read(
         request: Request, c: sqlite3.Connection
-    ) -> tuple[Mapping[str, Institution], list[DraftSummary], BankView] | None:
+    ) -> tuple[Mapping[str, Institution], list[DraftSummary], BankView, DraftAllowlist] | None:
         path = request.app.state.settings.db_path.parent / ALLOWLIST_FILE
         try:
             registry = load()
@@ -137,7 +140,8 @@ def bank_router(
             log.warning("bank intelligence shows nothing: %s", type(exc).__name__)
             return None
         drafts = draft_summaries(c, registry, allowlist)
-        return registry, drafts, bank_view(c, registry, allowlist, adapters, drafts=drafts)
+        view = bank_view(c, registry, allowlist, adapters, drafts=drafts)
+        return registry, drafts, view, allowlist
 
     @router.get(
         "/internal/bank-intelligence/summary", response_model=BankSummaryOut, dependencies=deps
@@ -147,7 +151,7 @@ def bank_router(
         got = read(request, c)
         if got is None:
             return BankSummaryOut(cards=[])
-        registry, drafts, view = got
+        registry, drafts, view, _ = got
         statuses = {s.key: s for s in bank_status(c, registry, utc_now(), adapters)}
         cards = []
         for bank in view.banks:
@@ -174,7 +178,7 @@ def bank_router(
         got = read(request, c)
         if got is None:
             return BankForecastsOut(banks=[], forecasts=[], comparison=[], excluded=[])
-        _, _, view = got
+        view = got[2]
         return BankForecastsOut(
             banks=[BankRefOut(key=b.key, name=b.name) for b in view.banks],
             forecasts=[_forecast_out(n) for n in view.forecasts],
@@ -203,6 +207,19 @@ def bank_router(
         if got is None:
             return OutlookOut(measures=[], coverage=[])
         return bank_outlook(c, got[0], got[2], utc_now())
+
+    @router.get(
+        "/internal/bank-intelligence/intelligence",
+        response_model=IntelligenceOut,
+        dependencies=deps,
+    )
+    def intelligence(request: Request, c: Conn, response: Response) -> IntelligenceOut:
+        response.headers.update(_HEADERS)
+        got, now = read(request, c), utc_now()
+        if got is None:
+            return empty_out(now)
+        registry, _, view, allowlist = got
+        return intelligence_out(c, analyse(c, registry, view, allowlist, now), registry)
 
     @router.get(
         "/internal/bank-intelligence/revisions", response_model=BankRevisionsOut, dependencies=deps
