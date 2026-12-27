@@ -174,8 +174,9 @@ quarters dominate the GDP averages: the median error is 0.60 for no change and 0
 The page states 15 calculated facts in fixed sentences, with their sources. No model writes them.
 
 A local model may add a reading. It gets only those sentences and calculates nothing. Every point is then checked without a model: each number, unit, date, indicator,
-institution and direction must be in the facts it cites. Causes, predictions, advice and superlatives are refused. A reading must be hedged and
-must not contradict its fact. A point that fails is dropped and counted; nobody is asked to approve anything. Stored text disappears when its facts change.
+institution and direction must be in the facts it cites. Causes, predictions, advice and superlatives are refused. A reading must be hedged, hold
+no figure, name no quarter but the one its fact is about, and not contradict that fact. The sentence above a reading is always the calculated one, never the model's
+restatement of it. A point that fails is dropped and counted; nobody is asked to approve anything. Stored text disappears when its facts change.
 
 `nzstats research insights` runs it, never the opening of a page.
 
@@ -187,14 +188,14 @@ terms do not mention models at all, so this is the owner's decision.
 | | First prompt | After the fix, new unseen cases |
 |---|---|---|
 | Invented worlds | 7 | 7 of 12 planned (stopped to free the machine) |
-| Points checked | not counted; many refused | 33: 30 shown, 3 refused |
-| Wrong readings among those shown | not measured | none found on reading all 30 |
+| Points checked | not counted; many refused | 33: 30 passed when run; 29 pass the final, stricter check |
+| Wrong readings among those that passed | not measured | none found on reading all 30 |
 | Time for a call | | 35 to 59 s |
 
 The first run found a real error: the model read rising unemployment as a *tightening* labour market. It was refused only by luck, because the American
 spelling "labor market" tripped the rule against market advice. The check now compares every directional word with the fact it reads, and the prompt was corrected.
 
-One of the three refusals was a true sentence. The check prefers that error. Thirty accepted points with no error found, judged by one reader, still allow a true error rate near 10%.
+One of the first three refusals was a true sentence. The check prefers that error. Thirty accepted points with no error found, judged by one reader, still allow a true error rate near 10%.
 
 ## Verification
 
@@ -203,7 +204,7 @@ One of the three refusals was a true sentence. The check prefers that error. Thi
 | Independent read of the workbook (`openpyxl`, separate code) | 171 comparisons, 0 differences |
 | Official figures by separate SQL | 9 comparisons, 0 differences |
 | Metrics, bootstrap and Diebold-Mariano against SciPy | Equal to 1e-12 |
-| Backend tests | 7,978 passed |
+| Backend tests | 7,982 passed |
 | Frontend tests | 670 passed |
 | Browser tests | 219 dashboard browser tests (3 skipped), 18 synthetic research (3 skipped), 318 static (69 skipped). One dashboard case timed out once under load and passed in 4 repeats and the final run |
 | Speed on the real data | Whole analysis under 1 s, answer about 77 KB |
@@ -214,7 +215,8 @@ A review of the whole branch, by its author and not by a second reader, found an
 - A surprise against the median of several banks read as if one bank had published it, and recorded only one document.
 - The pull request review (Codex) found three more, all confirmed by failing tests: a copy captured after the forecast's day was still labelled as published;
   the check of AI text ignored a reversed sign (−3.7% for 3.7%); and two publications without a shared quarter could be called unchanged.
-  Checker `insight-check-3`; the 33 recorded model answers get the same verdicts from it. No figure or sentence on the real page changed.
+  No figure or sentence on the real page changed. Its second round found that a restatement could swap two right figures (from 2.6% to 2.1% for 2.1% to 2.6%). The
+  page no longer shows restatements at all, so the error cannot reach a reader. Checker `insight-check-4`.
 - An automated security review found that a revision recorded only the newer of its two documents, so purging the older would have kept its figure.
 
 ## Limits

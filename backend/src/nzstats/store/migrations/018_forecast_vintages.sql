@@ -48,7 +48,7 @@ CREATE TABLE research_insight (
   id INTEGER PRIMARY KEY,
   run_id INTEGER NOT NULL REFERENCES research_insight_run (id),
   ordinal INTEGER NOT NULL,
-  statement TEXT NOT NULL,                  -- the fact restated
+  statement TEXT NOT NULL,                  -- the calculated facts it reads, word for word
   interpretation TEXT NOT NULL,             -- labelled as interpretation wherever it is shown
   fact_ids TEXT NOT NULL,                   -- JSON list
   UNIQUE (run_id, ordinal)

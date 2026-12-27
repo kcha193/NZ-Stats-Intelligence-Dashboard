@@ -44,7 +44,7 @@ it("keeps fact and AI interpretation apart, with the source and model of each", 
   show(RICH);
   const item = within(await screen.findByRole("list", { name: "AI economic insights" })).getByRole("listitem");
   expect(item).toHaveTextContent("AI interpretation: SYNTHETIC: this may suggest firmer price pressures.");
-  expect(item).toHaveTextContent("Written by example-local-model on 27 Dec 2026");
+  expect(item).toHaveTextContent("The first sentence is calculated. Interpretation written by example-local-model on 27 Dec 2026");
 });
 
 it("shows changes as signed numbers, marks large ones in words, and never calls a new quarter a revision", async () => {

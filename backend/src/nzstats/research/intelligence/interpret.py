@@ -1,9 +1,11 @@
 """AI interpretation of the calculated facts, checked word by word (Phase 4AV).
 
 The model gets sentences from `facts` and returns, for each point, the facts it used, a restatement and a reading. It
-calculates nothing. Every point is then checked without a model: each number, date, indicator, institution and direction
+calculates nothing. The sentence shown is always the calculated one: a restatement can hold the right figures in each other's
+place, so it only serves to drop a point the model misread. Every point is then checked without a model: each number, date, indicator, institution and direction
 must be in the facts it cites, in the same clause as its indicator; causes, predictions, advice and superlatives are
-refused; and the reading must be hedged and must not contradict the fact it reads. A point that fails is dropped and counted under a fixed code. Nobody is asked, and
+refused; and the reading must be hedged, hold no figure, name no quarter but the one its fact is about, and not contradict
+that fact. A point that fails is dropped and counted under a fixed code. Nobody is asked, and
 nothing is corrected or retried into passing. The check is conservative: some true sentences are refused too.
 
 A model runs only from `nzstats research insights`, never when a page opens, and only on a loopback address. A source whose
@@ -18,7 +20,7 @@ import re
 import sqlite3
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
 
@@ -32,7 +34,7 @@ from nzstats.research.registry import Institution
 from nzstats.store.db import transaction
 
 PROMPT_VERSION = "insight-v2"
-CHECKER_VERSION = "insight-check-3"
+CHECKER_VERSION = "insight-check-4"
 MAX_FACTS = 16
 MAX_INSIGHTS = 5
 _MAX_CHARS = 320
@@ -184,36 +186,49 @@ def check(draft: Draft, facts: Sequence[Fact], names: Sequence[str]) -> tuple[st
         return ("no_fact",)
     if any(i not in by_id for i in draft.fact_ids):
         return ("unknown_fact",)  # nothing to hold the rest against
-    codes: set[str] = set()
     cited = [by_id[i] for i in draft.fact_ids]
-    for part, text in (("statement", draft.statement), ("interpretation", draft.interpretation)):
-        if not text.strip():
-            codes.add("empty")
-            continue
-        if len(text) > _MAX_CHARS:
-            codes.add("too_long")
-        if re.search(r"[<>{}\[\]`|\\]|https?:|www\.", text) or not text.isprintable():
-            codes.add("not_plain_text")
-        for pattern, code in ((_CAUSE, "unsupported_cause"), (_FUTURE, "unsupported_prediction"), (_ADVICE, "advice"),
-                              (_SUPERLATIVE, "unsupported_superlative")):  # fmt: skip
-            if _has(pattern, re.sub(r"\blabou?r market\b", " ", text, flags=re.IGNORECASE)):
-                codes.add(code)
-        for name in names:
-            if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE) and not any(
-                name.lower() in f.text.lower() for f in cited
-            ):
-                codes.add("institution_not_in_facts")
-        if not _named(text) <= {f.indicator for f in cited}:
-            codes.add("indicator_not_in_facts")
-        ok, rest = _dates(text, cited)
-        if not ok:
-            codes.add("date_not_in_facts")
-        codes |= _clauses(rest, cited, strict=part == "statement")
-        if part == "interpretation" and not _has(_HEDGE, text):
-            codes.add("unhedged_interpretation")
-        if part == "interpretation" and not _reading_agrees(text, cited):
-            codes.add("reading_contradicts_fact")
-    return tuple(sorted(codes))
+    said = _part(draft.statement, cited, names, reading=False)
+    return tuple(sorted(said | _part(draft.interpretation, cited, names, reading=True)))
+
+
+def _part(text: str, cited: Sequence[Fact], names: Sequence[str], *, reading: bool) -> set[str]:
+    """What is wrong with the restatement, or with the reading."""
+    if not text.strip():
+        return {"empty"}
+    codes: set[str] = set()
+    if len(text) > _MAX_CHARS:
+        codes.add("too_long")
+    if re.search(r"[<>{}\[\]`|\\]|https?:|www\.", text) or not text.isprintable():
+        codes.add("not_plain_text")
+    for pattern, code in ((_CAUSE, "unsupported_cause"), (_FUTURE, "unsupported_prediction"), (_ADVICE, "advice"),
+                          (_SUPERLATIVE, "unsupported_superlative")):  # fmt: skip
+        if _has(pattern, re.sub(r"\blabou?r market\b", " ", text, flags=re.IGNORECASE)):
+            codes.add(code)
+    for name in names:
+        if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE) and not any(
+            name.lower() in f.text.lower() for f in cited
+        ):
+            codes.add("institution_not_in_facts")
+    if not _named(text) <= {f.indicator for f in cited}:
+        codes.add("indicator_not_in_facts")
+    # A fact names other days too; a reading could put one in the place of the quarter it is about.
+    ok, rest = _dates(text, [replace(f, dates=f.dates[:1]) for f in cited] if reading else cited)  # fmt: skip
+    if not ok:
+        codes.add("date_not_in_facts")
+    codes |= _clauses(rest, cited, strict=not reading)
+    if reading and _NUMBER.search(rest):
+        codes.add("number_in_reading")
+    if reading and not _has(_HEDGE, text):
+        codes.add("unhedged_interpretation")
+    if reading and not _reading_agrees(text, cited):
+        codes.add("reading_contradicts_fact")
+    return codes
+
+
+def _calculated(fact_ids: Sequence[str], facts: Sequence[Fact]) -> str:
+    """The sentence shown above a reading: the facts it cites, word for word."""
+    by_id = {f.id: f.text for f in facts}
+    return " ".join(by_id[i] for i in dict.fromkeys(fact_ids))
 
 
 def _clauses(text: str, cited: Sequence[Fact], *, strict: bool) -> set[str]:
@@ -338,7 +353,7 @@ def generate(
         )
         conn.executemany(
             "INSERT INTO research_insight(run_id, ordinal, statement, interpretation, fact_ids) VALUES (?,?,?,?,?)",
-            [(run, i, d.statement.strip(), d.interpretation.strip(), json.dumps(d.fact_ids)) for i, d in enumerate(kept)],
+            [(run, i, _calculated(d.fact_ids, usable), d.interpretation.strip(), json.dumps(d.fact_ids)) for i, d in enumerate(kept)],
         )  # fmt: skip
     return InsightRun("stored", len(kept), dict(rejected), len(usable), withheld)
 
@@ -366,7 +381,8 @@ def current_insights(
         return ()
     names, out = _names(registry), []
     for r in conn.execute("SELECT * FROM research_insight WHERE run_id=? ORDER BY ordinal", (run["id"],)):  # fmt: skip
-        d = Draft(fact_ids=json.loads(r["fact_ids"]), statement=r["statement"], interpretation=r["interpretation"])  # fmt: skip
-        if not check(d, usable, names):
-            out.append(ShownInsight(d.statement, d.interpretation, tuple(d.fact_ids), run["model"], run["created_at"]))  # fmt: skip
+        ids = tuple(json.loads(r["fact_ids"]))
+        cited = [f for f in usable if f.id in ids]
+        if len(cited) == len(set(ids)) and not _part(r["interpretation"], cited, names, reading=True):  # fmt: skip
+            out.append(ShownInsight(_calculated(ids, usable), r["interpretation"], ids, run["model"], run["created_at"]))  # fmt: skip
     return tuple(out)

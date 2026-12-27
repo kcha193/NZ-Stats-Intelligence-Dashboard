@@ -211,7 +211,7 @@ def test_only_statements_that_pass_are_stored_and_nobody_is_asked(held):
     assert (result.status, result.accepted) == ("stored", 1)
     assert result.rejected == {"number_not_in_facts": 1, "direction_contradicted": 1}
     (shown,) = current_insights(conn, facts, OPEN)
-    assert (shown.statement, shown.fact_ids, shown.model) == (GOOD, ("s1",), "fake-json-1")
+    assert (shown.statement, shown.fact_ids, shown.model) == (SURPRISE.text, ("s1",), "fake-json-1")
 
 
 def test_text_disappears_when_a_fact_changes(held):
@@ -270,3 +270,46 @@ def test_the_day_formats_a_model_may_use_are_recognised():
     assert codes(s) == ()
     assert "date_not_in_facts" in codes(s.replace("2 September", "3 September"))
     assert date(2026, 9, 2).isoformat() in SURPRISE.dates
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        REVISION.text.replace("from 2.1% to 2.6%", "from 2.6% to 2.1%"),
+        REVISION.text.replace(
+            "2 September 2026 and 9 December 2026", "9 December 2026 and 2 September 2026"
+        ),
+    ],
+)
+def test_the_sentence_shown_is_the_calculated_one_never_the_models(held, wrong):
+    """A restatement can pass the check with its figures or dates in each other's place, so it is not shown or stored."""
+    conn, facts = held
+    raw = reply(insight(wrong, ("r1",), "This may point to firmer growth."))
+    generate(conn, FakeJsonModel([raw]), facts, OPEN, NOW)  # fmt: skip
+    (shown,) = current_insights(conn, facts, OPEN)
+    assert shown.statement == REVISION.text
+    assert [r["statement"] for r in conn.execute("SELECT statement FROM research_insight")] == [
+        REVISION.text
+    ]
+
+
+@pytest.mark.parametrize(
+    ("interpretation", "code"),
+    [
+        ("Inflation of 3.9% may suggest weaker price pressure.", "number_in_reading"),
+        (
+            "The unemployment rate in the June 2026 quarter may suggest a softer labour market.",
+            "date_not_in_facts",
+        ),
+    ],
+)
+def test_a_reading_holds_no_figure_and_names_only_the_quarter_it_is_about(interpretation, code):
+    ids = ("s1",) if "Inflation" in interpretation else ("o1",)
+    text = GOOD if ids == ("s1",) else OFFICIAL.text
+    assert code in codes(text, interpretation, ids)
+    assert (
+        codes(
+            OFFICIAL.text, "The September 2026 quarter may suggest a softer labour market.", ("o1",)
+        )
+        == ()
+    )

@@ -26,7 +26,7 @@ export function Insights({ data }: { data: Intelligence }) {
               <p className="text-base leading-snug">{i.statement}</p>
               <p className="mt-2 text-sm text-muted-foreground"><span className="font-medium text-foreground">AI interpretation: </span>{i.interpretation}</p>
               <p className="mt-2 text-xs text-muted-foreground">
-                Source: {i.fact_ids.map((id) => byId.get(id)?.source).filter(Boolean).join("; ")}. Written by {i.model} on {formatAklDate(i.created_at)}; numbers, dates, names and directions checked automatically.
+                Source: {i.fact_ids.map((id) => byId.get(id)?.source).filter(Boolean).join("; ")}. The first sentence is calculated. Interpretation written by {i.model} on {formatAklDate(i.created_at)} and checked automatically.
               </p>
             </li>
           ))}
