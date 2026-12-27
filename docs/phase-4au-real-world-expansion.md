@@ -145,7 +145,7 @@ refused nearly everything it was shown.
 
 ## Review remediation (PR #73)
 
-Both review findings were real and were fixed test-first. No threshold, permission, migration or dependency changed.
+Four review findings, two in each of two rounds, were real and were fixed test-first. No threshold, permission, migration or dependency changed.
 
 **1. A newer Statement that could not be read left the older one shown as current.** The view chose the newest document from those
 with a stored extraction, and a Statement in which nothing is proven stores none. `table_view.newest_statements` now chooses from the
@@ -163,10 +163,17 @@ parsing. Decisions are now compared by `announced_on`, the key of a decision in 
 effect" use effective decisions only. "Latest decision" and the table still show the pending one, marked "not yet in force". An old
 decision without a held effective date now reads "Date not held" in the table, not "Not yet in force".
 
-Regression tests: 15 cases in `tests/research/test_rbnz_ingest.py`, 8 in `OfficialCashRate.test.tsx`. 13 and 5 of them failed on the
-reviewed commit; the rest pin behaviour that had to stay.
+**3. A forecast in basis points could be drawn as a percentage.** A GDP or CPI growth basis is the same in any unit, and the outlook matched on
+the basis alone. It now takes only figures stated in percent. The figures held today come from readers that give
+percent only, so none was affected; a PDF table or a model claim could have been.
 
-Verification on this machine: 7,789 backend and 654 frontend tests, 315 static browser tests (57 skipped), 18 synthetic research (3 skipped),
+**4. The cash rate page kept its "not confirmed" warning after a successful check that found nothing new.** Such a check changes only when
+the rate was last confirmed, which the data version does not carry. The page's query is now refetched when any check finishes.
+
+Regression tests: 15 cases in `tests/research/test_rbnz_ingest.py`, 8 in `OfficialCashRate.test.tsx`, 20 in
+`tests/research/test_bank_outlook.py` and 1 in `RefreshIndicator.test.tsx`. 13, 5, 20 and 1 of them failed before the fixes; the rest pin behaviour that had to stay.
+
+Verification on this machine: 7,809 backend and 655 frontend tests, 315 static browser tests (57 skipped), 18 synthetic research (3 skipped),
 and 207 dashboard browser tests with two workers. With the default workers a few dashboard cases time out waiting for a page; the
 reviewed commit does the same, so this is the machine's load and not the change.
 

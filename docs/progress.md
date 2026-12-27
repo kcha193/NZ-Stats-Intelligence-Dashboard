@@ -21,7 +21,8 @@ Branch `feat/phase-4au-real-world-expansion` from main `e238b97`. [record](phase
 - Automatic Reserve Bank collection is built, tested offline, never run live and off until the owner approves the registry entry.
 - Tests: 7,774 backend, 646 frontend, 207 dashboard browser tests, 18 synthetic research (3 skipped), 315 static (57 skipped).
 - PR #73 review fixed: the newest held Statement counts even when it could not be read, so a superseded one is never shown as current;
-  a cash rate decision not yet in force is no longer drawn, exported or called the last change. 23 new tests (7,789 backend, 654 frontend).
+  a cash rate decision not yet in force is no longer drawn, exported or called the last change. A second round
+  fixed a unit gap in the outlook and a cash rate page left stale after an unchanged check. 44 new tests (7,809 backend, 655 frontend).
 - Next: the owner's approval, then the first live collection.
 
 ## Phase 4AT: recovery, autonomous bank forecasts and operational readiness, 27 December 2026
