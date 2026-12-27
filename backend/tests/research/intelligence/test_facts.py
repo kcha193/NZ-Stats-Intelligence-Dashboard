@@ -117,3 +117,57 @@ def test_every_sentence_passes_the_check_the_model_is_held_to(facts):
     for f in got.values():
         said = Draft(fact_ids=[f.id], statement=f.text, interpretation="This may matter.")
         assert check(said, tuple(got.values()), ("Example bank_a",)) == (), f.text
+
+
+@pytest.mark.parametrize("wrong", ["-5.7%", "\u22125.7%", "minus 5.7%", "negative 5.7%"])
+def test_a_reversed_sign_is_refused(facts, wrong):
+    f = facts(row("ref_x", JOBS, SEP, "2026-09", "5.5"))["surprise"]
+    said = Draft(
+        fact_ids=[f.id], statement=f.text.replace("5.7%", wrong), interpretation="This may matter."
+    )
+    assert "number_not_in_facts" in check(said, (f,), ())
+
+
+def test_a_negative_level_keeps_its_sign(conn):
+    gdp = "gdp:quarterly"
+    store_release(
+        conn,
+        gdp,
+        "2026-09",
+        release_day("2026-09"),
+        {q: 0.5 for q in QUARTERS if q < "2026-09"} | {"2026-09": -0.3},
+    )
+    outcomes = Outcomes(conn, NOW)
+    a = Analysis(
+        NOW.date(), Panel((), ()), outcomes, score(Panel((), ()), outcomes), (), (), (), {}, {}
+    )
+    (f,) = build_facts(a)
+    assert "was -0.3% in the September 2026 quarter, down from 0.5%" in f.text
+    assert (
+        check(Draft(fact_ids=[f.id], statement=f.text, interpretation="This may matter."), (f,), ())
+        == ()
+    )
+    lost = Draft(
+        fact_ids=[f.id],
+        statement=f.text.replace("-0.3%", "0.3%"),
+        interpretation="This may matter.",
+    )
+    assert "number_not_in_facts" in check(lost, (f,), ())
+
+
+def test_publications_about_different_quarters_are_not_called_unchanged(facts):
+    """An earlier pair was revised; the newest two forecast different quarters, so nothing can be said about them."""
+    aug, nov = date(2026, 8, 5), date(2026, 11, 4)
+    got = facts(
+        row("bank_a", JOBS, aug, "2027-03", "5.0"),
+        row("bank_a", JOBS, SEP, "2027-03", "5.2"),
+        row("bank_a", JOBS, nov, "2027-06", "5.1"),
+    )
+    assert "revision" not in got
+
+
+def test_an_unchanged_forecast_is_still_reported(facts):
+    got = facts(
+        row("bank_a", JOBS, SEP, "2027-03", "5.0"), row("bank_a", JOBS, DEC, "2027-03", "5.0")
+    )
+    assert "left its forecasts of the unemployment rate unchanged" in got["revision"].text

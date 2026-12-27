@@ -53,6 +53,7 @@ class _Vintage:
     release: str
     reference: str | None
     released_on: date
+    captured_on: date
     points: Mapping[str, Decimal]
     on_release_day: bool
 
@@ -96,7 +97,7 @@ class Outcomes:
                 if info.vintage_id not in raw:
                     raw[info.vintage_id] = {p: v.value for p, v in vintage_points(conn, info.vintage_id).items() if v.value is not None}  # fmt: skip
                 return _Vintage(info.release_key, reference.get(info.release_key), date.fromisoformat(akl_date(info.published_at)),
-                                _figures(spec, raw[info.vintage_id]), supports_first_publication(conn, info))  # fmt: skip
+                                date.fromisoformat(akl_date(info.captured_at)), _figures(spec, raw[info.vintage_id]), supports_first_publication(conn, info))  # fmt: skip
 
             self._first[key] = [load(i) for i in earliest.values()]
             self._latest[key] = [load(i) for i in current.values()]
@@ -134,7 +135,8 @@ class Outcomes:
 
     def known_before(self, measure: str, day: date) -> Known | None:
         """The official figures published strictly before `day`, from the earliest copy held of the newest such release:
-        a copy captured again later may carry a correction nobody had seen on that day.
+        a copy captured again later may carry a correction nobody had seen on that day. When even the earliest copy was taken
+        on that day or after it, the figures count as revised ones.
 
         With no vintage that old, the newest data are cut where the publication lag says they ended. The figures are then
         revised ones, and `basis` says so."""
@@ -143,7 +145,10 @@ class Outcomes:
             return Known(points, "as_published", max(points)) if points else None
         before = [v for v in self._first.get(measure, []) if v.released_on < day]
         if before and before[-1].points:
-            return Known(before[-1].points, "as_published", max(before[-1].points))
+            seen = (
+                before[-1].captured_on < day
+            )  # a copy taken later may hold a correction made in between
+            return Known(before[-1].points, "as_published" if seen else "revised_data", max(before[-1].points))  # fmt: skip
         held = self._latest.get(measure, [])
         if not held:
             return None

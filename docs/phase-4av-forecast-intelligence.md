@@ -64,7 +64,7 @@ held from the December 2025 quarter (CPI) and the March 2026 quarter (GDP, labou
 | Question | Rule |
 |---|---|
 | Which forecasts count against a result? | Those published on a day strictly before the result's release day. The same day does not count |
-| What did a simple rule know? | The official figures released strictly before the forecast's day, from the earliest copy held of that release |
+| What did a simple rule know? | The official figures released strictly before the forecast's day, from the earliest copy held of that release. If that copy was taken on or after the forecast's day, the figures are marked `revised_data` |
 | No vintage that old is held? | The newest data, cut where the publication lag says they ended, marked `revised_data` and counted beside the metric |
 | Which figure is the result? | The earliest figure held by default; the latest on request. Both are kept |
 
@@ -203,7 +203,7 @@ One of the three refusals was a true sentence. The check prefers that error. Thi
 | Independent read of the workbook (`openpyxl`, separate code) | 171 comparisons, 0 differences |
 | Official figures by separate SQL | 9 comparisons, 0 differences |
 | Metrics, bootstrap and Diebold-Mariano against SciPy | Equal to 1e-12 |
-| Backend tests | 7,970 passed |
+| Backend tests | 7,978 passed |
 | Frontend tests | 670 passed |
 | Browser tests | 219 dashboard browser tests (3 skipped), 18 synthetic research (3 skipped), 318 static (69 skipped). One dashboard case timed out once under load and passed in 4 repeats and the final run |
 | Speed on the real data | Whole analysis under 1 s, answer about 77 KB |
@@ -212,6 +212,9 @@ A review of the whole branch, by its author and not by a second reader, found an
 
 - `known_before` read each release's current copy, so a correction captured later could reach a benchmark for an earlier forecast. No figure above was affected.
 - A surprise against the median of several banks read as if one bank had published it, and recorded only one document.
+- The pull request review (Codex) found three more, all confirmed by failing tests: a copy captured after the forecast's day was still labelled as published;
+  the check of AI text ignored a reversed sign (−3.7% for 3.7%); and two publications without a shared quarter could be called unchanged.
+  Checker `insight-check-3`; the 33 recorded model answers get the same verdicts from it. No figure or sentence on the real page changed.
 - An automated security review found that a revision recorded only the newer of its two documents, so purging the older would have kept its figure.
 
 ## Limits

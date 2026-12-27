@@ -41,7 +41,9 @@ _NOUN = {
 
 @dataclass(frozen=True)
 class Figure:
-    value: str  # without a sign: the direction carries it
+    value: (
+        str  # a level keeps its sign; a size in points has none, because the direction carries it
+    )
     unit: Literal["percent", "points", "count"]
 
 
@@ -89,7 +91,7 @@ def _way(change: Decimal | float) -> Way | None:
 
 
 def _signed(value: Decimal, measure: str) -> tuple[Figure, ...]:
-    return (Figure(_size(value, measure), "percent"),)
+    return (Figure(_rate(value, measure).removesuffix("%"), "percent"),)
 
 
 def _name(row: PanelRow) -> str:
@@ -180,7 +182,10 @@ def build_facts(a: Analysis) -> tuple[Fact, ...]:
         if t.measure not in HEADLINE or t.summary is None or len(t.vintages) < 2:
             continue
         old, new = t.vintages[-2:]
-        latest = [c for c in t.changes if (c.from_day, c.to_day) == (old, new) and c.change]
+        compared = [c for c in t.changes if (c.from_day, c.to_day) == (old, new)]
+        if not compared:
+            continue  # the two publications share no quarter, so nothing can be said about them
+        latest = [c for c in compared if c.change]
         noun, dates = _NOUN[t.measure], (old.isoformat(), new.isoformat())
         rows = {(r.published_on, r.target): r for r in a.panel.rows if (r.institution, r.measure) == (t.institution, t.measure)}  # fmt: skip
         if not latest:

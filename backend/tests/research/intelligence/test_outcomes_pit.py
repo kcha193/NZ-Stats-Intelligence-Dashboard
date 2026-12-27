@@ -131,3 +131,16 @@ def test_a_correction_captured_later_is_not_known_before_it(gdp):
     o = Outcomes(gdp, NOW)
     assert o.known_before(GDP, date(2026, 10, 15)).points["2026-06"] == Decimal("0.5")
     assert o.first(GDP, "2026-06").value == Decimal("0.5")
+
+
+def test_a_copy_taken_after_the_day_is_not_called_as_published(conn):
+    """The only copy of the September release dates from November and may hold a correction made in between."""
+    points = {q: 0.5 for q in QUARTERS if q <= "2026-06"}
+    store_release(conn, GDP, "2026-06", date(2026, 9, 17), points, captured_on=date(2026, 11, 2))
+    o = Outcomes(conn, NOW)
+    october, november = (
+        o.known_before(GDP, date(2026, 10, 15)),
+        o.known_before(GDP, date(2026, 11, 3)),
+    )
+    assert (october.through, october.basis) == ("2026-06", "revised_data")
+    assert (november.through, november.basis) == ("2026-06", "as_published")

@@ -32,7 +32,7 @@ from nzstats.research.registry import Institution
 from nzstats.store.db import transaction
 
 PROMPT_VERSION = "insight-v2"
-CHECKER_VERSION = "insight-check-2"
+CHECKER_VERSION = "insight-check-3"
 MAX_FACTS = 16
 MAX_INSIGHTS = 5
 _MAX_CHARS = 320
@@ -108,7 +108,7 @@ _MONTH_ONLY = re.compile(
     rf"\b({_MONTH.replace('|May', '')})\b"
 )  # a bare "may" is almost always the verb
 _YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
-_NUMBER = re.compile(r"(?<![\w.])[-+−]?(\d+(?:\.\d+)?)\s*(%|per ?cent\b|percent\b|points?\b|percentage points?\b)?")  # fmt: skip
+_NUMBER = re.compile(r"(?<![\w.])([-−]|(?:minus|negative)\s+)?\+?(\d+(?:\.\d+)?)\s*(%|per ?cent\b|percent\b|points?\b|percentage points?\b)?", re.IGNORECASE)  # fmt: skip
 _CLAUSE = re.compile(r"[;:]|(?<!\d)[.,](?!\d)|(?<=\d)[.,](?=\s|$)|\b(?:while|but|whereas|although|though)\b", re.IGNORECASE)  # fmt: skip
 
 
@@ -145,8 +145,9 @@ def _dates(text: str, facts: Sequence[Fact]) -> tuple[bool, str]:
 def _numbers(text: str, facts: Sequence[Fact]) -> set[str]:
     codes = set()
     for m in _NUMBER.finditer(text):
-        same = {fig.unit for f in facts for fig in f.figures if float(fig.value) == float(m[1])}
-        stated = (m[2] or "").lower()
+        value = -float(m[2]) if m[1] else float(m[2])
+        same = {fig.unit for f in facts for fig in f.figures if float(fig.value) == value}
+        stated = (m[3] or "").lower()
         if not same:
             codes.add("number_not_in_facts")
         elif stated and ("points" if "point" in stated else "percent") not in same:
