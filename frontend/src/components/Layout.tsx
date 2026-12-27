@@ -15,6 +15,7 @@ const PRIMARY: Dest[] = [
   { to: "/stories", label: "Stories", note: "Every finding, one per page" },
 ];
 /** Only where the server has the internal pages: never on the public site, nor with internal analysis off. */
+const BRIEFING: Dest = { to: "/briefing", label: "Briefing", note: "What changed, why it matters, what is next" };
 const FORECASTS: Dest = { to: "/forecasts", label: "Forecasts", note: "Forecasts judged against results" };
 const EXPLORE: { group: string; links: Dest[] }[] = [
   {
@@ -38,7 +39,7 @@ const EXPLORE: { group: string; links: Dest[] }[] = [
 ];
 const EXPLORE_PATHS = EXPLORE.flatMap((g) => g.links.map((l) => l.to));
 
-const usePrimary = (): Dest[] => (useInternalPages() ? [...PRIMARY.slice(0, 2), FORECASTS, ...PRIMARY.slice(2)] : PRIMARY);
+const usePrimary = (): Dest[] => (useInternalPages() ? [PRIMARY[0], BRIEFING, PRIMARY[1], FORECASTS, ...PRIMARY.slice(2)] : PRIMARY);
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `relative whitespace-nowrap rounded-sm px-2.5 py-2 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink ${
