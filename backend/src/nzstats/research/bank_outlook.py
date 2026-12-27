@@ -1,7 +1,7 @@
 """Official results beside the current forecasts of exactly the same measure, and what each institution covers (4AU).
 
 Read-only and derived on each request. A forecast joins a measure only when its indicator, statistical basis,
-adjustment and quarterly horizon are those of the official series drawn with it, so an end-of-quarter cash rate never
+adjustment, unit (always percent) and quarterly horizon are those of the official series drawn with it, so an end-of-quarter cash rate never
 sits on the quarterly-average axis. Banks' figures are the ones the consensus uses; a figure held back there is held
 back here too, and the coverage says why. Reference institutions are paths of their own and never count as a bank.
 """
@@ -95,6 +95,8 @@ def _paths(m: _Measure, forecasts: list[NormalizedForecast]) -> list[OutlookPath
         quarter = _quarter(n)
         if quarter is None or n.forecast.scenario is not None or _identity(n) != want:
             continue
+        if n.forecast.unit != "percent":
+            continue  # a growth basis alone does not settle the unit: 210 basis points is not 210%
         held = by_institution[n.institution_key].get(quarter)
         if held is None or (n.forecast.published_on or "") > (held.forecast.published_on or ""):
             by_institution[n.institution_key][quarter] = n
