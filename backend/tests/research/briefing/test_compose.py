@@ -146,3 +146,16 @@ def test_falling_unemployment_and_fast_wages_change_what_banking_says(conn):
 def test_an_empty_database_gives_an_empty_briefing(conn):
     c = compose(build_snapshot(conn, NOW, None), None)
     assert (c.leads, c.sections, c.banking) == ((), (), ()) and c.title
+
+
+@pytest.mark.parametrize(
+    ("first", "said"),
+    [(0.1, "a rise of 0.1%"), (-0.3, "a fall of 0.3%"), (0.0, "no change")],
+)
+def test_a_revision_of_a_growth_rate_says_its_direction(conn, first, said):
+    """ "Falling 0.1% ... 0.1% before revision" would read as no revision at all."""
+    store(conn, "gdp_quarterly", {"2026-06": first}, DEC - timedelta(days=90))
+    store(conn, "gdp_quarterly", {"2026-06": -0.1, "2026-09": 0.3}, DEC)
+    text = next(f.text for f in collect_facts(conn, NOW, None) if f.id == "gdp_quarterly")
+    assert text.endswith(f"after falling 0.1% in the June 2026 quarter. Before revision, the June 2026 quarter showed {said}.")  # fmt: skip
+    assert check_text(text, [f for f in collect_facts(conn, NOW, None) if f.id == "gdp_quarterly"]) == ()  # fmt: skip

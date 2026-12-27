@@ -177,6 +177,24 @@ def _level_sentence(s: Signal) -> tuple[str, str]:
     return f"{first_up(title)} {moved} {_pct(s.value)}", text + "."
 
 
+def _before_revision(s: Signal, was: Decimal, period: str) -> str:
+    """What the earlier period was first said to be. A change says its direction, which a revision can reverse."""
+    spec = s.spec
+    if spec.unit == "people":
+        return f"The earlier figure was a {'gain' if was >= 0 else 'loss'} of {people(was)} before revision."
+    where = _earlier_words(s, period)
+    if spec.move == "change":
+        return f"The {where} figure was {was:.1f}% before revision."
+    what = (
+        "that comparison"
+        if spec.transform == "three_months"
+        else f"{'the ' if spec.step == 3 else ''}{where}"
+    )
+    return (
+        f"Before revision, {what} showed {_size_words(was, 'a rise of', 'a fall of', 'no change')}."
+    )
+
+
 def _signal_fact(s: Signal) -> BriefFact:
     spec = s.spec
     headline, text = _growth_sentence(s) if spec.move == "value" else _level_sentence(s)
@@ -188,15 +206,7 @@ def _signal_fact(s: Signal) -> BriefFact:
         text += f" That is the {s.extreme[0]} since the {_earlier_words(s, s.extreme[1])}."
         dates.append(s.extreme[1])
     if s.revised_from is not None and s.previous_period:
-        if spec.unit == "people":
-            text += f" The earlier figure was {people(s.revised_from)} before revision."
-        else:
-            where = (
-                month_words(s.previous_period)
-                if spec.step == 1
-                else quarter_words(s.previous_period)
-            )
-            text += f" The {where} figure was {s.revised_from:.1f}% before revision."
+        text += f" {_before_revision(s, s.revised_from, s.previous_period)}"
         values.append(s.revised_from)
     unit: Literal["percent", "count"] = "count" if spec.unit == "people" else "percent"
     # A growth rate can be positive and lower than before. Then neither "up" nor "down" fits everything a reader could say.
