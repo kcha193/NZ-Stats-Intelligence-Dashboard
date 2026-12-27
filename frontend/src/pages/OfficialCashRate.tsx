@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useOcr } from "@/api/hooks";
 import type { OfficialCashRate as Ocr } from "@/api/types";
 import { ChartCard } from "@/charts/ChartCard";
-import { appliesFrom, decisionsSince, ocrOption, showOcr } from "@/charts/ocr";
+import { appliesFrom, decisionsSince, effectiveDecisions, isPending, ocrOption, showOcr } from "@/charts/ocr";
 import { useChartTheme } from "@/charts/theme";
 import { ErrorState } from "@/components/QueryBoundary";
 import { Segmented } from "@/components/Segmented";
@@ -18,6 +18,12 @@ function change(bp: number | null): string {
   if (bp === null) return "First decision";
   if (bp === 0) return "No change";
   return `${bp > 0 ? "Up" : "Down"} ${Math.abs(bp)} basis points`;
+}
+
+function inForceFrom(data: Ocr, d: Ocr["decisions"][number]): string {
+  if (isPending(data, d)) return "Not yet in force";
+  if (d.effective_on) return formatCivilDate(d.effective_on);
+  return d.change_bp === 0 ? "Unchanged" : "Date not held";
 }
 
 function Fact({ label, value, note }: { label: string; value: string; note?: string }) {
@@ -35,7 +41,7 @@ function Dashboard({ data }: { data: Ocr }) {
   const [range, setRange] = useState("10");
   const years = range === "all" ? null : Number(range);
   const newest = data.decisions.at(-1)!;
-  const moved = [...data.decisions].reverse().find((d) => d.change_bp);
+  const moved = effectiveDecisions(data).reverse().find((d) => d.change_bp);
   return (
     <div className="space-y-6">
       {data.stale && (
@@ -50,7 +56,7 @@ function Dashboard({ data }: { data: Ocr }) {
       )}
       <dl className="grid gap-4 sm:grid-cols-3">
         <Fact label="Rate in force" value={showOcr(data.rate)} note={`Confirmed to ${formatCivilDate(data.rates_through)}`} />
-        <Fact label="Latest decision" value={change(newest.change_bp)} note={`Announced ${formatCivilDate(newest.announced_on)}`} />
+        <Fact label="Latest decision" value={change(newest.change_bp)} note={`Announced ${formatCivilDate(newest.announced_on)}${data.pending ? ", not yet in force" : ""}`} />
         <Fact label="Last change took effect" value={moved ? formatCivilDate(appliesFrom(moved)) : "None on record"} note={moved ? change(moved.change_bp) : undefined} />
       </dl>
       <ChartCard
@@ -76,7 +82,7 @@ function Dashboard({ data }: { data: Ocr }) {
               {data.decisions.slice(-RECENT).reverse().map((d) => (
                 <tr key={d.announced_on} className="border-b">
                   <th scope="row" className="py-2 pr-4 text-left font-normal">{formatCivilDate(d.announced_on)}</th>
-                  <td className="py-2 pr-4">{d.effective_on ? formatCivilDate(d.effective_on) : d.change_bp === 0 ? "Unchanged" : "Not yet in force"}</td>
+                  <td className="py-2 pr-4">{inForceFrom(data, d)}</td>
                   <td className="py-2 pr-4">{showOcr(d.rate)}</td>
                   <td className="py-2 pr-4">{change(d.change_bp)}</td>
                 </tr>
