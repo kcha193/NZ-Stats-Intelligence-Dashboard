@@ -283,9 +283,11 @@ def permitted_facts(facts: Sequence[Fact], registry: Mapping[str, Institution]) 
     def allowed(f: Fact) -> bool:
         if f.kind == "uncertainty":
             return False  # about simple rules; the local model took them for statements about forecasters
-        if f.institution is None:
+        # An outcome is Stats NZ's, except the cash rate: its figures come from the Reserve Bank's own files.
+        source = "rbnz" if f.institution is None and f.indicator == "ocr" else f.institution
+        if source is None:
             return True
-        inst = registry.get(f.institution)
+        inst = registry.get(source)
         if inst is None:
             return False
         routes = f.acquisitions or (None,)
