@@ -181,4 +181,10 @@ def test_the_simple_rules_have_a_record_on_the_whole_history():
     assert one.summary.mae == pytest.approx(sum(errors) / len(errors))
     assert one.last_target == "2026-09" and one.mae_interval is not None
     assert all(r.n <= 80 for r in records.values())
-    assert simple_rule_record(JOBS, {}) == []
+    assert simple_rule_record(JOBS, {}) == ()
+
+
+def test_the_cash_rate_has_a_record_on_its_shorter_history():
+    points = {q: Decimal("2.5") + (quarter_index(q) % 3) for q in OCR_QUARTERS}
+    (one, *_) = simple_rule_record(OCR, points)
+    assert (one.rule, one.steps, one.n) == ("no_change", 1, len(OCR_QUARTERS) - 1)

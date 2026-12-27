@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
+from functools import lru_cache
 from typing import Literal
 
 from nzstats.research.intelligence.measures import SPECS, quarter_at, quarter_index
@@ -75,16 +76,27 @@ class RuleRecord:
     against_no_change: DmTest | None
 
 
-def simple_rule_record(measure: str, points: Mapping[str, Decimal]) -> list[RuleRecord]:
-    out = []
+def simple_rule_record(measure: str, points: Mapping[str, Decimal]) -> tuple[RuleRecord, ...]:
+    return _record(measure, tuple(sorted(points.items())))
+
+
+@lru_cache(maxsize=32)  # the history changes only when a release is ingested
+def _record(measure: str, history: tuple[tuple[str, Decimal], ...]) -> tuple[RuleRecord, ...]:
+    out: list[RuleRecord] = []
+    points = dict(history)
     quarters = sorted(points)
     for steps in STEPS:
         errors: dict[Rule, dict[str, float]] = {rule: {} for rule in rules_for(measure)}
         for target in quarters:
             origin = quarter_at(quarter_index(target) - steps)
-            if origin not in points or _mean(points, origin) is None:
-                continue
-            for rule, value in rule_values(measure, Known(points, "revised_data", origin)).items():
+            values = (
+                rule_values(measure, Known(points, "revised_data", origin))
+                if origin in points
+                else {}
+            )
+            if len(values) < len(errors):
+                continue  # the rules are compared on the same targets
+            for rule, value in values.items():
                 errors[rule][target] = float(value - points[target])
         for rule, by_target in errors.items():
             window = sorted(by_target)[-RECORD_TARGETS:]
@@ -99,4 +111,4 @@ def simple_rule_record(measure: str, points: Mapping[str, Decimal]) -> list[Rule
                 bootstrap_interval(series, "mae", block_length(len(window), steps)),
                 None if rule == "no_change" else diebold_mariano(loss, steps),
             ))  # fmt: skip
-    return out
+    return tuple(out)
