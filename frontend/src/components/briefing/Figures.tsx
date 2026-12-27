@@ -38,18 +38,18 @@ export function KeyFigures({ facts }: { facts: BriefingFact[] }) {
   const rows = KEY.flatMap((k) => { const f = byId.get(k); return f?.signal ? [{ f, s: f.signal }] : []; });
   if (rows.length === 0) return null;
   return (
-    <DataTable label="Key figures" caption="Latest and previous figure, change and recent path for each headline indicator" wide="56rem"
-      columns={[{ label: "Indicator" }, { label: "Period" }, { label: "Latest", numeric: true }, { label: "Before", numeric: true }, { label: "Change", numeric: true }, { label: "Size of the move" }, { label: "Recent path" }]}>
+    <DataTable label="Key figures" caption="Latest and previous figure, change and recent path for each headline indicator" wide="52rem"
+      columns={[{ label: "Indicator" }, { label: "Latest", numeric: true }, { label: "Before", numeric: true }, { label: "Change", numeric: true }, { label: "Period" }, { label: "Size of the move" }, { label: "Recent path" }]}>
       {rows.map(({ f, s }) => (
         <tr key={f.id} className="border-b">
           <th scope="row" className={ROW_HEAD}>{f.path ? <Link className="underline-offset-4 hover:underline" to={f.path}>{s.title}</Link> : s.title}</th>
-          <td className={`${TEXT} whitespace-nowrap`}>{monthLabel(s.period)}{s.step === 3 && " quarter"}</td>
           <td className={`${NUM} font-semibold`}>{figure(s, s.value)}</td>
           <td className={NUM}>{figure(s, s.previous)}</td>
           <td className={NUM}>
             {f.direction !== null || s.change ? <span aria-hidden className="mr-1 text-xs text-muted-foreground">{(s.change ?? 0) > 0 ? "▲" : (s.change ?? 0) < 0 ? "▼" : ""}</span> : null}
             {figure(s, s.change, true)}
           </td>
+          <td className={`${TEXT} whitespace-nowrap`}>{monthLabel(s.period)}{s.step === 3 && " quarter"}</td>
           <td className={`${TEXT} text-muted-foreground`}>{sizeWords(s)}</td>
           <td className={TEXT}><Sparkline points={s.history} /></td>
         </tr>

@@ -219,7 +219,8 @@ def _changes(now: Snapshot, before: Snapshot | None) -> Changes:
     old, items = before.by_id, []
     for f in now.facts:
         was = old.get(f.id)
-        if was is not None and was.text == f.text:
+        # Figures are compared, not sentences: new wording is no news.
+        if was is not None and (was.figures, was.dates, was.direction) == (f.figures, f.dates, f.direction):  # fmt: skip
             continue
         # The same period with another figure is a revision; anything else is a newer publication.
         same = (
@@ -227,7 +228,10 @@ def _changes(now: Snapshot, before: Snapshot | None) -> Changes:
             and f.dates[:1] == was.dates[:1]
             and f.source.published_at == was.source.published_at
         )
-        items.append(ChangeItem("revised" if same else "new", f.id, f.headline))
+        hidden = same and was is not None and was.headline == f.headline
+        items.append(
+            ChangeItem("revised" if same else "new", f.id, f.text if hidden else f.headline)
+        )
     return Changes(before.as_of, tuple(items), len(now.facts) - len(items))
 
 

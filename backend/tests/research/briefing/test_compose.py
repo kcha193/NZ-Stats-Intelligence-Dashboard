@@ -85,6 +85,23 @@ def test_new_figures_and_revisions_are_told_apart_and_the_rest_counted(conn, hel
     assert changes.unchanged == len(later.facts) - 2 and changes.since == held.as_of
 
 
+def test_new_wording_is_not_a_change_in_the_economy(held):
+    """A template update alone must never read as a revision by Stats NZ."""
+    reworded = freeze(tuple(replace(f, text=f"SYNTHETIC wording. {f.text}") for f in held.facts), held.gaps, NOW)  # fmt: skip
+    changes = compose(reworded, held).changes
+    assert changes.items == () and changes.unchanged == len(held.facts)
+
+
+def test_a_revision_the_headline_hides_is_told_in_full(held):
+    jobs = held.by_id["unemployment"]
+    text = "The unemployment rate was 5.7% in the September 2026 quarter, up from 5.4% in the June 2026 quarter."
+    moved = replace(
+        jobs, text=text, figures=(jobs.figures[0], replace(jobs.figures[1], value="5.4"))
+    )
+    later = freeze(tuple(moved if f.id == jobs.id else f for f in held.facts), held.gaps, NOW)
+    assert [(i.kind, i.text) for i in compose(later, held).changes.items] == [("revised", text)]
+
+
 def test_the_same_facts_have_the_same_identity_on_another_day(conn, held):
     later = build_snapshot(conn, NOW + timedelta(days=1), None)
     assert later.sha256 == held.sha256 and later.as_of != held.as_of

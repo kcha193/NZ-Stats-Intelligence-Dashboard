@@ -38,8 +38,8 @@ it("shows latest, previous and change, and never ranks a move it cannot rank", a
   const table = within(await region("What has changed")).getByRole("table");
   const rows = within(table).getAllByRole("row").slice(1).map((r) => Array.from(r.children, (c) => c.textContent));
   expect(rows).toEqual([
-    ["Unemployment rate", "Sep 2031 quarter", "7.7%", "7.2%", "▲+0.5", "Large: above 95% of past moves", ""],
-    ["Net migration, year ended", "Oct 2031", "8,000", "9,500", "▼−1,500", "Not ranked", ""],
+    ["Unemployment rate", "7.7%", "7.2%", "▲+0.5", "Sep 2031 quarter", "Large: above 95% of past moves", ""],
+    ["Net migration, year ended", "8,000", "9,500", "▼−1,500", "Oct 2031", "Not ranked", ""],
   ]);
 });
 
