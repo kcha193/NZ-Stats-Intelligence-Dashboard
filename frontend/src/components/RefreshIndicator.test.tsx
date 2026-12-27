@@ -38,19 +38,20 @@ function server(posts: Reply[], gets: Reply[] = []) {
   return calls;
 }
 
-function Data({ onFetch, onCalendar }: { onFetch: () => void; onCalendar: () => void }) {
+function Data({ onFetch, onCalendar, onOcr }: { onFetch: () => void; onCalendar: () => void; onOcr: () => void }) {
   useQuery({ queryKey: ["cpi"], queryFn: async () => (onFetch(), 1) });
   useQuery({ queryKey: ["calendar", {}], queryFn: async () => (onCalendar(), 1) });
+  useQuery({ queryKey: ["ocr"], queryFn: async () => (onOcr(), 1) });
   return <p>stored data</p>;
 }
 
-function renderHeader({ strict = false, onFetch = () => {}, onCalendar = () => {} } = {}) {
+function renderHeader({ strict = false, onFetch = () => {}, onCalendar = () => {}, onOcr = () => {} } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree = (
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <RefreshIndicator />
-        <Data onFetch={onFetch} onCalendar={onCalendar} />
+        <Data onFetch={onFetch} onCalendar={onCalendar} onOcr={onOcr} />
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -128,6 +129,14 @@ describe("RefreshIndicator", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Data is up to date"), { timeout: 5000 });
     await waitFor(() => expect(onCalendar).toHaveBeenCalledTimes(2));
     expect(onFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("refetches the cash rate too, whose last check changes without a new rate", async () => {
+    const onOcr = vi.fn();
+    server([s({ started: true, state: "running", phase: "checking" })], [s({})]);
+    renderHeader({ onOcr });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Data is up to date"), { timeout: 5000 });
+    await waitFor(() => expect(onOcr).toHaveBeenCalledTimes(2));
   });
 
   it("renders nothing in offline mode", async () => {
