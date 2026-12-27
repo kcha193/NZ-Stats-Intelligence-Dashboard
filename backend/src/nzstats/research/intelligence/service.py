@@ -19,7 +19,7 @@ from nzstats.research.drafts import DraftAllowlist
 from nzstats.research.intelligence import models as m
 from nzstats.research.intelligence.benchmarks import RuleRecord, simple_rule_record
 from nzstats.research.intelligence.dispersion import MIN_CONSENSUS, ConsensusCell, consensus_at
-from nzstats.research.intelligence.facts import Fact, build_facts, day_words, facts_sha256
+from nzstats.research.intelligence.facts import BANKS, Fact, build_facts, day_words, facts_sha256
 from nzstats.research.intelligence.interpret import current_insights, permitted_facts, run_state
 from nzstats.research.intelligence.measures import SPECS
 from nzstats.research.intelligence.metrics import MIN_METRIC
@@ -163,7 +163,7 @@ def _fact_source(f: Fact, a: Analysis) -> str:
         return official
     days = sorted({r.published_on for r in a.panel.rows if r.version_id in f.versions})
     published = f", document of {day_words(days[-1])}" if days else ""
-    who = "Banks' forecasts" if f.institution == "banks" else f.institution_name
+    who = "Banks' forecasts" if f.institution == BANKS else f.institution_name
     return f"{who}{published}" + (
         f"; {official}" if f.kind == "surprise" and official != who else ""
     )

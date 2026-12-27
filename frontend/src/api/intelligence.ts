@@ -9,7 +9,7 @@ import { draftsAreOn } from "./hooks";
 export type Against = "first" | "latest";
 export type Bucket = "backcast" | "nowcast" | "h1" | "h2" | "h3" | "h4" | "h5_8" | "h9";
 export type Rule = "no_change" | "ten_year_mean";
-export type FactKind = "outcome" | "official_revision" | "surprise" | "revision" | "disagreement" | "uncertainty" | "gap";
+export type FactKind = "outcome" | "official_revision" | "surprise" | "revision" | "disagreement" | "uncertainty";
 export type ObservedBasis = "first_release" | "own_release_captured_late" | "later_release" | "latest" | "not_revised";
 
 export type IntelMeasure = { key: string; indicator: string; title: string; definition: string; source: string; decimals: number };

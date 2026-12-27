@@ -39,10 +39,14 @@ class Surprise:
     target: str
     forecast: PanelRow
     actual: Observed
-    contributors: int
+    sources: tuple[PanelRow, ...]  # the forecasts behind it: one, or every bank in the median
     earlier: int  # surprises of the same source and measure before this one
     percentile: float | None  # share of earlier surprises that were smaller in size
     standardised: float | None
+
+    @property
+    def contributors(self) -> int:
+        return len(self.sources)
 
     @property
     def surprise(self) -> Decimal:
@@ -71,30 +75,32 @@ def surprises(rows: Iterable[PanelRow], outcomes: Outcomes) -> list[Surprise]:
     for r in rows:
         if r.in_history:
             groups[(r.measure, r.target)].append(r)
-    found: dict[tuple[str, str], list[tuple[PanelRow, Observed, int]]] = defaultdict(list)
+    found: dict[tuple[str, str], list[tuple[PanelRow, Observed, tuple[PanelRow, ...]]]] = (
+        defaultdict(list)
+    )
     for (measure, target), members in groups.items():
         released, actual = outcomes.release_day(measure, target), outcomes.first(measure, target)
         if released is None or actual is None:
             continue
         before = sorted((r for r in members if r.published_on < released), key=lambda r: (r.published_on, r.version_id))  # fmt: skip
         for r in {r.institution: r for r in before}.values():
-            found[(r.institution, measure)].append((r, actual, 1))
+            found[(r.institution, measure)].append((r, actual, (r,)))
         for c in consensus_at(before, released - timedelta(days=1)):
             if c.median is not None:
                 newest = max(c.contributors, key=lambda r: r.published_on)
                 joint = replace(newest, institution=CONSENSUS, institution_name="Median of banks", value=Decimal(str(round(c.median, 6))))  # fmt: skip
-                found[(CONSENSUS, measure)].append((joint, actual, c.n))
+                found[(CONSENSUS, measure)].append((joint, actual, c.contributors))
     out = []
     for (institution, measure), items in sorted(found.items()):
         items.sort(key=lambda i: (i[1].released_on, i[0].target))
         sizes: list[float] = []
-        for forecast, actual, contributors in items:
+        for forecast, actual, sources in items:
             size = float(actual.value - forecast.value)
             n = len(sizes)
             rank = 100 * sum(abs(s) < abs(size) for s in sizes) / n if n >= MIN_RANK else None
             scale = math.sqrt(sum(s * s for s in sizes) / n) if n >= MIN_STANDARDISED else 0.0
             out.append(Surprise(institution, forecast.institution_name, forecast.kind, measure, forecast.target, forecast,
-                                actual, contributors, n, rank, size / scale if scale else None))  # fmt: skip
+                                actual, sources, n, rank, size / scale if scale else None))  # fmt: skip
             sizes.append(size)
     return out
 

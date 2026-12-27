@@ -26,6 +26,7 @@ Kind = Literal[
 Way = Literal["up", "down"]
 _MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
            "December")  # fmt: skip
+BANKS = "banks"  # a joint fact
 # The measures described in words, most watched first. The others are on the page as tables.
 HEADLINE = ("cpi_inflation:annual", "gdp:quarterly", "unemployment:quarterly", "ocr:quarterly_average")  # fmt: skip
 _NOUN = {
@@ -104,22 +105,21 @@ def _first_up(text: str) -> str:
     return text[0].upper() + text[1:]
 
 
-def _provenance(a: Analysis, rows: Iterable[PanelRow]) -> tuple[tuple[int, ...], tuple[str, ...]]:
-    versions = tuple(sorted({r.version_id for r in rows}))
-    return versions, tuple(sorted({a.acquisitions[v] for v in versions}))
-
-
 def build_facts(a: Analysis) -> tuple[Fact, ...]:
     """The facts worth a sentence, in reading order. Ids are stable for the same content."""
     out: list[Fact] = []
 
     def add(kind: Kind, measure: str, text: str, figures: tuple[Figure, ...], dates: tuple[str, ...],
             direction: Way | None, *rows: PanelRow) -> None:  # fmt: skip
-        """`rows`: every forecast the sentence rests on, all from one institution; none for official figures alone."""
-        versions, acquisitions = _provenance(a, rows)
+        """`rows`: every forecast the sentence rests on; none for official figures alone.
+
+        Several institutions together are "banks", which no registry entry can permit a model to read: each would have to."""
+        versions = tuple(sorted({r.version_id for r in rows}))
+        acquisitions = tuple(sorted({a.acquisitions[v] for v in versions}))
+        who = {r.institution: r.institution_name for r in rows}
+        key, name = next(iter(who.items()), (None, None)) if len(who) < 2 else (BANKS, "Banks")
         out.append(Fact(
-            f"{kind}-{len(out) + 1}", kind, SPECS[measure].indicator, measure, rows[0].institution if rows else None,
-            rows[0].institution_name if rows else None, text, figures, dates, direction, versions, acquisitions,
+            f"{kind}-{len(out) + 1}", kind, SPECS[measure].indicator, measure, key, name, text, figures, dates, direction, versions, acquisitions,
         ))  # fmt: skip
 
     for m in HEADLINE:
@@ -150,17 +150,31 @@ def build_facts(a: Analysis) -> tuple[Fact, ...]:
         for s in a.surprises:
             if s.measure != m or s.target != latest_target:
                 continue
-            noun, who, day = _NOUN[m], _name(s.forecast), day_words(s.forecast.published_on)
-            actual, forecast = _rate(s.actual.value, m), _rate(s.forecast.value, m)
-            dates = (s.target, s.forecast.published_on.isoformat())
-            figures = _signed(s.actual.value, m) + _signed(s.forecast.value, m)
+            noun, day = _first_up(_NOUN[m]), s.forecast.published_on
+            # The median of an even number of banks can fall between two printed figures.
+            places = max(SPECS[m].decimals, -int(s.forecast.value.normalize().as_tuple().exponent))
+            actual, forecast, size = _rate(s.actual.value, m), f"{s.forecast.value:.{places}f}", f"{abs(s.surprise):.{places}f}"  # fmt: skip
+            figures = (*_signed(s.actual.value, m), Figure(forecast, "percent"))
+            came = f"{noun} was {actual} in the {quarter_words(s.target)}"
+            if s.contributors > 1:
+                source = f"the median of {forecast}% forecast by {s.contributors} banks"
+                figures, dates = (*figures, Figure(str(s.contributors), "count")), (s.target,)
+            else:
+                source = f"the forecast of {forecast}% that {_name(s.forecast)} published on {day_words(day)}"
+                dates = (s.target, day.isoformat())
             if s.direction == "in_line":
-                text = f"{_first_up(noun)} was {actual} in the {quarter_words(s.target)}, as {who} forecast on {day}."  # fmt: skip
-                add("surprise", m, text, figures, dates, None, s.forecast)
+                add(
+                    "surprise",
+                    m,
+                    f"{came}, in line with {source}.",
+                    figures,
+                    dates,
+                    None,
+                    *s.sources,
+                )
                 continue
-            text = (f"{_first_up(noun)} was {actual} in the {quarter_words(s.target)}, {_size(s.surprise, m)} points"
-                    f" {s.direction} the forecast of {forecast} that {who} published on {day}.")  # fmt: skip
-            add("surprise", m, text, (*figures, Figure(_size(s.surprise, m), "points")), dates, _way(s.surprise), s.forecast)  # fmt: skip
+            add("surprise", m, f"{came}, {size} points {s.direction} {source}.", (*figures, Figure(size, "points")), dates,
+                _way(s.surprise), *s.sources)  # fmt: skip
 
     for t in a.revisions:
         if t.measure not in HEADLINE or t.summary is None or len(t.vintages) < 2:
@@ -198,8 +212,7 @@ def build_facts(a: Analysis) -> tuple[Fact, ...]:
                 f" {_rate(c.low, c.measure)} to {_rate(c.high, c.measure)}, with a median of {c.median:.2f}%.")  # fmt: skip
         figures = (*_signed(c.low, c.measure), *_signed(c.high, c.measure), Figure(f"{c.median:.2f}", "percent"),
                    Figure(str(c.n), "count"))  # fmt: skip
-        out.append(Fact(f"disagreement-{len(out) + 1}", "disagreement", SPECS[c.measure].indicator, c.measure, "banks",
-                        "banks", text, figures, (c.target,), None, *_provenance(a, c.contributors)))  # fmt: skip
+        add("disagreement", c.measure, text, figures, (c.target,), None, *c.contributors)
 
     for m in HEADLINE:
         record = next(

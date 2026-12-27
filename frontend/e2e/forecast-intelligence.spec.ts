@@ -17,6 +17,7 @@ test("the public site has no such page and no link to it", async ({ page }) => {
   test.skip(!STATIC, "Static build only.");
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Forecasts", exact: true })).toHaveCount(0);
+  expect((await page.goto("/forecasts"))?.status()).toBe(404);
 });
 
 for (const scheme of ["light", "dark"] as const) {
