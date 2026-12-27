@@ -315,6 +315,14 @@ def _delete_content(conn, version_ids: Sequence[int]) -> None:
     for table in ("research_table_forecast", "research_table_rejection"):
         conn.execute(f"DELETE FROM {table} WHERE extraction_id IN"
                      f" (SELECT id FROM research_table_extraction WHERE version_id IN ({marks}))", tuple(version_ids))  # fmt: skip
+    # Earlier projections a document restates, and AI interpretations built on it (Phase 4AV). The readings and runs stay.
+    conn.execute(f"DELETE FROM research_vintage_point WHERE track_id IN (SELECT t.id FROM research_vintage_track t"
+                 f" JOIN research_vintage_read r ON r.id = t.read_id WHERE r.version_id IN ({marks}))",
+                 tuple(version_ids))  # fmt: skip
+    conn.execute(f"DELETE FROM research_vintage_track WHERE read_id IN"
+                 f" (SELECT id FROM research_vintage_read WHERE version_id IN ({marks}))", tuple(version_ids))  # fmt: skip
+    conn.execute(f"DELETE FROM research_insight WHERE run_id IN"
+                 f" (SELECT run_id FROM research_insight_source WHERE version_id IN ({marks}))", tuple(version_ids))  # fmt: skip
 
 
 def pending_artifacts(conn: sqlite3.Connection) -> list[sqlite3.Row]:

@@ -21,6 +21,8 @@ from .test_table_store import tf
 
 ROLLBACK_016 = REPO / "scripts" / "rollback" / "016_research_xlsx_format_down.sql"
 REBUILT = ("research_document_version", "research_manual_import")
+LATER = ("research_vintage_point", "research_vintage_track", "research_vintage_read",
+         "research_insight", "research_insight_source")  # fmt: skip
 TS = "2026-11-21T00:00:00Z"
 SHA = "b" * 64
 
@@ -75,6 +77,9 @@ def _populate(conn: sqlite3.Connection, tmp_path: Path) -> None:
         (inst, pub, kept, SHA, SHA, TS),
     )
     store_extraction(conn, kept, NOW, [tf()], [], words_sha256=SHA)
+    # A purge also clears the tables of migration 018, which this older schema does not have yet.
+    for table in LATER:
+        conn.execute(f"CREATE TEMP TABLE {table} (id, read_id, track_id, run_id, version_id)")
     plan = purge.plan_purge(conn, "example", version_ids=[gone])
     purge.apply_purge(
         conn,
@@ -85,6 +90,8 @@ def _populate(conn: sqlite3.Connection, tmp_path: Path) -> None:
         note="t",
         now=NOW,
     )
+    for table in LATER:
+        conn.execute(f"DROP TABLE temp.{table}")
 
 
 def _database_at_15(tmp_path: Path) -> sqlite3.Connection:
@@ -100,6 +107,9 @@ def _research_tables(conn: sqlite3.Connection) -> list[str]:
         for r in conn.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'research_%'"
         )
+        if not r[0].startswith(
+            ("research_vintage_", "research_insight")
+        )  # migration 018 adds these
     ]
 
 
@@ -114,7 +124,8 @@ def _objects(conn: sqlite3.Connection) -> dict[str, tuple[str, str, str | None]]
     return {
         r[1]: (r[0], r[2], r[3])
         for r in conn.execute("SELECT type, name, tbl_name, sql FROM sqlite_master")
-        if not r[2].startswith("ocr_")  # migration 017 only adds these
+        # migrations 017 and 018 only add these
+        if not r[2].startswith(("ocr_", "research_vintage_", "research_insight"))
     }
 
 

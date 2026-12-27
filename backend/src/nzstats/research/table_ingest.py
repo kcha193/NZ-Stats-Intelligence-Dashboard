@@ -377,6 +377,9 @@ class AutoIngestResult:
     rejection_codes: tuple[tuple[str, int], ...] = ()
     by_indicator: dict[str, int] = field(default_factory=dict)
     decisions: dict[str, str] = field(default_factory=dict)
+    tracks: dict[str, str] = field(
+        default_factory=dict
+    )  # earlier vintages a Statement restates (Phase 4AV)
     publication: str | None = None
     mapping_sha256: str | None = None
     audit_sha256: str | None = None

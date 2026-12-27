@@ -130,11 +130,13 @@ def _one_decimal(value: Decimal) -> Decimal:
     return value.quantize(_ONE_DECIMAL, rounding=ROUND_HALF_UP) + 0  # + 0: never a negative zero
 
 
-def official_history(conn: sqlite3.Connection, as_of: str) -> tuple[OfficialVintage, ...]:
+def official_history(
+    conn: sqlite3.Connection, as_of: str, measures: Mapping[str, Measure] = MEASURES
+) -> tuple[OfficialVintage, ...]:
     """The stored vintages of each measure's latest releases published by `as_of` (UTC ISO), newest first. Read-only."""
     out: list[OfficialVintage] = []
     points_of: dict[int, dict[str, float]] = {}
-    for key, m in MEASURES.items():
+    for key, m in measures.items():
         known = [info for info in list_vintages(conn, m.series) if info.published_at <= as_of]
         releases = list(dict.fromkeys(info.release_key for info in known[::-1]))[:_MAX_RELEASES]
         # Every stored bundle of those releases: a correction keeps the release's publication date, and the workbook may

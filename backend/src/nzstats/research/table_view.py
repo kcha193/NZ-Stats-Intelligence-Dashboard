@@ -226,6 +226,20 @@ def table_forecasts(
     return usable, excluded, recs
 
 
+def held_statements(
+    conn: sqlite3.Connection, registry: Mapping[str, Institution]
+) -> list[tuple[sqlite3.Row, Institution]]:
+    """Every held, dated Statement file of a reference institution that may be shown, in stored order."""
+    out = []
+    for row in conn.execute(_CURRENT_DOCUMENTS).fetchall():
+        inst = registry.get(row["institution"])
+        if inst is None or not _shown(row, inst, REFERENCE_KINDS):
+            continue
+        if row["format"] == "xlsx" and is_statement_file(row["canonical_url"]):
+            out.append((row, inst))
+    return out
+
+
 def newest_statements(
     conn: sqlite3.Connection, registry: Mapping[str, Institution]
 ) -> dict[str, tuple[sqlite3.Row, Institution]]:
@@ -235,12 +249,7 @@ def newest_statements(
     date the later stored version counts.
     """
     newest: dict[str, tuple[sqlite3.Row, Institution]] = {}
-    for row in conn.execute(_CURRENT_DOCUMENTS).fetchall():  # in version order
-        inst = registry.get(row["institution"])
-        if inst is None or not _shown(row, inst, REFERENCE_KINDS):
-            continue
-        if row["format"] != "xlsx" or not is_statement_file(row["canonical_url"]):
-            continue
+    for row, inst in held_statements(conn, registry):
         held = newest.get(inst.key)
         if held is None or row["published_on"] >= held[0]["published_on"]:
             newest[inst.key] = (row, inst)

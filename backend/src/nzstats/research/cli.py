@@ -1128,6 +1128,8 @@ def _auto_lines(version: int, result: Any) -> None:
     )
     for key, decision in result.decisions.items():
         _emit(f"  series {key} {decision}")
+    for key, decision in result.tracks.items():
+        _emit(f"  vintage {key} {decision}")
     for code, n in result.rejection_codes:
         _emit(f"  rejected {code} x{n}")
 

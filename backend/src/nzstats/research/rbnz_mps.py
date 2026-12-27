@@ -170,6 +170,12 @@ def _period_text(quarter: str) -> str:
     return f"{_MONTHS[int(quarter[5:]) - 1]} {quarter[:4]} quarter"
 
 
+def quarter_of(period_text: str) -> str:
+    """The inverse of `_period_text`: "September 2026 quarter" to 2026-09."""
+    month, year, _ = period_text.split()
+    return f"{year}-{_MONTHS.index(month) + 1:02d}"
+
+
 def interpret_projections(
     wb: WorkbookCells,
     *,
