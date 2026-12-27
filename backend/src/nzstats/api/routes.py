@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response
 
 from nzstats.api.deps import Conn, Now
-from nzstats.clock import AKL, to_akl_iso, to_utc_iso
+from nzstats.clock import AKL, from_utc_iso, to_akl_iso, to_utc_iso
 from nzstats.insights.countries import rank_countries
 from nzstats.insights.cpi import build_cpi_analysis, build_cpi_dashboard
 from nzstats.insights.ect import CAVEATS as ECT_CAVEATS
@@ -30,6 +30,9 @@ from nzstats.models import (
     GdpDashboardOut,
     HealthOut,
     LabourDashboardOut,
+    OcrDecisionOut,
+    OcrOut,
+    OcrQuarterOut,
     OverviewOut,
     PointOut,
     ReleaseDetail,
@@ -39,6 +42,8 @@ from nzstats.models import (
     SeriesDataOut,
     SeriesOut,
 )
+from nzstats.ocr.source import DECISIONS_URL, RATES_URL, SnapshotDecision
+from nzstats.ocr.store import current_ocr
 from nzstats.ops.collect import collect_status
 from nzstats.ops.report import OpsStatus
 from nzstats.pipeline.discover import CALENDAR_REFRESH
@@ -372,6 +377,33 @@ def cpi_dashboard(conn: Conn) -> CpiDashboardOut:
     if result is None:
         raise HTTPException(404, "CPI data has not been ingested yet")
     return result
+
+
+OCR_STALE_AFTER = timedelta(days=7)
+
+
+@router.get("/ocr", response_model=OcrOut | None)
+def official_cash_rate(conn: Conn, now: Now) -> OcrOut | None:
+    """Null until it has been collected. Local only: the snapshot exporter has its own list of endpoints and this is not on it."""
+    o = current_ocr(conn)
+    if o is None:
+        return None
+
+    def day(d: date | None) -> str | None:
+        return d.isoformat() if d else None
+
+    def out(d: SnapshotDecision) -> OcrDecisionOut:
+        return OcrDecisionOut(announced_on=d.announced_on.isoformat(), effective_on=day(d.effective_on),
+                              rate=float(d.rate), change_bp=d.change_bp)  # fmt: skip
+
+    return OcrOut(
+        rate=float(o.rate), announced_on=o.announced_on.isoformat(), effective_on=day(o.effective_on),
+        pending=out(o.pending) if o.pending else None, decisions=[out(d) for d in o.decisions],
+        quarters=[OcrQuarterOut(period=q.quarter, average=round(float(q.average), 4)) for q in o.quarters],
+        series_id=o.series_id, rates_through=o.rates_through.isoformat(), checked_at=to_akl_iso(o.last_success_at),
+        stale=now - from_utc_iso(o.last_success_at) > OCR_STALE_AFTER, corrected=o.corrected,
+        source="Reserve Bank of New Zealand", decisions_url=DECISIONS_URL, rates_url=RATES_URL,
+    )  # fmt: skip
 
 
 @router.get("/ect", response_model=EctDashboardOut)

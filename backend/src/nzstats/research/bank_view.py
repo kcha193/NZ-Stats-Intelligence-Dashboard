@@ -159,6 +159,7 @@ def bank_view(
     # Figures read from PDF tables (Phase 4AF) join the same lists, so every later rule applies to them unchanged.
     from nzstats.research.table_view import (  # here: table_view imports ExcludedClaim from this module
         document_states,
+        reference_forecasts,
         table_forecasts,
     )
 
@@ -166,6 +167,7 @@ def bank_view(
         conn, registry, forecasts, allowlist, adapters
     )
     forecasts += tables
+    markers += reference_forecasts(conn, registry, allowlist, adapters)
     excluded += table_excluded
     read = {int(d.row["version_id"]) for d in drafts if d.institution.kind == "bank"}
     documents = document_states(conn, registry, allowlist, read, adapters)

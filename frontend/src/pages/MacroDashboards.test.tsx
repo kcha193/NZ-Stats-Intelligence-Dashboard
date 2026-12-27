@@ -83,10 +83,11 @@ it("Labour market: switching the rate redraws one series", async () => {
   expect(o.series[0].name).toBe("Underutilisation rate (HLFS, seasonally adjusted)");
 });
 
-it("OCR: explains why no figure is shown and never shows a rate", async () => {
+it("OCR: says no rate is held and never shows one", async () => {
+  mockApi({ "/api/ocr": null });
   renderWithProviders(<OfficialCashRate />);
   expect(screen.getByRole("heading", { name: "Official Cash Rate", level: 1 })).toBeInTheDocument();
-  expect(screen.getByText(/not yet approved/)).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "No rate is held here" })).toBeInTheDocument();
   expect(screen.queryByRole("img")).not.toBeInTheDocument();
   expect(document.body.textContent).not.toMatch(/\d\.\d{2}%/);
 });

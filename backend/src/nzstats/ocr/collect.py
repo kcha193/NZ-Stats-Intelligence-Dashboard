@@ -40,7 +40,7 @@ from nzstats.ocr.store import (
     store_snapshot,
 )
 from nzstats.sources.artifacts import ArtifactStore
-from nzstats.sources.fetcher import Fetcher, FilePacer, build_client
+from nzstats.sources.fetcher import Fetcher, FetchResult, FilePacer, build_client
 from nzstats.store.db import transaction
 from nzstats.store.repo import record_artifact
 
@@ -91,6 +91,29 @@ def _rates_needed(page: list[PageDecision], current: CurrentOcr | None, now: dat
     if current is None or current.pending is not None or not _known(page, current):
         return True
     return _quarter_of(now.astimezone(AKL).date()) > _quarter_of(current.rates_through)
+
+
+def import_ocr(
+    conn: sqlite3.Connection,
+    decisions: bytes,
+    rates: bytes,
+    artifacts: ArtifactStore,
+    now: datetime,
+) -> bool:
+    """Store copies of the same two files saved in a browser: the same checks, no request. True when something is new.
+
+    Raises `OcrSourceError` with nothing stored when the files are not what they should be or disagree."""
+    snapshot = reconcile(
+        parse_decisions_page(decisions.decode("utf-8", errors="replace")), parse_rate_table(rates)
+    )
+    files = (
+        FetchResult(DECISIONS_URL, 0, "text/html; charset=utf-8", decisions, now),  # 0: not fetched over HTTP
+        FetchResult(RATES_URL, 0, WORKBOOK_TYPES[0], rates, now),
+    )  # fmt: skip
+    saved = [artifacts.save(f) for f in files]
+    with transaction(conn):
+        first, second = (record_artifact(conn, rec) for rec in saved)
+        return store_snapshot(conn, snapshot, now, artifacts=(first, second))
 
 
 def collect_ocr(

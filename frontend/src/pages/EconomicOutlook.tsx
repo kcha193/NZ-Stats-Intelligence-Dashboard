@@ -2,6 +2,7 @@ import { useOverview } from "@/api/hooks";
 import { useState } from "react";
 import { ForecastComparison } from "@/components/outlook/ForecastComparison";
 import { ForecastTrack } from "@/components/outlook/ForecastTrack";
+import { InstitutionOutlook } from "@/components/outlook/bank/InstitutionOutlook";
 import { BankOutlook } from "@/components/outlook/bank/BankOutlook";
 import { EconomicIntelligence } from "@/components/outlook/InternalDrafts";
 import { Pulse } from "@/components/outlook/Pulse";
@@ -44,6 +45,7 @@ export default function EconomicOutlook() {
         </dl>
       </header>
       <QueryBoundary query={overview}>{(d) => <Pulse overview={d} />}</QueryBoundary>
+      <InstitutionOutlook />
       <EconomicIntelligence />
       <BankOutlook />
       <ForecastComparison cpi={cpi} indicator={indicator} onIndicatorChange={setIndicator} />

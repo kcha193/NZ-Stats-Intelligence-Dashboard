@@ -34,6 +34,53 @@ class BankExclusionOut(_Out):
     reason: str
 
 
+class OutlookPointOut(_Out):
+    period: str  # the quarter's last month, YYYY-MM
+    value: float
+
+
+class OutlookPathOut(_Out):
+    """One institution's current forecasts of one measure, all from documents that state it the same way."""
+
+    key: str
+    name: str
+    kind: str  # bank | central_bank | government
+    published_on: str | None
+    points: list[OutlookPointOut]
+
+
+class OutlookMeasureOut(_Out):
+    """Official results and the forecasts of exactly the same measure: never two definitions on one axis."""
+
+    key: str
+    indicator: str
+    title: str
+    definition: str
+    unit: Literal["percent"] = "percent"
+    decimals: int
+    actual_source: str
+    actuals: list[OutlookPointOut]
+    paths: list[OutlookPathOut]
+
+
+class OutlookCoverageOut(_Out):
+    """What is held for one institution and indicator. `reason` is fixed wording, never source text."""
+
+    institution_key: str
+    institution_name: str
+    kind: str
+    indicator: str
+    state: Literal["current", "held_back", "none", "not_permitted"]
+    figures: int
+    published_on: str | None
+    reason: str | None
+
+
+class OutlookOut(_Out):
+    measures: list[OutlookMeasureOut]
+    coverage: list[OutlookCoverageOut]
+
+
 class BankConsensusGroupOut(ConsensusGroupOut):
     adjustment: Adjustment
     title: ConsensusTitle

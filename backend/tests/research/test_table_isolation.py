@@ -21,13 +21,15 @@ GATES = ("public.py", "api.py", "private.py", "private_api.py")
 
 
 def test_only_the_research_package_imports_the_table_modules():
-    offenders = {
-        p.relative_to(SRC).as_posix()
+    found = {
+        (p.relative_to(SRC).as_posix(), ".".join(n.split(".")[:3]))
         for p in SRC.rglob("*.py")
         if "research" not in p.relative_to(SRC).parts[:1]
-        and any(TABLE_MODULES.match(n) for n in imports(p))
+        for n in imports(p)
+        if TABLE_MODULES.match(n)
     }
-    assert offenders == set()
+    # Phase 4AU: the cash rate table is read with the same hardened cell reader. It knows nothing of any bank.
+    assert found == {("ocr/source.py", "nzstats.research.xlsx_cells")}
 
 
 def test_the_public_and_private_gates_never_import_the_table_modules():

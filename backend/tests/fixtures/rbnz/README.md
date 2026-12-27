@@ -9,3 +9,5 @@ accurate and not misleading. Values are exactly as published; only rows, columns
   second rate is there so a test can show that it is never read as the OCR.
 - `mps_2026-12_page_excerpt.html`: heading, date and data link of the December 2026 Monetary Policy Statement page.
 - `mps_2026-12_projections_excerpt.xlsx`: the title cell and twelve columns of the "Projections" sheet of its data file.
+- `stats_nz_history_as_of_2026-12-09.json`: source Stats NZ (CC BY 4.0), the latest 48 quarters of the official series the
+  projections are checked against, from the releases published by 9 December 2026, at one decimal.

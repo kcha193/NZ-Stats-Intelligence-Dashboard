@@ -36,7 +36,7 @@ export const ROUTE_META: Record<string, PageMeta> = {
   },
   "/ocr": {
     title: "Official Cash Rate",
-    description: "Why no Official Cash Rate figure is shown yet, and how decision dates, effective dates and monthly figures will be distinguished.",
+    description: "The Official Cash Rate set by the Reserve Bank of New Zealand: decision dates, effective dates and quarterly averages, where a local copy is held.",
   },
   "/migration": {
     title: "Migration: arrivals and departures",

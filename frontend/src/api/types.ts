@@ -55,5 +55,6 @@ export type ConsensusGroup = S["ConsensusGroupOut"];
 export type GdpDashboard = S["GdpDashboardOut"];
 export type GdpSeries = S["GdpSeriesOut"];
 export type LabourDashboard = S["LabourDashboardOut"];
+export type OfficialCashRate = components["schemas"]["OcrOut"];
 export type LabourSeries = S["LabourSeriesOut"];
 export type FirstLatestTable = S["FirstLatestTable"];

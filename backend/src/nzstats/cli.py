@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from nzstats.clock import utc_now
-from nzstats.config import load_settings
+from nzstats.config import Settings, load_settings
 from nzstats.pipeline.discover import discover, discovery_months
 from nzstats.pipeline.ingest import backfill, ingest_release
 from nzstats.runtime import build_runtime
@@ -225,6 +225,29 @@ def _snapshot_command(args: argparse.Namespace, settings) -> int:
     return 0 if report.ok else 1
 
 
+def _ocr_import(args: argparse.Namespace, settings: Settings) -> int:
+    from nzstats.ocr.collect import import_ocr
+    from nzstats.ocr.source import OcrSourceError
+    from nzstats.sources.artifacts import ArtifactStore
+
+    try:
+        files = [Path(p).read_bytes() for p in (args.decisions, args.rates)]
+    except OSError:
+        print("refused: a file could not be read")
+        return 2
+    conn = connect(settings.db_path)
+    try:
+        migrate(conn)
+        new = import_ocr(conn, *files, ArtifactStore(settings.raw_dir), utc_now())
+    except OcrSourceError as exc:
+        print(f"refused: {exc.code}")
+        return 1
+    finally:
+        conn.close()
+    print("official cash rate: " + ("stored" if new else "unchanged"))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     parser = argparse.ArgumentParser(prog="nzstats")
@@ -239,6 +262,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_back.add_argument("--since", help="oldest reference period, YYYY-MM")
     p_back.add_argument("--until", help="latest reference period, YYYY-MM")
     p_back.add_argument("--series-slug", help="restrict backfill to a supported release series")
+    p_ocr = sub.add_parser(
+        "ocr-import",
+        help="store browser-saved copies of the Reserve Bank's two OCR files; no request",
+    )
+    p_ocr.add_argument("decisions", help="the monetary policy decisions page, saved as HTML")
+    p_ocr.add_argument("rates", help="table B2 daily close, hb2-daily-close.xlsx")
     p_serve = sub.add_parser(
         "serve", help="run the API and UI, checking Stats NZ when the dashboard is opened"
     )
@@ -386,6 +415,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _status_command(args, settings)
     if args.command == "alert-check":
         return _alert_command(args, settings)
+    if args.command == "ocr-import":
+        return _ocr_import(args, settings)
     if args.command == "health":
         conn = connect(settings.db_path)
         migrate(conn)
@@ -459,11 +490,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         loopback = args.host in ("127.0.0.1", "::1", "localhost")
         mode = "off" if args.offline else args.refresh.replace("-", "_")
+        from nzstats.pipeline.refresh import RefreshCoordinator
         from nzstats.research.drafts_api import (
             draft_bind_refusal,
             internal_drafts_router,
             owner_opted_in,
         )
+        from nzstats.research.on_open import reserve_bank_source
         from nzstats.research.private_api import private_bind_refusal, private_research_router
 
         # Phase 4AA: no flag follows the owner's explicit auto_display opt-in, and only on a loopback bind, so the
@@ -489,6 +522,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             create_app(
                 settings,
                 collection_mode=mode,
+                refresh=RefreshCoordinator(settings, extras=[reserve_bank_source(settings)])
+                if mode == "on_open"
+                else None,
                 routers=[research_router()]
                 + ([private_research_router(enabled=True)] if args.private_research else [])
                 + ([internal_drafts_router(enabled=True)] if args.internal_drafts else []),
