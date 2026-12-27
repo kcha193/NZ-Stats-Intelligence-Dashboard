@@ -12,6 +12,7 @@ import pytest
 from nzstats.ocr import collect
 from nzstats.ocr.collect import USER_AGENT, collect_ocr
 from nzstats.ocr.store import current_ocr
+from nzstats.pipeline.refresh import refresh_status
 from nzstats.sources.artifacts import ArtifactStore
 from nzstats.sources.fetcher import Fetcher
 from nzstats.store.db import connect, migrate
@@ -120,6 +121,18 @@ def test_a_restated_decision_is_kept_beside_the_original_and_counted(env):
         NOW + timedelta(hours=2),
     )
     assert count(env.conn) == 2 and current_ocr(env.conn).announced_on == date(2026, 2, 18)
+
+
+def test_going_back_to_an_earlier_snapshot_is_new_data_to_the_dashboard(env):
+    """No row is added, yet every view of the rate changes (PR #73 review)."""
+    day = {MON: "2.25", MON + 1: "2.25"}
+    first, restated = (page((f"{d} February 2026", "2.25")) for d in (18, 17))
+    seen = []
+    for hours, decisions in enumerate((first, first, restated, first)):
+        env(Server(decisions=decisions, rates=rates(day)), NOW + timedelta(hours=hours))
+        seen.append(refresh_status(env.conn, ["x"], "on_open").data_version)
+    assert count(env.conn) == 2
+    assert seen[0] == seen[1] == seen[3] != seen[2]
 
 
 @pytest.mark.parametrize(

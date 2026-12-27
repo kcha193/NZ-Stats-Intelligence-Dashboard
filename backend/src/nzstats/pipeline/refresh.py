@@ -609,10 +609,11 @@ def refresh_status(conn: sqlite3.Connection, series: Iterable[str], mode: str) -
     # verified data is committed, by any process, even twice within one second.
     activation = conn.execute("SELECT MAX(activation) FROM vintage").fetchone()[0]
     data_version = f"a{activation}" if activation is not None else None
-    # The other sources' newest stored results (Phase 4AU), so the page reloads when only they changed.
+    # The other sources' stored results (Phase 4AU), so the page reloads when only they changed. For the cash rate that
+    # is the snapshot in use, not the newest: the Bank going back to earlier figures reuses a row and adds none.
     others = [
-        conn.execute(f"SELECT MAX(id) FROM {table}").fetchone()[0]
-        for table in ("ocr_snapshot", "research_table_extraction")
+        conn.execute(f"SELECT MAX({column}) FROM {table}").fetchone()[0]
+        for table, column in (("ocr_check", "snapshot_id"), ("research_table_extraction", "id"))
         if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
     ]  # fmt: skip
     if any(others):
