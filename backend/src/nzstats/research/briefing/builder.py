@@ -23,6 +23,7 @@ from nzstats.research.briefing import analyst, store
 from nzstats.research.briefing.check import reconcile
 from nzstats.research.briefing.snapshot import Gap, Snapshot, build_snapshot, freeze
 from nzstats.research.drafts import ALLOWLIST_FILE, DraftAllowlistError, load_allowlist
+from nzstats.research.intelligence.panel import stated
 from nzstats.research.intelligence.service import analyse
 from nzstats.research.local_model import (
     JsonModel,
@@ -54,6 +55,16 @@ def local_models(env: Mapping[str, str] | None = None) -> tuple[ModelState, Mode
         return "ready", build_models(replace(settings, context_tokens=status.context_tokens))
     except LocalModelError:
         return "unavailable", None
+
+
+def stated_now(conn: sqlite3.Connection, settings: Settings, registry: Mapping[str, Institution]) -> store.Stated:  # fmt: skip
+    """The forecasts a stored briefing may still show, by the registry and the owner's file as they are now."""
+    try:
+        allowlist = load_allowlist(settings.data_dir / ALLOWLIST_FILE)
+    except (DraftAllowlistError, OSError) as exc:
+        log.warning("no stored forecast may be shown: %s", type(exc).__name__)
+        return frozenset()
+    return stated(conn, registry, bank_view(conn, registry, allowlist), allowlist)
 
 
 def current_snapshot(conn: sqlite3.Connection, settings: Settings, registry: Mapping[str, Institution],
@@ -162,7 +173,7 @@ class BriefingBuilder:
     def read_with(self, conn: sqlite3.Connection, briefing_id: int, models: Models, *, again: bool = False) -> analyst.Result | None:  # fmt: skip
         """One analyst and verifier run on a stored briefing. None when there is nothing to do."""
         registry, first, second = self._registry(), *models
-        held = store.load(conn, registry, briefing_id)
+        held = store.load(conn, registry, stated_now(conn, self._settings, registry), briefing_id)
         facts = analyst.permitted(held.snapshot.facts, registry) if held else ()
         if not facts:
             return None

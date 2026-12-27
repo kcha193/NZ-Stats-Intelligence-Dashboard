@@ -30,6 +30,7 @@ GOOD = "Weaker employment and higher unemployment suggest a softer labour market
     [
         (GOOD, (JOBS, WORK)),
         ("Lower inflation may point to easing price pressures.", (CPI,)),
+        ("Slower wage growth may suggest a softer labour market.", (fact("wages", "Annual wage inflation was 1.8%.", ("1.8%",), "down"),)),
         ("Easing price pressures alongside a weaker labour market could suggest softer demand for workers in the job market.", FACTS),
     ],
 )  # fmt: skip
@@ -60,6 +61,12 @@ def test_a_hedged_reading_that_fits_its_facts_passes(text, cited):
         ("Higher unemployment may suggest <b>weaker</b> employment.", "not_plain_text"),
         ("Unemployment may matter. Unemployment may matter more.", "too_long"),
         ("", "empty"),
+        ("Unemployment near six percent may suggest a weaker labour market.", "number_in_reading"),
+        ("Unemployment is expected to fall, which could help.", "unsupported_prediction"),
+        ("Higher unemployment may continue.", "unsupported_prediction"),
+        ("The labour market may be set to weaken.", "unsupported_prediction"),
+        ("Banks could face more arrears as unemployment rises.", "indicator_not_in_facts"),
+        ("Higher unemployment could strain borrowers.", "indicator_not_in_facts"),
     ],
 )  # fmt: skip
 def test_what_the_facts_do_not_support_is_refused(text, code):

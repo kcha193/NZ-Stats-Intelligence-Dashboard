@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -18,6 +18,7 @@ from nzstats.research.registry import ContentPolicy, Institution
 from nzstats.store.db import transaction
 
 Outcome = Literal["stored", "unchanged", "failed"]
+Stated = Collection[tuple[str, int, str]]  # `panel.stated`: the forecasts that may be shown now
 
 
 @dataclass(frozen=True)
@@ -123,29 +124,42 @@ def _permitted(
     )
 
 
-def _read(
-    conn: sqlite3.Connection, row: sqlite3.Row | None, registry: Mapping[str, Institution]
-) -> Stored | None:
+def _still_stated(held: Snapshot, stated: Stated) -> bool:
+    """Whether every forecast in a stored briefing may still be shown: the owner can withdraw one, or switch all of them off."""
+    for f in held.facts:
+        quarters, measure = {d for d in f.dates if len(d) == 7}, f.signal.get("measure")
+        if f.versions and not (
+            all(any((measure, v, q) in stated for v in f.versions) for q in quarters)
+            and all(any((measure, v, q) in stated for q in quarters) for v in f.versions)
+        ):
+            return False
+    return True
+
+
+def _read(conn: sqlite3.Connection, row: sqlite3.Row | None, registry: Mapping[str, Institution], stated: Stated) -> Stored | None:  # fmt: skip
     if row is None or row["snapshot"] is None or row["content"] is None:
         return None
     if not _permitted(conn, row["id"], registry):
         return None
     held = snapshot.from_json(row["snapshot"])
+    if not _still_stated(held, stated):
+        return None
     return Stored(row["id"], row["as_of"], row["created_at"], row["previous_id"], held, compose.from_json(row["content"]), row["unreconciled"], row["template_version"])  # fmt: skip
 
 
-def load(conn: sqlite3.Connection, registry: Mapping[str, Institution], briefing_id: int | None = None) -> Stored | None:  # fmt: skip
+def load(conn: sqlite3.Connection, registry: Mapping[str, Institution], stated: Stated,
+         briefing_id: int | None = None) -> Stored | None:  # fmt: skip
     """One briefing, or the newest that may be shown; None when there is none."""
     if briefing_id is not None:
-        return _read(conn, conn.execute("SELECT * FROM research_briefing WHERE id = ?", (briefing_id,)).fetchone(), registry)  # fmt: skip
+        return _read(conn, conn.execute("SELECT * FROM research_briefing WHERE id = ?", (briefing_id,)).fetchone(), registry, stated)  # fmt: skip
     rows = conn.execute("SELECT * FROM research_briefing ORDER BY id DESC")
-    return next((s for r in rows if (s := _read(conn, r, registry)) is not None), None)
+    return next((s for r in rows if (s := _read(conn, r, registry, stated)) is not None), None)
 
 
-def history(conn: sqlite3.Connection, registry: Mapping[str, Institution], limit: int = 60) -> list[Entry]:  # fmt: skip
+def history(conn: sqlite3.Connection, registry: Mapping[str, Institution], stated: Stated, limit: int = 60) -> list[Entry]:  # fmt: skip
     out = []
     for r in conn.execute("SELECT * FROM research_briefing ORDER BY id DESC LIMIT ?", (limit,)):
-        held = _read(conn, r, registry)
+        held = _read(conn, r, registry, stated)
         out.append(Entry(r["id"], r["as_of"], held.content.title if held else None))
     return out
 

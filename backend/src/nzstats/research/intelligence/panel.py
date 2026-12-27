@@ -162,6 +162,16 @@ def _claim_rows(view: BankView, statement_versions: set[int]) -> list[PanelRow]:
             for r in found]  # fmt: skip
 
 
+def _rows(
+    conn: sqlite3.Connection,
+    registry: Mapping[str, Institution],
+    view: BankView,
+    allowlist: DraftAllowlist,
+) -> list[PanelRow]:
+    versions = {int(row["version_id"]) for row, _ in held_statements(conn, registry)}
+    return [*_statement_rows(conn, registry, allowlist), *_claim_rows(view, versions)]
+
+
 def build_panel(
     conn: sqlite3.Connection,
     registry: Mapping[str, Institution],
@@ -169,6 +179,12 @@ def build_panel(
     allowlist: DraftAllowlist,
 ) -> Panel:
     """Everything that may be compared, from what is stored now. Read-only."""
-    statements = _statement_rows(conn, registry, allowlist)
-    versions = {int(row["version_id"]) for row, _ in held_statements(conn, registry)}
-    return Panel(*settle([*statements, *_claim_rows(view, versions)]))
+    return Panel(*settle(_rows(conn, registry, view, allowlist)))
+
+
+def stated(conn: sqlite3.Connection, registry: Mapping[str, Institution], view: BankView,
+           allowlist: DraftAllowlist) -> frozenset[tuple[str, int, str]]:  # fmt: skip
+    """(measure, document version, quarter) of every figure that may be shown now, before one is chosen for each quarter."""
+    return frozenset(
+        (r.measure, r.version_id, r.target) for r in _rows(conn, registry, view, allowlist)
+    )

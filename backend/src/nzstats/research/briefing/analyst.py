@@ -28,7 +28,7 @@ from nzstats.research.local_model import JsonModel
 from nzstats.research.registry import Institution
 
 PROMPT_VERSION = "briefing-analyst-1"
-CHECKER_VERSION = "briefing-check-1"
+CHECKER_VERSION = "briefing-check-2"
 MAX_READINGS = 5
 _MAX_CHARS = 280
 
@@ -90,18 +90,21 @@ class _Verdicts(BaseModel):
     verdicts: list[_Verdict]
 
 
+_PREDICTS = r"expected|expects?|forecasts?|projected|set to|poised|bound to|on track|next (?:quarter|year|month)s?|soon|ahead|coming (?:quarter|year|month)s?|continues?"  # fmt: skip
+_SHARE = r"per ?cent|percentage"
+
 # What a reading may be about: the words, and which way each cited subject has to move for "stronger" to fit them.
 # An empty mapping is something no fact sent to a model covers, so naming it is always refused.
 _TOPICS: tuple[tuple[str, Mapping[str, int]], ...] = (
     (r"ocr|cash rate|interest rates?|policy rate|monetary (?:policy|conditions)|policymakers?|central bank|rate (?:cuts?|rises?|hikes?)|borrowing costs?", {}),
-    (r"house prices?|property|mortgages?|lending|credit|exchange rate|exports?|imports?|productivity|investment|profits?|government", {}),
+    (r"house prices?|property|mortgages?|lending|credit|exchange rate|exports?|imports?|productivity|investment|profits?|government|banks?|lenders?|borrowers?|savers?|arrears|defaults?|deposits?|debts?", {}),
     (r"housing demand|demand for housing|migration|migrants?|population", {"migration": 1}),
     (r"unemployment|jobless\w*|spare capacity", {"unemployment": 1, "underutilisation": 1}),
     (r"underutilisation", {"underutilisation": 1}),
     (r"labou?r market|labou?r demand|demand for (?:labou?r|workers|staff)|job market|hiring", {"unemployment": -1, "underutilisation": -1, "employment": 1, "participation": 1, "wages": 1}),
     (r"participation|labou?r supply", {"participation": 1}),
     (r"employment|jobs", {"employment": 1, "unemployment": -1}),
-    (r"wages?|wage growth|pay|labou?r costs?", {"wages": 1}),
+    (r"wage growth|wage inflation|wages?|pay|labou?r costs?", {"wages": 1}),
     (r"inflation|cpi|prices?|price pressures?|cost pressures?|cost of living|rents?", {"cpi_inflation": 1}),
     (r"gdp|growth|economic activity|activity|output|economy|economic momentum|recovery", {"gdp": 1}),
     (r"spending|consumption|consumer demand|household demand|domestic demand|demand|retail\w*|consumers?", {"spending": 1, "gdp": 1}),
@@ -148,9 +151,9 @@ def check_reading(text: str, cited: Sequence[BriefFact], names: Sequence[str]) -
         codes.add("too_long")
     if re.search(r"[<>{}\[\]`|\\]|https?:|www\.", text) or not text.isprintable():
         codes.add("not_plain_text")
-    patterns = ((i._CAUSE, "unsupported_cause"), (i._FUTURE, "unsupported_prediction"), (i._ADVICE, "advice"),
+    patterns = ((i._CAUSE, "unsupported_cause"), (i._FUTURE, "unsupported_prediction"), (_PREDICTS, "unsupported_prediction"), (i._ADVICE, "advice"),
                 (i._SUPERLATIVE, "unsupported_superlative"), (i._TURNS, "negated_direction"),
-                (i._QUANTITY, "number_in_reading"))  # fmt: skip
+                (i._QUANTITY, "number_in_reading"), (_SHARE, "number_in_reading"))  # fmt: skip
     plain = re.sub(r"\b(?:labou?r|job) market\b", " ", text, flags=re.IGNORECASE)
     codes |= {code for p, code in patterns if i._has(p, plain)}
     if re.search(r"\d", text) or i._MONTH_ONLY.search(text):

@@ -46,7 +46,14 @@ class World:
         return out
 
     def latest(self):
-        return store.load(self.conn, self.registry)
+        return store.load(self.conn, self.registry, self.stated())
+
+    def stated(self):
+        return b.stated_now(self.conn, self.settings, self.registry)
+
+    def owner(self, **change):
+        path = self.settings.data_dir / "internal-drafts.json"
+        path.write_text(json.dumps(AUTO_FILE | change))
 
     def forecasts(self):
         quarterly(
@@ -71,7 +78,10 @@ def test_a_briefing_is_stored_once_and_again_only_when_something_changed(world):
     release(world.conn, "unemployment", {"2026-09": 5.7, "2026-12": 5.8}, NOV + timedelta(days=30))
     assert world.build() == "stored"
     assert [i.fact_id for i in world.latest().content.changes.items] == ["unemployment"]
-    assert world.latest().previous_id == 1 and len(store.history(world.conn, world.registry)) == 2
+    assert (
+        world.latest().previous_id == 1
+        and len(store.history(world.conn, world.registry, world.stated())) == 2
+    )
 
 
 def test_figures_that_return_to_an_earlier_state_are_a_new_briefing(world):
@@ -185,7 +195,7 @@ def test_a_withdrawn_permission_hides_a_stored_briefing_and_the_next_one_goes_wi
     world.build()
     world.registry = world.registry | {"ref_central": replace(world.registry["ref_central"], review_status=ReviewStatus.NEEDS_REVIEW)}  # fmt: skip
     assert world.latest() is None
-    assert [e.title for e in store.history(world.conn, world.registry)] == [None]
+    assert [e.title for e in store.history(world.conn, world.registry, world.stated())] == [None]
     assert world.build() == "stored"
     assert not any(f.institution == "ref_central" for f in world.latest().snapshot.facts)
 
@@ -217,3 +227,38 @@ def test_a_model_address_off_this_machine_is_never_used():
     env = {"NZSTATS_TABLE_LLM_BASE_URL": "http://example.org/v1", "NZSTATS_TABLE_LLM_MODEL": "m"}
     assert b.local_models(env) == ("unavailable", None)
     assert b.local_models({}) == ("not_configured", None)
+
+
+def test_an_owner_withdrawal_hides_the_stored_briefing_that_used_it(world):
+    world.forecasts()
+    world.build()
+    assert world.latest().id == 1
+    newest = world.conn.execute("SELECT MAX(id) FROM research_summary").fetchone()[0]
+    world.owner(withdrawn=[{"summary_id": newest, "withdrawn_by": "owner", "withdrawn_on": "2026-12-27", "note": "wrong"}])  # fmt: skip
+    assert world.latest() is None
+    assert [e.title for e in store.history(world.conn, world.registry, world.stated())] == [None]
+    assert world.build() == "stored" and world.latest().id == 2
+    kept = [
+        f.signal["points"]
+        for f in world.latest().snapshot.facts
+        if f.signal.get("kind") == "projection"
+    ]
+    assert kept and all(
+        "2.4" not in point for points in kept for point in points
+    )  # the earlier document still counts
+
+
+@pytest.mark.parametrize("text", ["{", json.dumps({"drafts": []})])
+def test_forecasts_switched_off_or_an_unreadable_file_hide_it_too(world, text):
+    world.forecasts()
+    world.build()
+    (world.settings.data_dir / "internal-drafts.json").write_text(text)
+    assert world.latest() is None
+    world.build()
+    assert world.latest().id == 2 and not any(f.versions for f in world.latest().snapshot.facts)
+
+
+def test_a_briefing_without_forecasts_never_depends_on_the_owner_file(world):
+    world.build()
+    (world.settings.data_dir / "internal-drafts.json").write_text("{")
+    assert world.latest().id == 1

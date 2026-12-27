@@ -164,3 +164,15 @@ def test_the_builder_runs_as_the_last_step_of_the_on_open_check(world, monkeypat
     assert isinstance(last.__self__, BriefingBuilder)
     assert cli.main(["serve", "--no-internal-drafts"]) == 0
     assert not any(isinstance(getattr(x, "__self__", None), BriefingBuilder) for x in made["app"].state.refresh._extras)  # fmt: skip
+
+
+def test_a_withdrawn_forecast_is_gone_from_every_route_at_once(world):
+    world.forecasts()
+    world.build()
+    c = client(world)
+    assert any(f["domain"] == "forecasts" for f in get(c).json()["briefing"]["facts"])
+    world.owner(auto_display=None)
+    assert get(c).json()["briefing"] is None and get(c, "/1").status_code == 404
+    assert get(c, "/history").json()["items"] == [
+        {"id": 1, "as_of": "2026-12-27T13:00:00+13:00", "title": None}
+    ]

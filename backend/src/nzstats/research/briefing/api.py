@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Res
 from nzstats.clock import AKL, to_akl_iso, utc_now
 from nzstats.research.briefing import analyst, store
 from nzstats.research.briefing import models as m
-from nzstats.research.briefing.builder import BriefingBuilder
+from nzstats.research.briefing.builder import BriefingBuilder, stated_now
 from nzstats.research.briefing.check import reconcile
 from nzstats.research.briefing.facts import developments, published_day
 from nzstats.research.private_api import _HEADERS, Conn
@@ -76,10 +76,14 @@ def briefing_router(*, gate: Callable[[Request], None], load: Callable[[], Mappi
         return m.briefing_out(held, days, held.template_version, _readings(c, held, reg, builder, newest=newest))  # fmt: skip
 
     @router.get(_BASE, response_model=m.BriefingPageOut, dependencies=deps)
-    def latest(c: Conn, response: Response) -> m.BriefingPageOut:
+    def latest(request: Request, c: Conn, response: Response) -> m.BriefingPageOut:
         response.headers.update(_HEADERS)
         reg, now = registry(), now_fn()
-        held = store.load(c, reg) if reg is not None else None
+        held = (
+            store.load(c, reg, stated_now(c, request.app.state.settings, reg))
+            if reg is not None
+            else None
+        )
         return m.BriefingPageOut(
             briefing=out(c, held, reg, newest=True) if held is not None and reg is not None else None, status=_status(c, builder),
             upcoming=[m.BriefingUpcomingOut(title=u.title, published_at=to_akl_iso(u.published_at), state=u.state, followed=u.followed)
@@ -88,11 +92,11 @@ def briefing_router(*, gate: Callable[[Request], None], load: Callable[[], Mappi
         )  # fmt: skip
 
     @router.get(f"{_BASE}/history", response_model=m.BriefingHistoryOut, dependencies=deps)
-    def history(c: Conn, response: Response) -> m.BriefingHistoryOut:
+    def history(request: Request, c: Conn, response: Response) -> m.BriefingHistoryOut:
         response.headers.update(_HEADERS)
         reg = registry()
         return m.BriefingHistoryOut(items=[m.BriefingEntryOut(id=e.id, as_of=to_akl_iso(e.as_of), title=e.title)
-                                           for e in (store.history(c, reg) if reg is not None else [])])  # fmt: skip
+                                           for e in (store.history(c, reg, stated_now(c, request.app.state.settings, reg)) if reg is not None else [])])  # fmt: skip
 
     @router.get(f"{_BASE}/developments", response_model=m.BriefingDevelopmentsOut, dependencies=deps)  # fmt: skip
     def look_back(c: Conn, response: Response, days: Annotated[int, Query(ge=1, le=MAX_DAYS)] = 31,
@@ -115,9 +119,13 @@ def briefing_router(*, gate: Callable[[Request], None], load: Callable[[], Mappi
         )  # fmt: skip
 
     @router.get(f"{_BASE}/{{briefing_id}}", response_model=m.EconomicBriefingOut, dependencies=deps)
-    def one(c: Conn, response: Response, briefing_id: Annotated[int, Path(ge=1, le=2**63 - 1)]) -> m.EconomicBriefingOut:  # fmt: skip
+    def one(request: Request, c: Conn, response: Response, briefing_id: Annotated[int, Path(ge=1, le=2**63 - 1)]) -> m.EconomicBriefingOut:  # fmt: skip
         reg = registry()
-        held = store.load(c, reg, briefing_id) if reg is not None else None
+        held = (
+            store.load(c, reg, stated_now(c, request.app.state.settings, reg), briefing_id)
+            if reg is not None
+            else None
+        )
         if held is None or reg is None:
             raise HTTPException(404, "not found")
         response.headers.update(_HEADERS)
