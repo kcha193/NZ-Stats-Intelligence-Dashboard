@@ -1,11 +1,26 @@
 # Progress and verification record
 
-Last updated 2026-12-27 (Phase 4AU, then 4AT, below; see the repository health review entry below the next paragraph). **Phase 4Y is OFFLINE READY — LIVE ACCEPTANCE PENDING: October ECT rehearsal and independent reconciliation are tested; genuine publication and an owner-authorised bounded batch remain gated.** **Phase 4X (below) verified backup and restore, confirmed migration 014 and the ledger, and prepared the first new-report run. On 8 November the owner approved Treasury hosted processing for the bounded policy workflow; it is submitted for review in one PR with the generic `summarise` guard. No inference ran.** **Phase 4W (below) built the operator-run inference policy workflow and ran no inference.** **Phase 4U (below) records the one Treasury version 3 inference: executed, complete JSON, failed `verify-4` (13 errors); nothing is independently validated.** **Phase 4T made human gold and per-summary naming optional for internal drafts, and ran no inference.** **Phase 4S prepared, and did not run, the Treasury version 3 experiment.** **Phase 4R found and reconciled the first real on-open new-release ingestion, and ran no inference.** **Phase 4Q added prompt `outlook-v5` and `verify-4` without any inference, and imported the 29 October 2026 Treasury FEU as its own document. No pipeline or OpenRouter request has processed it,
+Last updated 2026-12-27 (Phase 4AV, then 4AU and 4AT, below; see the repository health review entry below the next paragraph). **Phase 4Y is OFFLINE READY — LIVE ACCEPTANCE PENDING: October ECT rehearsal and independent reconciliation are tested; genuine publication and an owner-authorised bounded batch remain gated.** **Phase 4X (below) verified backup and restore, confirmed migration 014 and the ledger, and prepared the first new-report run. On 8 November the owner approved Treasury hosted processing for the bounded policy workflow; it is submitted for review in one PR with the generic `summarise` guard. No inference ran.** **Phase 4W (below) built the operator-run inference policy workflow and ran no inference.** **Phase 4U (below) records the one Treasury version 3 inference: executed, complete JSON, failed `verify-4` (13 errors); nothing is independently validated.** **Phase 4T made human gold and per-summary naming optional for internal drafts, and ran no inference.** **Phase 4S prepared, and did not run, the Treasury version 3 experiment.** **Phase 4R found and reconciled the first real on-open new-release ingestion, and ran no inference.** **Phase 4Q added prompt `outlook-v5` and `verify-4` without any inference, and imported the 29 October 2026 Treasury FEU as its own document. No pipeline or OpenRouter request has processed it,
 and hosted processing stays refused. The Claude Code session doing the work read it.** Phase 4O started from main `26612a4`, after merged
 [PR #40](https://github.com/kcha193/NZ-Stats-Intelligence-Dashboard/pull/40).
 **One approved Treasury request ran: complete, schema-valid JSON, rejected by the verifier. RBNZ was not run. NO-GO for economic
 intelligence and private display.** Human review of the rejected output is pending. All earlier attempts and costs are
 preserved. Phase 4G live new-release acceptance still awaits the next supported release. Earlier entries are historical.
+
+## Phase 4AV: forecast evaluation, revisions and surprises, 27 December 2026
+
+Branch `feat/phase-4av-forecast-intelligence` from main `058c57a`. [record](phase-4av-forecast-intelligence.md).
+**CONDITIONAL GO for local, internal use.** The engine is verified; the sample is too small to judge anyone's accuracy.
+
+- The owner's database now holds the Phase 4AU data (schema 17, 80 Reserve Bank figures, 215 cash rate decisions), after a bundle backup.
+- A second vintage without a second document: the December Statement file also prints the September projections, each proven against the Stats NZ
+  figures of that day. 147 forecasts, 8 scored, 139 waiting. Migration 018.
+- New `research/intelligence/`: panel, outcomes as known on any day, errors, block bootstrap, Diebold-Mariano, simple-rule benchmarks, revisions,
+  surprises, bank consensus and calculated facts. Minimum samples are enforced: no average, ranking, index or consensus is shown today.
+- Page `/forecasts`, local server only. `nzstats research insights` asks a local model to read the facts; every point is checked without a
+  person. Blocked on real figures by the registry; on synthetic ones 30 of 33 points passed and no wrong reading was found among them.
+- Tests: 7,970 backend, 670 frontend, 219 dashboard browser tests (3 skipped), 18 synthetic research (3 skipped), 318 static (69 skipped).
+- Next: the owner saves older Statement files, starting with September 2026.
 
 ## Phase 4AU: real forecasts beside official results, 27 December 2026
 
