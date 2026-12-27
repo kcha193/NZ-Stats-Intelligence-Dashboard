@@ -31,6 +31,7 @@ from nzstats.research.intelligence.facts import (
     quarter_words,
 )
 from nzstats.research.intelligence.measures import SPECS, quarter_at, quarter_index
+from nzstats.research.intelligence.panel import ForecastKey
 from nzstats.research.intelligence.revisions import material_threshold
 from nzstats.research.intelligence.service import Analysis
 from nzstats.signals.engine import (
@@ -91,11 +92,13 @@ class BriefFact:
     versions: tuple[int, ...] = ()
     acquisitions: tuple[str, ...] = ()
     signal: Mapping[str, Any] = field(default_factory=dict)
+    # Every forecast it rests on, printed or not. Each must still be permitted for the fact to be shown.
+    forecasts: tuple[ForecastKey, ...] = ()
 
     def as_checked_fact(self) -> Fact:
         """The Phase 4AV shape, which its checker reads."""
         return Fact(self.id, "outcome", self.subject, self.id, self.institution, None, self.text, self.figures,
-                    self.dates, self.direction, self.versions, self.acquisitions)  # fmt: skip
+                    self.dates, self.direction, self.versions, self.acquisitions, self.forecasts)  # fmt: skip
 
 
 _PAGES = {"growth": "/gdp", "inflation": "/inflation", "labour": "/labour-market",
@@ -341,6 +344,7 @@ def _forecast_facts(a: Analysis) -> list[BriefFact]:
             headline, f.text, f.figures, _printed(f), f.dates, f.direction, 2,
             threshold is not None and size >= threshold.value, 0.0, f.institution, _document_source(name, a, f.versions),
             f.versions, f.acquisitions, {"kind": f.kind, "measure": f.measure, "size": str(size), "usual": str(threshold.value) if threshold else None},
+            f.forecasts,
         ))  # fmt: skip
     return out
 
@@ -369,6 +373,7 @@ def _projection_facts(a: Analysis) -> list[BriefFact]:
             (*(r.target for r in chosen), day.isoformat()), way, 2, False, 0.0, key, _document_source(name, a, versions),
             versions, tuple(sorted({a.acquisitions[v] for v in versions})),
             {"kind": "projection", "measure": measure, "points": [[r.target, f"{r.value:.{places}f}"] for r in chosen]},
+            tuple(sorted(r.key for r in chosen)),
         ))  # fmt: skip
     return out
 

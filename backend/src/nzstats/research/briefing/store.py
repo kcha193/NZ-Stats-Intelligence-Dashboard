@@ -14,11 +14,12 @@ from nzstats.clock import to_utc_iso
 from nzstats.research.briefing import compose, snapshot
 from nzstats.research.briefing.compose import Content
 from nzstats.research.briefing.snapshot import Snapshot
+from nzstats.research.intelligence.panel import ForecastKey
 from nzstats.research.registry import ContentPolicy, Institution
 from nzstats.store.db import transaction
 
 Outcome = Literal["stored", "unchanged", "failed"]
-Stated = Collection[tuple[str, int, str]]  # `panel.stated`: the forecasts that may be shown now
+Stated = Collection[ForecastKey]  # `panel.stated`: the forecasts that may be shown now
 
 
 @dataclass(frozen=True)
@@ -125,13 +126,16 @@ def _permitted(
 
 
 def _still_stated(held: Snapshot, stated: Stated) -> bool:
-    """Whether every forecast in a stored briefing may still be shown: the owner can withdraw one, or switch all of them off."""
+    """Whether every forecast behind a stored briefing may still be shown: the owner can withdraw one, or switch all of them off.
+
+    Each figure is looked up as it was read, and none stands in for another. A forecast that does not name a figure for each of
+    its documents (one stored before they were kept) cannot be judged, so it is not shown; the next build replaces it."""
     for f in held.facts:
-        quarters, measure = {d for d in f.dates if len(d) == 7}, f.signal.get("measure")
-        if f.versions and not (
-            all(any((measure, v, q) in stated for v in f.versions) for q in quarters)
-            and all(any((measure, v, q) in stated for q in quarters) for v in f.versions)
-        ):
+        if f.domain != "forecasts" and not f.versions:
+            continue
+        if not f.forecasts or {version for _, version, _, _ in f.forecasts} != set(f.versions):
+            return False
+        if not all(key in stated for key in f.forecasts):
             return False
     return True
 

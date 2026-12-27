@@ -19,6 +19,11 @@ Branch `feat/phase-5a-economic-briefing` from main `591962a`. [record](phase-5a-
   the current version has no unseen measurement yet. Qwen and Gemma both work and are not separated by the evidence.
 - Closed a Phase 4AV gap: cash rate outcomes now need the Reserve Bank's permission before a model reads them.
 - Tests: 8,153 backend, 691 frontend, 234 dashboard browser tests (6 skipped), 18 synthetic research (3 skipped), 321 static (84 skipped).
+- Review of PR #75 fixed: a forecast left unchanged between two publications hid the whole briefing, because its fact named no target quarter. Each
+  forecast fact now names every stored figure it rests on, and each must still be permitted. This also closed two gaps: other permitted quarters
+  could stand in for a withdrawn one, and a withdrawn figure came back when its document was read again. No migration; an earlier briefing with
+  forecasts is hidden and replaced at the next start. 18 new tests (8,171 backend).
+  [Record](phase-5a-economic-briefing.md#provenance-of-forecasts).
 - Next: the owner reviews the pull request and takes a backup before the first start; older Statement files; then Phase 5B.
 
 ## Phase 4AV: forecast evaluation, revisions and surprises, 27 December 2026

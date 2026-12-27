@@ -171,3 +171,51 @@ def test_an_unchanged_forecast_is_still_reported(facts):
         row("bank_a", JOBS, SEP, "2027-03", "5.0"), row("bank_a", JOBS, DEC, "2027-03", "5.0")
     )
     assert "left its forecasts of the unemployment rate unchanged" in got["revision"].text
+
+
+def keys(*rows):
+    return tuple(sorted(r.key for r in rows))
+
+
+def test_an_unchanged_forecast_names_every_figure_it_compared(facts):
+    old = [row("bank_a", JOBS, SEP, q, v, version_id=7) for q, v in (("2027-03", "5.0"), ("2027-06", "4.9"))]  # fmt: skip
+    new = [row("bank_a", JOBS, DEC, q, v, version_id=9) for q, v in (("2027-03", "5.0"), ("2027-06", "4.9"))]  # fmt: skip
+    f = facts(*old, *new)["revision"]
+    assert f.forecasts == keys(*old, *new) and len(f.forecasts) == 4
+    assert f.forecasts[0] == (JOBS, 7, "2027-03", "5")
+    # Publication days are what the sentence prints. The quarters it rests on are kept apart from them.
+    assert (f.dates, f.versions) == ((SEP.isoformat(), DEC.isoformat()), (7, 9))
+
+
+def test_a_quarter_only_one_publication_covers_does_not_support_an_unchanged_forecast(facts):
+    shared = [row("bank_a", JOBS, day, "2027-03", "5.0", version_id=v) for day, v in ((SEP, 7), (DEC, 9))]  # fmt: skip
+    f = facts(
+        *shared,
+        row("bank_a", JOBS, SEP, "2026-12", "5.3", version_id=6),
+        row("bank_a", JOBS, DEC, "2027-06", "4.8", version_id=9),
+        row("bank_a", JOBS, DEC, "2027-09", "4.7", version_id=10, in_history=False),
+    )["revision"]
+    assert "unchanged" in f.text
+    assert (f.forecasts, f.versions) == (keys(*shared), (7, 9))
+
+
+def test_a_changed_forecast_names_the_two_figures_it_prints(facts):
+    old, new = (row("bank_a", JOBS, day, "2027-06", v, version_id=n) for day, v, n in ((SEP, "5.0", 7), (DEC, "5.4", 9)))  # fmt: skip
+    same = [row("bank_a", JOBS, day, "2027-03", "5.1", version_id=n) for day, n in ((SEP, 7), (DEC, 9))]  # fmt: skip
+    f = facts(old, new, *same)["revision"]
+    assert "raised its forecast" in f.text and f.forecasts == keys(old, new)
+
+
+def test_joint_and_single_forecasts_name_the_figure_of_each_institution(facts):
+    rows = [row(f"bank_{i}", JOBS, SEP, q, v, version_id=i)
+            for q in ("2026-09", "2027-06") for i, v in enumerate(("5.2", "5.4", "5.9"), 1)]  # fmt: skip
+    got = facts(*rows)
+    assert got["surprise"].forecasts == keys(*rows[:3])  # the median itself is nobody's figure
+    assert got["disagreement"].forecasts == keys(*rows[3:])
+    assert got["outcome"].forecasts == ()
+
+
+def test_the_same_figure_written_another_way_has_one_key():
+    a, b = row(value="5.0"), row(value="5.00")
+    assert a.key == b.key == ("gdp:quarterly", 1, "2026-12", "5")
+    assert (row(value="10").key[3], row(value="-0.30").key[3]) == ("10", "-0.3")

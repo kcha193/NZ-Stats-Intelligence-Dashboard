@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Literal
 from nzstats.research.intelligence.measures import SPECS, quarter_at, quarter_index
 
 if TYPE_CHECKING:
-    from nzstats.research.intelligence.panel import PanelRow
+    from nzstats.research.intelligence.panel import ForecastKey, PanelRow
     from nzstats.research.intelligence.service import Analysis
 
 Kind = Literal[
@@ -62,6 +62,8 @@ class Fact:
     # Every research document a figure in it was read from, and how those were obtained: each needs the source's permission.
     versions: tuple[int, ...]
     acquisitions: tuple[str, ...] = ()
+    # Every forecast the sentence rests on, printed or not. `dates` holds only what the sentence prints.
+    forecasts: tuple[ForecastKey, ...] = ()
 
 
 def facts_sha256(facts: Iterable[Fact]) -> str:
@@ -122,6 +124,7 @@ def build_facts(a: Analysis) -> tuple[Fact, ...]:
         key, name = next(iter(who.items()), (None, None)) if len(who) < 2 else (BANKS, "Banks")
         out.append(Fact(
             f"{kind}-{len(out) + 1}", kind, SPECS[measure].indicator, measure, key, name, text, figures, dates, direction, versions, acquisitions,
+            tuple(sorted({r.key for r in rows})),
         ))  # fmt: skip
 
     for m in HEADLINE:
@@ -189,9 +192,10 @@ def build_facts(a: Analysis) -> tuple[Fact, ...]:
         noun, dates = _NOUN[t.measure], (old.isoformat(), new.isoformat())
         rows = {(r.published_on, r.target): r for r in a.panel.rows if (r.institution, r.measure) == (t.institution, t.measure)}  # fmt: skip
         if not latest:
-            any_row = next(r for (day, _), r in rows.items() if day == new)
-            add("revision", t.measure, f"{_first_up(_name(any_row))} left its forecasts of {noun} unchanged between"
-                f" {day_words(old)} and {day_words(new)}.", (), dates, None, *(r for (day, _), r in rows.items() if day in (old, new)))  # fmt: skip
+            # Only the quarters both publications cover were compared, so only they support the sentence.
+            both = [rows[(day, c.target)] for c in compared for day in (old, new)]
+            add("revision", t.measure, f"{_first_up(_name(both[0]))} left its forecasts of {noun} unchanged between"
+                f" {day_words(old)} and {day_words(new)}.", (), dates, None, *both)  # fmt: skip
             continue
         c = max(latest, key=lambda c: (abs(c.change), c.target))
         verb = "raised" if c.change > 0 else "lowered"

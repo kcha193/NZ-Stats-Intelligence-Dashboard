@@ -2,6 +2,8 @@
 
 The hash leaves out the moment it was made and the internal numbers of stored copies, so opening the dashboard on another
 day, or storing the same figures again, gives the same snapshot. Any changed figure, date, source or document gives another.
+The forecasts behind a fact count only where there are any, so a snapshot without them keeps the identity it had before
+they were kept, and one with them never shares the identity of a snapshot that could not name them.
 """
 
 from __future__ import annotations
@@ -56,6 +58,8 @@ def _identity(facts: tuple[BriefFact, ...], gaps: tuple[Gap, ...]) -> str:
         d = asdict(f)
         d["source"].pop("reference")
         d["signal"] = {k: v for k, v in d["signal"].items() if k not in _NOT_IDENTITY}
+        if not d["forecasts"]:
+            del d["forecasts"]
         body.append(d)
     return hashlib.sha256(
         json.dumps([ENGINE_VERSION, body, [asdict(g) for g in gaps]], sort_keys=True).encode()
@@ -95,7 +99,8 @@ def to_json(s: Snapshot) -> str:
 def _fact(d: dict[str, Any]) -> BriefFact:
     lists = ("shown", "dates", "versions", "acquisitions")
     return BriefFact(**(d | {k: tuple(d[k]) for k in lists} | {
-        "figures": tuple(Figure(**x) for x in d["figures"]), "source": Source(**d["source"])}))  # fmt: skip
+        "figures": tuple(Figure(**x) for x in d["figures"]), "source": Source(**d["source"]),
+        "forecasts": tuple((m, v, q, x) for m, v, q, x in d.get("forecasts", ()))}))  # fmt: skip
 
 
 def from_json(text: str) -> Snapshot:

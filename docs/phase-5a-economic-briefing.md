@@ -41,8 +41,9 @@ briefing stays, with its date and a warning. Releases Stats NZ has published tha
 keeps its snapshot, as-of time, template version, checks and model run. Any earlier one can be opened as it was written. The look back
 covers a week, a month, a quarter, a year or chosen dates, from the first release held.
 
-**Withdrawal.** A stored briefing is shown only while every forecast in it may still be shown: by the source's registry entry, and by
-the owner's file, including a withdrawal made later. Purging a source empties the briefings that used it.
+**Withdrawal.** A stored briefing is shown only while every forecast behind it may still be shown: by the source's registry entry, and by
+the owner's file, including a withdrawal made later. Each fact names those forecasts one by one; see
+[Provenance of forecasts](#provenance-of-forecasts). Purging a source empties the briefings that used it.
 
 ## How a movement is judged
 
@@ -71,6 +72,41 @@ Point in time: a signal for a day uses only releases published by then, in the c
 `benchmarks/briefing/audit.py` is a second opinion: it recalculates the newest briefing with its own SQL and shares no code with the above.
 On a copy of the owner's data with the final code: 37 of 37 facts recalculated, 0 wrong; 71 sentences with 123 numbers, 0 of them uncited. For
 forecasts it is weaker: it proves that a number is a stored figure or the difference of two, not that the right two were compared.
+
+## Provenance of forecasts
+
+Added after the review of [PR #75](https://github.com/kcha193/NZ-Stats-Intelligence-Dashboard/pull/75#discussion_r5066451871).
+
+**What was wrong.** A fact kept its document versions and the dates its sentence prints. The permission check paired the two to work out which
+forecasts to look up. "The Reserve Bank left its forecasts unchanged between two days" prints no quarter, so no pair could be found, the
+check failed, and the whole briefing was hidden although every forecast was permitted. Later starts reported "unchanged" and still showed nothing.
+Two weaknesses of the same check came out while fixing it:
+
+- It asked for some version for each quarter and some quarter for each version. With two documents and two quarters, the two pairs that were
+  never used could vouch for the two that were withdrawn.
+- A withdrawn figure came back when its document was read again with another result, because document and quarter were the same.
+
+**What a fact keeps now.** `forecasts`: one key, `(measure, document version, target quarter, figure)`, for each stored forecast the sentence rests on,
+printed or not. Keys come from the rows that were compared (`PanelRow.key`), never from dates. `dates` still holds only what the sentence prints,
+because the number check reads it.
+
+| Fact | Forecasts it needs |
+|---|---|
+| Forecasts left unchanged | Both publications, for each quarter both cover. A quarter only one of them covers supports nothing and is not needed |
+| A forecast raised or lowered | The two figures printed. "The largest change" stays true if another quarter is withdrawn, so the others are not needed |
+| A result against a forecast, or against the banks' median | That forecast, or each bank's |
+| Banks differ | Each bank's figure for that quarter |
+| What an institution expects | The one or two figures printed |
+
+**The check.** A briefing is shown only if every key of every forecast fact is in the set that may be shown now (`panel.stated`), and the keys cover
+exactly the documents the fact names. Nothing stands in for a missing key. The institution's own permission is checked separately, as before.
+
+**Briefings stored before this.** They stay readable and are never rewritten. One with no forecast keeps its identity and is still shown, and no second
+copy is written. One with a forecast cannot name its figures, so it is hidden, also in the history, and the next build stores a corrected one under a new
+identity. That is not listed as a change. No migration. The owner's database held no briefing at the time (migration 019 had not run there).
+
+**Not covered.** The second read of the database confirms printed figures only, so it says nothing about "unchanged", which prints none.
+Code from before this change cannot read a snapshot stored after it.
 
 ## AI readings and their benchmark
 
@@ -156,6 +192,21 @@ Retail banking, credit environment:
 
 The owner's database was not opened by the new code. The first `nzstats serve` on this branch applies migration 019: take a backup bundle first.
 The page was looked at on a copy with every institution's document removed, at 1320 and 375 pixels, light and dark. Screenshots: `data/phase-5a/` (ignored by git).
+
+After the review of PR #75 (`tests/research/briefing/test_provenance.py` and `tests/research/intelligence/test_facts.py`, SYNTHETIC):
+
+| Check | Result |
+|---|---|
+| New regression tests | 18, each seen to fail first or guarded by a check that the briefing was visible before |
+| Ten deliberate faults put into the fix, one at a time | All ten caught |
+| Backend, full suite and ruff | 8,171 passed |
+| Frontend unit tests, type check, build | 691 passed |
+| Dashboard browser tests | 234 passed, 6 skipped; synthetic research 18 passed, 3 skipped; public static build 321 passed, 84 skipped |
+| Copy of the owner's data: the earlier code, then this | Earlier briefing hidden and unaltered; one corrected briefing, shown; a second start wrote nothing |
+| The same copy: each of the 10 keys taken away in turn | The briefing was hidden each time |
+| Independent audit of that briefing | 31 of 31 facts, 0 wrong; 63 sentences with 103 numbers, 0 uncited |
+
+That copy holds 31 facts, with the earlier code as well; the 37 above came from a copy with more releases in it.
 
 Defects found and fixed on the way: a stored briefing ignored a later withdrawal; a cash rate outcome could reach the local model; a change of wording was
 reported as a revision; "0.1% before revision" after a fall read as no revision.
