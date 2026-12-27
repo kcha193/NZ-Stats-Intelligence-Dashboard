@@ -111,7 +111,7 @@ export type BankFreshness = { banks: BankStatus[]; exit_code: number };
 const ROOT = "/api/internal/bank-intelligence";
 
 /** One internal route, only when the server says internal drafts are on. Off, unknown, 404 or static: no data. */
-function useBankRoute<T>(name: string, query = "") {
+export function useBankRoute<T>(name: string, query = "") {
   const client = useQueryClient();
   return useQuery({
     queryKey: ["bank-intelligence", name, query],

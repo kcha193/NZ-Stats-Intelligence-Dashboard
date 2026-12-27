@@ -16,7 +16,13 @@ ROLLBACK = Path(__file__).resolve().parents[3] / "scripts" / "rollback" / "017_o
 
 
 def _objects(conn):
-    return {r[0]: r[1] for r in conn.execute("SELECT name, sql FROM sqlite_master")}
+    """Everything but the tables of migration 018, which has its own test."""
+    later = ("research_vintage_", "research_insight")
+    return {
+        r[0]: r[2]
+        for r in conn.execute("SELECT name, tbl_name, sql FROM sqlite_master")
+        if not r[1].startswith(later)
+    }
 
 
 def test_it_adds_only_its_own_tables_and_rolls_back_cleanly(tmp_path):

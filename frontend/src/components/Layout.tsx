@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Menu, X } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
+import { useInternalPages } from "@/api/intelligence";
 import { isStaticMode } from "@/api/mode";
 import { RefreshIndicator } from "@/components/RefreshIndicator";
 import { SnapshotStamp } from "@/components/SnapshotStamp";
@@ -13,6 +14,8 @@ const PRIMARY: Dest[] = [
   { to: "/economic-outlook", label: "Outlook", note: "Indicators beside institutional forecasts" },
   { to: "/stories", label: "Stories", note: "Every finding, one per page" },
 ];
+/** Only where the server has the internal pages: never on the public site, nor with internal analysis off. */
+const FORECASTS: Dest = { to: "/forecasts", label: "Forecasts", note: "Forecasts judged against results" };
 const EXPLORE: { group: string; links: Dest[] }[] = [
   {
     group: "Dashboards",
@@ -34,6 +37,8 @@ const EXPLORE: { group: string; links: Dest[] }[] = [
   },
 ];
 const EXPLORE_PATHS = EXPLORE.flatMap((g) => g.links.map((l) => l.to));
+
+const usePrimary = (): Dest[] => (useInternalPages() ? [...PRIMARY.slice(0, 2), FORECASTS, ...PRIMARY.slice(2)] : PRIMARY);
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `relative whitespace-nowrap rounded-sm px-2.5 py-2 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink ${
@@ -68,6 +73,7 @@ function MenuLink({ d }: { d: Dest }) {
  * behaviour. Escape closes and returns focus to the button; so do a click outside and a route change.
  */
 function ExploreDisclosure() {
+  const primary = usePrimary();
   // Open "at" a path: following a link changes the path, which closes the panel without an extra render.
   const [openAt, setOpenAt] = useState<string | null>(null);
   const id = useId();
@@ -125,7 +131,7 @@ function ExploreDisclosure() {
       >
         <div className="grid gap-4 p-3 sm:grid-cols-2">
           <ul className="space-y-0.5 sm:hidden" aria-label="Read">
-            {PRIMARY.map((d) => <li key={d.to}><MenuLink d={d} /></li>)}
+            {primary.map((d) => <li key={d.to}><MenuLink d={d} /></li>)}
           </ul>
           {EXPLORE.map((g) => (
             <div key={g.group}>
@@ -142,6 +148,7 @@ function ExploreDisclosure() {
 }
 
 export function Layout({ children }: { children: ReactNode }) {
+  const primary = usePrimary();
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <a
@@ -158,7 +165,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </Link>
           <nav aria-label="Primary" className="flex items-center gap-1">
             <ul className="hidden items-center gap-1 sm:flex">
-              {PRIMARY.map((d) => (
+              {primary.map((d) => (
                 <li key={d.to}><NavLink to={d.to} end={d.end} className={linkClass}>{d.label}</NavLink></li>
               ))}
             </ul>
@@ -179,7 +186,7 @@ export function Layout({ children }: { children: ReactNode }) {
             each story names its release, reference period and status.
           </p>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 print:hidden" aria-label="All pages">
-            {[...PRIMARY, ...EXPLORE.flatMap((g) => g.links)].map((d) => (
+            {[...primary, ...EXPLORE.flatMap((g) => g.links)].map((d) => (
               <li key={d.to}><Link className="underline-offset-4 hover:text-foreground hover:underline" to={d.to}>{d.label}</Link></li>
             ))}
           </ul>

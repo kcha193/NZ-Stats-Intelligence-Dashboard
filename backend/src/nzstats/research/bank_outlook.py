@@ -50,7 +50,7 @@ class _Measure:
     decimals: int = 1
 
 
-_MEASURES = (
+MEASURE_VIEWS = (
     _Measure("cpi_inflation:annual", "cpi_inflation", "annual_change", "Annual CPI inflation",
              "Change in the consumers price index from the same quarter a year earlier.",
              MEASURES["cpi_inflation:annual"].label),
@@ -80,7 +80,15 @@ def _identity(n: NormalizedForecast) -> tuple[str, str | None, str]:
     return f.indicator, basis_of(f.indicator, f.indicator_label, f.horizon, f.unit), n.adjustment
 
 
-def _quarter(n: NormalizedForecast) -> str | None:
+def measure_view_of(n: NormalizedForecast) -> str | None:
+    """The key of the measure a forecast states: the same statistic, adjustment and unit, or None."""
+    if n.forecast.scenario is not None or n.forecast.unit != "percent":
+        return None  # a growth basis alone does not settle the unit: 210 basis points is not 210%
+    found = _identity(n)
+    return next((m.key for m in MEASURE_VIEWS if (m.indicator, m.basis, derive_adjustment(m.label, "")) == found), None)  # fmt: skip
+
+
+def quarter_stated(n: NormalizedForecast) -> str | None:
     found = horizon_of(n.forecast.horizon)
     if found is None or not found[0].startswith("quarter:"):
         return None
@@ -89,14 +97,11 @@ def _quarter(n: NormalizedForecast) -> str | None:
 
 def _paths(m: _Measure, forecasts: list[NormalizedForecast]) -> list[OutlookPathOut]:
     """One path per institution. A quarter given in two documents keeps the newest one's figure."""
-    want = (m.indicator, m.basis, derive_adjustment(m.label, ""))
     by_institution: dict[str, dict[str, NormalizedForecast]] = defaultdict(dict)
     for n in forecasts:
-        quarter = _quarter(n)
-        if quarter is None or n.forecast.scenario is not None or _identity(n) != want:
+        quarter = quarter_stated(n)
+        if quarter is None or measure_view_of(n) != m.key:
             continue
-        if n.forecast.unit != "percent":
-            continue  # a growth basis alone does not settle the unit: 210 basis points is not 210%
         held = by_institution[n.institution_key].get(quarter)
         if held is None or (n.forecast.published_on or "") > (held.forecast.published_on or ""):
             by_institution[n.institution_key][quarter] = n
@@ -170,7 +175,7 @@ def bank_outlook(
     ]
     actuals = _actuals(conn, now)
     measures = []
-    for m in _MEASURES:
+    for m in MEASURE_VIEWS:
         source, points = actuals.get(m.key, ("", {}))
         paths = _paths(m, current)
         if not paths:

@@ -298,6 +298,13 @@ def add_research_parser(sub: argparse._SubParsersAction) -> None:
     )
     p_score.add_argument("--extension", required=True, help="reviewed JSON (keep it under data/)")
     p_score.add_argument("--json", action="store_true", help="the full report as JSON")
+    p_insights = rsub.add_parser(
+        "insights",
+        help="ask the local model to interpret the calculated forecast facts; checked, stored, no review step (4AV)",
+    )
+    p_insights.add_argument(
+        "--again", action="store_true", help="run even when the facts have not changed"
+    )
     p_diag = rsub.add_parser(
         "diagnose",
         help="replay one stored summary under two verifier versions, read-only; prints codes and counts only (4V; calls no model)",
@@ -814,6 +821,50 @@ def _score_gold(
     return 0
 
 
+def _insights(
+    args: argparse.Namespace, settings: Settings, registry: dict[str, Institution]
+) -> int:
+    """Prints states, counts and fixed codes only; the text itself is on the page."""
+    from nzstats.research.bank_view import bank_view
+    from nzstats.research.drafts import ALLOWLIST_FILE, DraftAllowlistError, load_allowlist
+    from nzstats.research.intelligence.facts import build_facts
+    from nzstats.research.intelligence.interpret import generate, permitted_facts
+    from nzstats.research.intelligence.service import analyse
+    from nzstats.research.local_model import LocalModelError, load_local_model_settings
+
+    try:
+        allowlist = load_allowlist(settings.data_dir / ALLOWLIST_FILE)
+    except DraftAllowlistError:
+        _emit("refused: data/internal-drafts.json cannot be read")
+        return 2
+    now = utc_now()
+    conn = _open(settings)
+    try:
+        facts = build_facts(analyse(conn, registry, bank_view(conn, registry, allowlist), allowlist, now))  # fmt: skip
+        usable = permitted_facts(facts, registry)
+        _emit(f"facts {len(facts)}, a local model may read {len(usable)}")
+        if not any(f.institution is not None for f in usable):
+            _emit("refused: no source of forecasts permits a model (llm_processing in config/research_sources.toml)")  # fmt: skip
+            return 1
+        try:
+            local = load_local_model_settings(os.environ)
+            if local is None:
+                _emit(_NOT_CONFIGURED)
+                return 2
+            model, _ = _local_models(local)
+        except LocalModelError as exc:
+            _emit(f"refused: local model not ready ({exc.code})")
+            return 2
+        result = generate(conn, model, facts, registry, now, again=args.again)
+    finally:
+        conn.close()
+    codes = ", ".join(f"{k} {n}" for k, n in sorted(result.rejected.items())) or "none"
+    _emit(f"insights: {result.status}, accepted {result.accepted}, refused for: {codes}")
+    if result.error:
+        _emit(f"  model error {result.error}")
+    return 0 if result.status in ("stored", "unchanged") else 1
+
+
 def _diagnose(
     args: argparse.Namespace, settings: Settings, registry: dict[str, Institution]
 ) -> int:
@@ -1128,6 +1179,8 @@ def _auto_lines(version: int, result: Any) -> None:
     )
     for key, decision in result.decisions.items():
         _emit(f"  series {key} {decision}")
+    for key, decision in result.tracks.items():
+        _emit(f"  vintage {key} {decision}")
     for code, n in result.rejection_codes:
         _emit(f"  rejected {code} x{n}")
 
@@ -1545,4 +1598,4 @@ _SUMMARY_COMMANDS = {"run-policy": _policy_command("run_policy"), "policy-init":
                      "cpi-reconcile": _cpi_reconcile, "purge": _purge, "orphans": _orphans, "summarise": _summarise, "import": _import, "health": _health, "bank-status": _bank_status, "tables": _tables, "cpi-vintages": _cpi_vintages, "summaries": _list, "summary": _show,
                      "approve": _review, "reject": _review, "publish": _publication,
                      "withdraw": _publication, "readiness": _readiness,
-                     "quality": _quality, "evaluate": _evaluate, "check-gold": _check_gold, "gold-worksheet": _gold_worksheet, "owner-review-package": _owner_review_package, "score-gold": _score_gold, "diagnose": _diagnose}  # fmt: skip
+                     "quality": _quality, "evaluate": _evaluate, "check-gold": _check_gold, "gold-worksheet": _gold_worksheet, "owner-review-package": _owner_review_package, "score-gold": _score_gold, "diagnose": _diagnose, "insights": _insights}  # fmt: skip

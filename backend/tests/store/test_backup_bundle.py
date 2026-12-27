@@ -274,6 +274,12 @@ def test_an_older_schema_set_restores_and_asks_for_a_migrate(tmp_path) -> None:
         "ocr_quarter",
         "ocr_decision",
         "ocr_snapshot",
+        "research_insight",
+        "research_insight_source",
+        "research_insight_run",
+        "research_vintage_point",
+        "research_vintage_track",
+        "research_vintage_read",
     ):
         conn.execute(f"DROP TABLE {table}")
     report = create_bundle(conn, raw, tmp_path / "old-set", now=NOW)
@@ -286,7 +292,7 @@ def test_an_older_schema_set_restores_and_asks_for_a_migrate(tmp_path) -> None:
         ).fetchone()
         is not None
     )
-    assert migrate(copy) == 17
+    assert migrate(copy) == 18
     copy.close()
     assert verify_backup(tmp_path / "restored" / "nzstats.db").ok
 

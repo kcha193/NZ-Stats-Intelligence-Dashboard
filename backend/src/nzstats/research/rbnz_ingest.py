@@ -16,6 +16,7 @@ import threading
 from collections import Counter
 from collections.abc import Mapping
 from datetime import date, datetime, time
+from decimal import Decimal
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 
@@ -23,7 +24,7 @@ from nzstats.clock import AKL, to_utc_iso
 from nzstats.domain import IngestError
 from nzstats.ocr.collect import WORKBOOK_TYPES, allowed_url
 from nzstats.ocr.source import STATEMENT_PREFIX
-from nzstats.ocr.store import current_ocr
+from nzstats.ocr.store import CurrentOcr, current_ocr
 from nzstats.research import store
 from nzstats.research.dates import PublishedDate
 from nzstats.research.discover import Candidate
@@ -34,6 +35,16 @@ from nzstats.research.rbnz_mps import (
     RBNZ_INTERPRETER_VERSION,
     interpret_projections,
     is_statement_file,
+    quarter_of,
+)
+from nzstats.research.rbnz_tracks import (
+    GDP_AVERAGE_MEASURE,
+    TrackResult,
+    already_read,
+    average_history,
+    inputs_key,
+    read_tracks,
+    store_tracks,
 )
 from nzstats.research.registry import Institution
 from nzstats.research.table_ingest import _VERSION, AutoIngestResult, version_refusal
@@ -43,18 +54,65 @@ from nzstats.research.table_store import (
     load_rejections,
     store_extraction,
 )
-from nzstats.research.table_view import newest_statements
-from nzstats.research.xlsx_anchor import official_history
-from nzstats.research.xlsx_cells import cells_sha256, read_cells
+from nzstats.research.table_view import held_statements, newest_statements
+from nzstats.research.xlsx_anchor import MEASURES, AnchoredResult, OfficialVintage, official_history
+from nzstats.research.xlsx_cells import WorkbookCells, cells_sha256, read_cells
 from nzstats.sources.artifacts import ArtifactStore, valid_rel
 from nzstats.sources.fetcher import Fetcher
 from nzstats.store.db import transaction
+from nzstats.store.repo import list_vintages
 
 log = logging.getLogger(__name__)
 
 KEY = "rbnz"
 # Refusals that end by themselves once the dashboard holds the figures the Bank had on the day.
 _WAITING = frozenset({"official_history_missing", "official_history_stale"})
+
+
+def _end_of(day: date) -> str:
+    """The last instant of a New Zealand day, as stored (UTC)."""
+    return to_utc_iso(datetime.combine(day, time(23, 59, 59), tzinfo=AKL))
+
+
+def _previous_statement(rate: CurrentOcr | None, published_on: date) -> date | None:
+    """The day of the Statement before this one, from the Bank's own list; None when this one is not on it yet."""
+    days = [d.announced_on for d in rate.decisions if d.statement_url] if rate else []
+    earlier = [d for d in days if d < published_on]
+    return max(earlier) if earlier and published_on in days else None
+
+
+def _track_inputs(conn: sqlite3.Connection, published_on: date) -> str:
+    """What the earlier projections are checked against: reading again is worthwhile only when this changes."""
+    rate = current_ocr(conn)
+    series = sorted({m.series for m in (*MEASURES.values(), GDP_AVERAGE_MEASURE)})
+    known = [[s, [v.vintage_id for v in list_vintages(conn, s) if v.published_at <= _end_of(published_on)]]
+             for s in series]  # fmt: skip
+    quarters = [[q.quarter, str(q.average)] for q in rate.quarters] if rate else []
+    return inputs_key(known, _previous_statement(rate, published_on),
+                      [q for q in quarters if q[0] <= published_on.isoformat()[:7]])  # fmt: skip
+
+
+def _read_tracks(
+    conn: sqlite3.Connection,
+    wb: WorkbookCells,
+    published_on: date,
+    result: AnchoredResult,
+    rate: CurrentOcr | None,
+) -> TrackResult:
+    own: dict[str, dict[str, Decimal]] = {}
+    for f in result.forecasts:
+        measure = f.evidence["history_anchor"]["measure"]
+        own.setdefault(measure, {})[quarter_of(f.period_text)] = f.value or Decimal(0)
+    previous_on = _previous_statement(rate, published_on)
+
+    def official(day: date) -> tuple[OfficialVintage, ...]:
+        return (*official_history(conn, _end_of(day)), *average_history(conn, _end_of(day)))
+
+    return read_tracks(
+        wb, published_on=published_on, previous_on=previous_on, own=own,
+        official_now=official(published_on), official_then=official(previous_on) if previous_on else (),
+        ocr_quarters={q.quarter: q.average for q in rate.quarters} if rate else {},
+    )  # fmt: skip
 
 
 def extract_statement(
@@ -91,17 +149,24 @@ def extract_statement(
         log.warning("statement file %s could not be read: %s", version_id, exc.error_class.value)
         return AutoIngestResult("refused", f"workbook could not be read ({exc})")
     published_on = date.fromisoformat(published)
-    as_of = to_utc_iso(datetime.combine(published_on, time(23, 59, 59), tzinfo=AKL))
     rate = current_ocr(conn)
     result = interpret_projections(
-        wb, official=official_history(conn, as_of), published_on=published_on, workbook_sha256=row["raw_sha256"],
+        wb, official=official_history(conn, _end_of(published_on)), published_on=published_on, workbook_sha256=row["raw_sha256"],
         ocr_quarters={q.quarter: q.average for q in rate.quarters} if rate else {},
     )  # fmt: skip
+    inputs = _track_inputs(conn, published_on)
+    earlier = _read_tracks(conn, wb, published_on, result, rate)
+    if not dry_run:
+        try:
+            store_tracks(conn, version_id, earlier, now, inputs_sha256=inputs)
+        except sqlite3.IntegrityError:
+            log.warning("earlier projections for version %s were refused by the store", version_id)
+            return AutoIngestResult("refused", "purged")
     summary = {
         "forecasts": len(result.forecasts), "rejections": len(result.rejections),
         "rejection_codes": tuple(sorted(Counter(r.code for r in result.rejections).items())),
         "by_indicator": dict(sorted(Counter(f.indicator for f in result.forecasts).items())),
-        "decisions": result.decisions,
+        "decisions": result.decisions, "tracks": earlier.decisions,
     }  # fmt: skip
     if not result.forecasts:
         return AutoIngestResult("refused", "no projection could be proven", **summary)
@@ -128,18 +193,27 @@ def read_pending_statement(
     registry: Mapping[str, Institution],
     now: datetime,
 ) -> AutoIngestResult | None:
-    """Read the newest held Statement if it was never read, or waited for official figures. No request.
+    """Read every held Statement that could give more than it has. No request.
 
-    It is the document the outlook shows (`newest_statements`), so what is read is what is displayed."""
+    The newest is the document the outlook shows (`newest_statements`), so what is read is what is displayed; it is read
+    again while it waits for official figures. Any Statement is read again when the figures its earlier projections are
+    checked against have changed. Returns the newest document's result, or None when nothing was read."""
     newest = newest_statements(conn, registry).get(KEY)
-    if newest is None:
-        return None
-    vid = int(newest[0]["version_id"])
-    if latest_interpreter(conn, vid) == RBNZ_INTERPRETER_VERSION and not (
-        {r.code for r in load_rejections(conn, vid)} & _WAITING
-    ):
-        return None
-    return extract_statement(conn, vid, artifacts, registry, now)
+    newest_id = int(newest[0]["version_id"]) if newest else None
+    result = None
+    for row, inst in held_statements(conn, registry):
+        vid = int(row["version_id"])
+        if inst.key != KEY:
+            continue
+        waiting = vid == newest_id and (
+            latest_interpreter(conn, vid) != RBNZ_INTERPRETER_VERSION
+            or bool({r.code for r in load_rejections(conn, vid)} & _WAITING)
+        )
+        inputs = _track_inputs(conn, date.fromisoformat(row["published_on"]))
+        if waiting or not already_read(conn, vid, inputs):
+            outcome = extract_statement(conn, vid, artifacts, registry, now)
+            result = outcome if vid == newest_id else result
+    return result
 
 
 class _Page(HTMLParser):

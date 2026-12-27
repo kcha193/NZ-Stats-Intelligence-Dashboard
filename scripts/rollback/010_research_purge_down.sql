@@ -3,11 +3,17 @@
 -- hashes, redacted summaries keep their placeholders, and nothing can re-publish them because their text no longer
 -- exists. Run with: sqlite3 data/nzstats.db < scripts/rollback/010_research_purge_down.sql
 BEGIN IMMEDIATE;
--- Migration 015's triggers read purged_at, so its objects go first (15 is recorded as not applied).
+-- The triggers of migrations 015 and 018 read purged_at, so their objects go first (both are recorded as not applied).
+DROP TABLE IF EXISTS research_insight;
+DROP TABLE IF EXISTS research_insight_source;
+DROP TABLE IF EXISTS research_insight_run;
+DROP TABLE IF EXISTS research_vintage_point;
+DROP TABLE IF EXISTS research_vintage_track;
+DROP TABLE IF EXISTS research_vintage_read;
 DROP TABLE IF EXISTS research_table_rejection;
 DROP TABLE IF EXISTS research_table_forecast;
 DROP TABLE IF EXISTS research_table_extraction;
-DELETE FROM schema_version WHERE version = 15;
+DELETE FROM schema_version WHERE version IN (15, 18);
 DROP TRIGGER research_claim_not_purged;
 DROP TRIGGER research_summary_not_purged;
 DROP TRIGGER research_publication_not_purged;

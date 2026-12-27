@@ -13,7 +13,9 @@ const rewrites = [...toml.matchAll(/\[\[redirects\]\]\s+from = "([^"]+)"\s+to = 
   (m) => ({ from: m[1], to: m[2], status: Number(m[3]) }),
 );
 const spaFrom = new Set(rewrites.filter((r) => r.status === 200 && r.to === "/_pages/app-shell.html").map((r) => r.from));
-const routes = [...app.matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1]).filter((p) => p !== "*" && p !== "/"); // "/" is index.html itself
+// Pages the static build does not have at all, declared as `{!isStaticMode() && <Route ...>}`.
+const localOnly = [...app.matchAll(/!isStaticMode\(\) && <Route path="([^"]+)"/g)].map((m) => m[1]);
+const routes = [...app.matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1]).filter((p) => p !== "*" && p !== "/" && !localOnly.includes(p)); // "/" is index.html itself
 
 describe("netlify.toml routing", () => {
   it("serves the app for every route the router defines", () => {
@@ -22,6 +24,11 @@ describe("netlify.toml routing", () => {
       const wanted = route.includes("/:") ? route.replace(/\/:[^/]+$/, "/*") : route;
       expect(spaFrom, `${route} needs a rewrite to the app shell`).toContain(wanted);
     }
+  });
+
+  it("has no rewrite for a page that exists only on the local server", () => {
+    expect(localOnly).toEqual(["/forecasts"]);
+    for (const route of localOnly) expect(spaFrom).not.toContain(route);
   });
 
   it("has a rewrite for every page the build prerenders", () => {

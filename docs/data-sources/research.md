@@ -680,6 +680,18 @@ operation: [phase-4ae-bank-runbook.md](../phase-4ae-bank-runbook.md); design and
 - Rollback: delete the `bank_*` modules and routes; there is no migration to reverse. Registry edits were descriptive only
   (BNZ and Kiwibank landing URLs, cadence for ANZ, ASB and Westpac).
 
+## Forecast evaluation (Phase 4AV)
+
+`research/intelligence/` compares stored forecasts with stored results. It reads only, behind the same internal gate as the bank page, and serves
+`/api/internal/bank-intelligence/intelligence` to the local page `/forecasts`. Method, minimum samples and results:
+[phase-4av-forecast-intelligence.md](../phase-4av-forecast-intelligence.md).
+
+- **Earlier vintages.** A Reserve Bank Statement file also prints the projections of the Statement before it. They are read with the file, proven
+  against the Stats NZ figures of the earlier day, and stored in `research_vintage_*` (migration 018). A purge removes them with their document.
+- **AI readings.** `nzstats research insights` gives a loopback model the calculated sentences only. A sentence is left out unless every document
+  behind it may be read by a local model; one resting on several banks is always left out. Accepted text is stored with its documents, checked
+  again each time it is shown, and deleted when any of them is purged.
+
 ## Rollback
 
 Phase 3F: `sqlite3 data/nzstats.db < scripts/rollback/010_research_purge_down.sql` (purge records and the redaction

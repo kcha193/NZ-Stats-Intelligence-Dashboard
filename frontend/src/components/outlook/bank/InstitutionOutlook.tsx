@@ -119,10 +119,12 @@ function Coverage({ rows }: { rows: OutlookCoverage[] }) {
 /**
  * Official results beside each institution's current forecasts of exactly the same measure (Phase 4AU). Local only:
  * the hook asks for nothing on the public site or while internal analysis is off, and this then renders nothing.
+ * `indicator`: chosen by the page around it, which then has the only control.
  */
-export function InstitutionOutlook() {
+export function InstitutionOutlook({ indicator: chosen }: { indicator?: string } = {}) {
   const outlook = useInstitutionOutlook();
-  const [indicator, setIndicator] = useState("cpi_inflation");
+  const [own, setIndicator] = useState("cpi_inflation");
+  const indicator = chosen ?? own;
   if (outlook.isError) return <ErrorState error={outlook.error} onRetry={() => void outlook.refetch()} />;
   if (!outlook.data || outlook.data.coverage.length === 0) return null;
   const mine = outlook.data.measures.filter((m) => m.indicator === indicator);
@@ -135,7 +137,7 @@ export function InstitutionOutlook() {
           Only identical measures share a chart. The Reserve Bank and the Treasury are references and never count as a bank.
         </p>
       </div>
-      <Segmented label="Forecast measure" value={indicator} onChange={setIndicator} options={TABS} />
+      {!chosen && <Segmented label="Forecast measure" value={indicator} onChange={setIndicator} options={TABS} />}
       {mine.length === 0
         ? <p className="text-sm text-muted-foreground">No institution has a current, verified forecast of this indicator.</p>
         : mine.map((m) => <Measure key={m.key} m={m} />)}

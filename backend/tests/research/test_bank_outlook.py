@@ -7,12 +7,12 @@ from datetime import UTC, datetime
 import pytest
 
 from nzstats.research.bank_forecast import canonical_label, derive_adjustment
-from nzstats.research.bank_outlook import _MEASURES, bank_outlook
+from nzstats.research.bank_outlook import MEASURE_VIEWS, bank_outlook
 
 from .bank_support import nf, view_of
 
 NOW = datetime(2026, 12, 27, tzinfo=UTC)
-CHANGES = [m for m in _MEASURES if m.indicator in ("gdp", "cpi_inflation")]
+CHANGES = [m for m in MEASURE_VIEWS if m.indicator in ("gdp", "cpi_inflation")]
 
 
 def stated(m, unit, value, **kw):

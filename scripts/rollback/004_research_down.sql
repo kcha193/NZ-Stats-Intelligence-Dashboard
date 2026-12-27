@@ -1,7 +1,13 @@
--- Removes all research tables (migrations 004, 005 and, when present, 006 to 010, 014, 015). Nothing outside research_* references
+-- Removes all research tables (migrations 004, 005 and, when present, 006 to 010, 014, 015, 018). Nothing outside research_* references
 -- them, so the Stats NZ data, API and snapshot export are unaffected. Back up data/nzstats.db first: this deletes all
 -- stored research commentary. Run with: sqlite3 data/nzstats.db < scripts/rollback/004_research_down.sql
 BEGIN IMMEDIATE;
+DROP TABLE IF EXISTS research_insight;
+DROP TABLE IF EXISTS research_insight_source;
+DROP TABLE IF EXISTS research_insight_run;
+DROP TABLE IF EXISTS research_vintage_point;
+DROP TABLE IF EXISTS research_vintage_track;
+DROP TABLE IF EXISTS research_vintage_read;
 DROP TABLE IF EXISTS research_table_rejection;
 DROP TABLE IF EXISTS research_table_forecast;
 DROP TABLE IF EXISTS research_table_extraction;
@@ -25,5 +31,5 @@ DROP TABLE research_section;
 DROP TABLE research_document_version;
 DROP TABLE research_publication;
 DROP TABLE research_institution;
-DELETE FROM schema_version WHERE version IN (4, 5, 6, 7, 8, 9, 10, 14, 15);
+DELETE FROM schema_version WHERE version IN (4, 5, 6, 7, 8, 9, 10, 14, 15, 18);
 COMMIT;
