@@ -202,11 +202,13 @@ After the review of PR #75 (`tests/research/briefing/test_provenance.py` and `te
 | Backend, full suite and ruff | 8,171 passed |
 | Frontend unit tests, type check, build | 691 passed |
 | Dashboard browser tests | 234 passed, 6 skipped; synthetic research 18 passed, 3 skipped; public static build 321 passed, 84 skipped |
-| Copy of the owner's data: the earlier code, then this | Earlier briefing hidden and unaltered; one corrected briefing, shown; a second start wrote nothing |
-| The same copy: each of the 10 keys taken away in turn | The briefing was hidden each time |
-| Independent audit of that briefing | 31 of 31 facts, 0 wrong; 63 sentences with 103 numbers, 0 uncited |
+| Copy with both Reserve Bank vintages, last briefing written by the earlier code | That briefing hidden and unaltered; one corrected briefing, shown; a second build wrote nothing |
+| The same copy: each of the 19 keys taken away in turn | The briefing was hidden each time |
+| Independent audit of that briefing | 37 of 37 facts, 0 wrong; 71 sentences with 123 numbers, 0 uncited |
+| Copy of the owner's database as it is now | The same results: 10 keys, 31 of 31 facts, 63 sentences with 103 numbers |
 
-That copy holds 31 facts, with the earlier code as well; the 37 above came from a copy with more releases in it.
+The owner's database gives 31 facts and not 37 because its Statement file has not been read for the September projections yet (no vintage track is
+stored), so it states no revision. No real publication pair is unchanged today, so that sentence is proven on synthetic data only.
 
 Defects found and fixed on the way: a stored briefing ignored a later withdrawal; a cash rate outcome could reach the local model; a change of wording was
 reported as a revision; "0.1% before revision" after a fall read as no revision.
