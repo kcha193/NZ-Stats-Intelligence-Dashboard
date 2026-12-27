@@ -99,6 +99,63 @@ def test_the_reading_is_held_to_the_same_facts(interpretation, code):
     assert code in codes(GOOD, interpretation)
 
 
+RATE = Fact(
+    "c1", "revision", "ocr", "ocr:quarterly_average", "ref_x", "Example Central Bank",
+    "Example Central Bank lowered its forecast of the average Official Cash Rate for the June 2027 quarter from 3.10% to"
+    " 2.75% between 2 September 2026 and 9 December 2026.",
+    (Figure("3.10", "percent"), Figure("2.75", "percent")), ("2027-06", "2026-09-02", "2026-12-09"), "down", (1,),
+)  # fmt: skip
+UP = "The unemployment rate rose to 5.7% in the September 2026 quarter."
+
+
+def reading(statement, interpretation, *ids):
+    return check(Draft(fact_ids=list(ids), statement=statement, interpretation=interpretation), (*FACTS, RATE), NAMES)  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("statement", "interpretation", "ids"),
+    [
+        # The first is what the local model wrote on synthetic facts, in both spellings: higher unemployment is slack.
+        (UP, "This increase may suggest a tightening in the labour market.", ("o1",)),
+        (UP, "This increase may suggest a tightening in the labor market.", ("o1",)),
+        (UP, "This may point to a stronger labour market.", ("o1",)),
+        (GOOD, "This could suggest stronger price pressures than expected.", ("s1",)),
+        ("The GDP growth forecast was raised to 2.6%.", "This may suggest weaker economic activity.", ("r1",)),
+        ("The cash rate forecast was lowered to 2.75%.", "This may suggest tighter monetary policy.", ("c1",)),
+    ],
+)  # fmt: skip
+def test_a_reading_may_not_contradict_the_fact_it_reads(statement, interpretation, ids):
+    assert reading(statement, interpretation, *ids) == ("reading_contradicts_fact",)
+
+
+@pytest.mark.parametrize(
+    ("statement", "interpretation", "ids"),
+    [
+        (UP, "This may suggest a softer labour market.", ("o1",)),
+        (UP, "This could point to higher unemployment than people expected.", ("o1",)),
+        (
+            "The GDP growth forecast was raised to 2.6%, while the cash rate forecast was lowered to 2.75%.",
+            "These may suggest stronger economic activity alongside a lower interest rate path.",
+            ("r1", "c1"),
+        ),
+    ],
+)
+def test_a_reading_that_follows_from_its_facts_passes(statement, interpretation, ids):
+    assert reading(statement, interpretation, *ids) == ()
+
+
+def test_one_forecast_is_not_said_to_allow_another():
+    s = "The GDP growth forecast was raised to 2.6%, while the cash rate forecast was lowered to 2.75%."
+    r = "These could indicate stronger economic activity allowing for a lower interest rate path."
+    assert reading(s, r, "r1", "c1") == ("unsupported_cause",)
+
+
+def test_facts_about_simple_rules_are_not_offered_to_the_model():
+    """The local model read them as statements about professional forecasts, which they are not."""
+    rule = Fact("u1", "uncertainty", "gdp", "gdp:quarterly", None, None, "x", (), (), None, ())
+    assert permitted_facts((OFFICIAL, rule), {}) == (OFFICIAL,)
+
+
 def test_facts_must_be_cited_and_real():
     assert "no_fact" in codes(GOOD, ids=())
     assert "unknown_fact" in codes(GOOD, ids=("s1", "zz"))

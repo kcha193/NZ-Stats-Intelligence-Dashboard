@@ -73,7 +73,7 @@ def _raised(prompt):
     fact = next(line for line in prompt.splitlines() if line.startswith("[revision"))
     ids = [fact[1 : fact.index("]")]]
     return {"insights": [
-        {"fact_ids": ids, "statement": GOOD, "interpretation": "This may suggest inflation takes longer to ease."},
+        {"fact_ids": ids, "statement": GOOD, "interpretation": "This may suggest inflation stays higher for longer."},
         {"fact_ids": ids, "statement": GOOD.replace("2.4", "2.9"), "interpretation": "This may matter."},
     ]}  # fmt: skip
 

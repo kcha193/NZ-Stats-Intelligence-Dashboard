@@ -3,7 +3,7 @@
 The model gets sentences from `facts` and returns, for each point, the facts it used, a restatement and a reading. It
 calculates nothing. Every point is then checked without a model: each number, date, indicator, institution and direction
 must be in the facts it cites, in the same clause as its indicator; causes, predictions, advice and superlatives are
-refused; and the reading must be hedged. A point that fails is dropped and counted under a fixed code. Nobody is asked, and
+refused; and the reading must be hedged and must not contradict the fact it reads. A point that fails is dropped and counted under a fixed code. Nobody is asked, and
 nothing is corrected or retried into passing. The check is conservative: some true sentences are refused too.
 
 A model runs only from `nzstats research insights`, never when a page opens, and only on a loopback address. A source whose
@@ -31,8 +31,8 @@ from nzstats.research.local_model import JsonModel
 from nzstats.research.registry import Institution
 from nzstats.store.db import transaction
 
-PROMPT_VERSION = "insight-v1"
-CHECKER_VERSION = "insight-check-1"
+PROMPT_VERSION = "insight-v2"
+CHECKER_VERSION = "insight-check-2"
 MAX_FACTS = 16
 MAX_INSIGHTS = 5
 _MAX_CHARS = 320
@@ -45,6 +45,8 @@ Rules:
 - interpretation: one short sentence on what the fact may mean for the outlook. Use may, might, could or suggests. No numbers.
 - fact_ids: the ids of the facts you used.
 - Mention only indicators, institutions and dates that are in the facts you cite.
+- Higher unemployment means a weaker labour market; lower unemployment means a tighter one.
+- Use British spelling.
 - Never give a cause, a prediction, advice, or words such as record, sharp or significant.
 - Never calculate, compare sizes yourself, or explain why something happened.
 - Prefer facts about surprises, revisions and disagreement. If nothing is worth saying, return an empty list."""
@@ -76,13 +78,13 @@ class _Reply(BaseModel):
 _INDICATORS = {
     "cpi_inflation": r"inflation|cpi|consumer prices?|consumers price index|price pressures?|prices",
     "gdp": r"gdp|growth|economic activity|output|(?:the|an?) (?:\w+ )?economy",
-    "unemployment": r"unemployment|jobless\w*|labour market|employment|jobs",
+    "unemployment": r"unemployment|jobless\w*|labou?r market|employment|jobs",
     "ocr": r"ocr|cash rate|interest rates?|policy rate|monetary policy",
 }
 _UP = r"above|higher|up|rose|risen|rises?|rising|rais\w+|increas\w+|stronger|exceed\w*|faster|upward|upwards|lifted|gain\w*|accelerat\w+"
 _DOWN = r"below|lower|lowered|lowers|lowering|down|fell|fallen|falls?|falling|cut|cuts|decreas\w+|declin\w+|weaker|slower|slowed|downward|downwards|reduc\w+|drop\w*|eased|undershot"
 _NEGATION = r"not|never|no longer|without|neither|nor|\w+n't"
-_CAUSE = r"because|due to|caused?|causes|causing|driven|drove|drives|led to|leads? to|as a result|result(?:ed|ing) (?:in|from)|thanks to|owing to|on the back of|reflect\w*|explain\w*|attribut\w*|stem\w* from"
+_CAUSE = r"because|due to|caused?|causes|causing|driven|drove|drives|led to|leads? to|as a result|result(?:ed|ing) (?:in|from)|thanks to|owing to|on the back of|reflect\w*|explain\w*|attribut\w*|stem\w* from|allow\w*|enabl\w*|prompt\w*"
 _FUTURE = r"will|won't|going to|certain(?:ly)?|guarantee\w*|definitely|inevitabl\w+|must|is set to|are set to"
 _ADVICE = r"buy|sell|invest\w*|should|recommend\w*|traders?|markets?|bonds?|shares?|mortgage\w*|borrowers?|savers?"
 _SUPERLATIVE = r"records?|highest|lowest|unprecedented|sharp\w*|significant\w*|dramatic\w*|huge|massive|biggest|worst|best|first time|historic\w*|substantial\w*"
@@ -90,6 +92,13 @@ _QUANTITY = (
     r"two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|twenty|hundred|double[ds]?|doubling|twice|half|"
     r"halved|tripled?|third|quarters? of a|tenths?|fifth"
 )
+# What a reading may be about, and the words that give it a direction. A strong labour market is LOW unemployment.
+_SUBJECTS = {
+    ("cpi_inflation", 1): _INDICATORS["cpi_inflation"], ("gdp", 1): _INDICATORS["gdp"], ("ocr", 1): _INDICATORS["ocr"],
+    ("unemployment", 1): r"unemployment|jobless\w*", ("unemployment", -1): r"labou?r market|employment|jobs",
+}  # fmt: skip
+_READS_UP = r"strong\w*|firm\w*|higher|tight\w*|robust|resilient|persist\w*|stubborn\w*|sticky|elevated|faster|optimis\w*|restrictive|improv\w*|pick(?:s|ing|ed)? up|rising|increas\w+"
+_READS_DOWN = r"weak\w*|soft\w*|lower|loos\w*|slack\w*|cool\w*|eas(?:e|es|ed|ing|ier)|slow\w*|subdued|moderat\w*|pessimis\w*|accommodative|deteriorat\w*|falling|declin\w+|decreas\w+"
 _HEDGE = r"may|might|could|suggests?|consistent with|appears?|one reading"
 _MONTH = r"January|February|March|April|May|June|July|August|September|October|November|December"
 _MONTH_NUMBER = {m: i for i, m in enumerate(_MONTH.split("|"), 1)}
@@ -147,6 +156,24 @@ def _numbers(text: str, facts: Sequence[Fact]) -> set[str]:
     return codes
 
 
+def _reading_agrees(text: str, cited: Sequence[Fact]) -> bool:
+    """Every directional word in a reading fits the fact about the indicator it stands closest to."""
+    named = [(m.start(), m.end(), key) for key, p in _SUBJECTS.items()
+             for m in re.finditer(rf"\b(?:{p})(?!\w)", text, re.IGNORECASE)]  # fmt: skip
+    if not named:
+        return True
+    for sign, pattern in ((1, _READS_UP), (-1, _READS_DOWN)):
+        for m in re.finditer(rf"\b(?:{pattern})(?!\w)", text, re.IGNORECASE):
+            if re.match(r"(?:increas|decreas|declin)\w+", m[0], re.IGNORECASE) and re.search(r"\b(?:this|these|the)\s+$", text[: m.start()], re.IGNORECASE):  # fmt: skip
+                continue  # "this increase" names the move itself
+            start, end = m.span()
+            _, _, (indicator, polarity) = min(named, key=lambda n: max(n[0] - end, start - n[1]))
+            wanted = "up" if sign * polarity > 0 else "down"
+            if {f.direction for f in cited if f.indicator == indicator} - {wanted}:
+                return False
+    return True
+
+
 def check(draft: Draft, facts: Sequence[Fact], names: Sequence[str]) -> tuple[str, ...]:
     """Fixed codes for everything the facts do not support; empty when the point may be shown.
 
@@ -168,7 +195,7 @@ def check(draft: Draft, facts: Sequence[Fact], names: Sequence[str]) -> tuple[st
             codes.add("not_plain_text")
         for pattern, code in ((_CAUSE, "unsupported_cause"), (_FUTURE, "unsupported_prediction"), (_ADVICE, "advice"),
                               (_SUPERLATIVE, "unsupported_superlative")):  # fmt: skip
-            if _has(pattern, re.sub(r"\blabour market\b", " ", text, flags=re.IGNORECASE)):
+            if _has(pattern, re.sub(r"\blabou?r market\b", " ", text, flags=re.IGNORECASE)):
                 codes.add(code)
         for name in names:
             if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE) and not any(
@@ -183,6 +210,8 @@ def check(draft: Draft, facts: Sequence[Fact], names: Sequence[str]) -> tuple[st
         codes |= _clauses(rest, cited, strict=part == "statement")
         if part == "interpretation" and not _has(_HEDGE, text):
             codes.add("unhedged_interpretation")
+        if part == "interpretation" and not _reading_agrees(text, cited):
+            codes.add("reading_contradicts_fact")
     return tuple(sorted(codes))
 
 
@@ -232,6 +261,8 @@ def permitted_facts(facts: Sequence[Fact], registry: Mapping[str, Institution]) 
     """The facts a loopback model may read. A joint fact about banks is refused: every bank would have to permit it."""
 
     def allowed(f: Fact) -> bool:
+        if f.kind == "uncertainty":
+            return False  # about simple rules; the local model took them for statements about forecasters
         if f.institution is None:
             return True
         inst = registry.get(f.institution)
