@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from nzstats.research.intelligence.service import Analysis
 
 Kind = Literal[
-    "outcome", "official_revision", "surprise", "revision", "disagreement", "uncertainty", "gap"
+    "outcome", "official_revision", "surprise", "revision", "disagreement", "uncertainty"
 ]
 Way = Literal["up", "down"]
 _MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",

@@ -6,7 +6,7 @@ import { useChartTheme } from "@/charts/theme";
 import { Segmented } from "@/components/Segmented";
 import { formatCivilDate, monthLabel } from "@/lib/format";
 import { DataTable, NUM, ROW_HEAD, Section, TEXT, Thin } from "./Section";
-import { BASIS_LABELS, BUCKET_LABELS, RULE_LABELS, rate, signed, stat } from "./words";
+import { BASIS_LABELS, BUCKET_LABELS, RULE_LABELS, pValue, rate, signed, stat } from "./words";
 
 const AGAINST: { value: Against; label: string }[] = [{ value: "first", label: "Earliest figure" }, { value: "latest", label: "Latest figure" }];
 const SEGMENTS: Record<string, string> = {
@@ -30,7 +30,7 @@ function Metrics({ cells, m }: { cells: Cell[]; m: IntelMeasure }) {
             <td className={NUM}>{stat(c.rmse, m.decimals)}</td>
             <td className={NUM}>{stat(c.median_ae, m.decimals)}</td>
             <td className={NUM}>{c.direction_n ? `${c.direction_hits} of ${c.direction_n}` : "–"}</td>
-            <td className={NUM}>{share(rule?.mae_ratio ?? null)}{rule?.dm_p_value != null && <span className="block text-xs text-muted-foreground">p {rule.dm_p_value.toFixed(2)}</span>}</td>
+            <td className={NUM}>{share(rule?.mae_ratio ?? null)}{rule?.dm_p_value != null && <span className="block text-xs text-muted-foreground">p {pValue(rule.dm_p_value)}</span>}</td>
           </tr>
         );
       })}
@@ -50,6 +50,9 @@ function MeasureAccuracy({ data, m, against }: { data: Intelligence; m: IntelMea
   return (
     <article aria-label={`${m.title}: accuracy`} className="space-y-5 border-t pt-5">
       <h3 className="type-card">{m.title}</h3>
+      {m.indicator === "ocr" && (
+        <p className="max-w-[62ch] text-sm text-muted-foreground">The Reserve Bank sets this rate itself, so a small error in its own near-term figure is no sign of forecasting skill.</p>
+      )}
       {known.length > 0 && <Metrics cells={known} m={m} />}
       {known.length === 0 && (
         <Thin>
@@ -97,7 +100,7 @@ function MeasureAccuracy({ data, m, against }: { data: Intelligence; m: IntelMea
                   <td className={NUM}>{stat(r.mae, m.decimals)}{r.mae_low !== null && <span className="text-xs text-muted-foreground"> ({stat(r.mae_low, m.decimals)} to {stat(r.mae_high, m.decimals)})</span>}</td>
                   <td className={NUM}>{stat(r.median_ae, m.decimals)}</td>
                   <td className={NUM}>{stat(r.rmse, m.decimals)}</td>
-                  <td className={NUM}>{r.dm_p_value === null ? "–" : r.dm_p_value.toFixed(2)}</td>
+                  <td className={NUM}>{r.dm_p_value === null ? "–" : pValue(r.dm_p_value)}</td>
                 </tr>
               ))}
             </DataTable>

@@ -122,3 +122,12 @@ def test_a_missing_quarter_is_missing_and_not_filled(conn):
         o.latest(GDP, "2026-03") is None
         and "2026-03" not in o.known_before(GDP, date(2026, 10, 1)).points
     )
+
+
+def test_a_correction_captured_later_is_not_known_before_it(gdp):
+    """The same release read again in November with June changed: a forecast of October could not have seen that."""
+    corrected = {q: 0.5 for q in QUARTERS if q <= "2026-06"} | {"2026-06": 0.9}
+    store_release(gdp, GDP, "2026-06", date(2026, 9, 17), corrected, captured_on=date(2026, 11, 2))
+    o = Outcomes(gdp, NOW)
+    assert o.known_before(GDP, date(2026, 10, 15)).points["2026-06"] == Decimal("0.5")
+    assert o.first(GDP, "2026-06").value == Decimal("0.5")

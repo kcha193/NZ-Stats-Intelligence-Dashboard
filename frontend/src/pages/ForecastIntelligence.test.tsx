@@ -113,6 +113,16 @@ it("waits for the outlook, so that no section is pushed down after it has been r
   expect(await screen.findByRole("heading", { name: "Forecast revisions" })).toBeInTheDocument();
 });
 
+it("says that the Reserve Bank sets the cash rate it forecasts, and only there", async () => {
+  const rate = { ...THIN.measures[0], key: "ocr:quarterly_average", indicator: "ocr", title: "Official Cash Rate, quarterly average", decimals: 2 } as (typeof THIN.measures)[number];
+  mockApi({ "/api/capabilities": { internal_drafts: true }, [ROUTE]: { ...THIN, measures: [...THIN.measures, rate] }, "/api/internal/bank-intelligence/outlook": { measures: [], coverage: [] } });
+  renderWithProviders(<ForecastIntelligence />);
+  await screen.findByRole("heading", { name: "Forecast revisions" });
+  expect(screen.queryByText(/sets this rate itself/)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("radio", { name: "OCR" }));
+  expect(screen.getByText(/sets this rate itself/)).toBeInTheDocument();
+});
+
 it("asks for nothing while internal analysis is off, and says why the page is empty", async () => {
   const fetch = show(THIN, false);
   expect(await screen.findByText(/exists only on a local server with internal analysis switched on/)).toBeInTheDocument();

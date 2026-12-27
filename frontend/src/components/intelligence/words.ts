@@ -13,5 +13,7 @@ export const BASIS_LABELS: Record<ObservedBasis, string> = {
 };
 export const rate = (v: number, decimals: number) => `${formatNumber(v, { decimals })}%`;
 export const signed = (v: number, decimals: number) => formatNumber(v, { signed: true, decimals });
+/** A p-value is never shown as zero. */
+export const pValue = (p: number) => (p < 0.01 ? "<0.01" : p.toFixed(2));
 /** Statistics carry one more digit than the figures behind them. */
 export const stat = (v: number | null, decimals: number) => (v === null ? "–" : formatNumber(v, { decimals: decimals + 1 }));

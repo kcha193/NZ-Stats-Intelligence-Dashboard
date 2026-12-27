@@ -133,17 +133,18 @@ class Outcomes:
         return next((v.released_on for v in self._first.get(measure, []) if v.reference == quarter), None)  # fmt: skip
 
     def known_before(self, measure: str, day: date) -> Known | None:
-        """The official figures published strictly before `day`.
+        """The official figures published strictly before `day`, from the earliest copy held of the newest such release:
+        a copy captured again later may carry a correction nobody had seen on that day.
 
         With no vintage that old, the newest data are cut where the publication lag says they ended. The figures are then
         revised ones, and `basis` says so."""
         if measure == OCR:
             points = {q: v for q, v in self._rate.items() if quarter_end(q) < day}
             return Known(points, "as_published", max(points)) if points else None
-        held = self._latest.get(measure, [])
-        before = [v for v in held if v.released_on < day]
+        before = [v for v in self._first.get(measure, []) if v.released_on < day]
         if before and before[-1].points:
             return Known(before[-1].points, "as_published", max(before[-1].points))
+        held = self._latest.get(measure, [])
         if not held:
             return None
         last = _last_published(day, SPECS[measure].lag_days)
