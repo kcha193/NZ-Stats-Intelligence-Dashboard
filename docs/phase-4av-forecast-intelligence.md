@@ -24,7 +24,7 @@ Updated on 27 December and checked directly. A bundle backup was taken first (`d
 
 | Check | Result |
 |---|---|
-| Migration | 16 to 17, applied and recorded. Migration 018 of this phase applies when the merged version first opens the database |
+| Migration | 16 to 17, applied and recorded. Migration 018 of this phase applies when the merged version first opens the database, and the September projections are read from the stored file on the first opening without `--offline` |
 | Cash rate | 215 decisions and 35 quarterly averages |
 | Reserve Bank projections | 80 figures, equal to the copy verified in Phase 4AU |
 | Existing data | Integrity check passes; 136,308 observations and 56 ANZ figures unchanged |
