@@ -341,3 +341,12 @@ def test_the_cash_rate_needs_the_reserve_banks_permission_though_it_is_an_outcom
     assert permitted_facts((OFFICIAL, rate), {}) == (OFFICIAL,)
     assert permitted_facts((OFFICIAL, rate), load_registry()) == (OFFICIAL,)
     assert permitted_facts((OFFICIAL, rate), {"rbnz": OPEN["ref_x"]}) == (OFFICIAL, rate)
+    # An error against the cash rate holds the Bank's figure too, whoever made the forecast.
+    miss = Fact(
+        **(
+            rate.__dict__
+            | {"id": "s9", "kind": "surprise", "institution": "ref_x", "acquisitions": ()}
+        )
+    )
+    assert permitted_facts((miss,), OPEN | {"rbnz": load_registry()["rbnz"]}) == ()
+    assert permitted_facts((miss,), OPEN | {"rbnz": OPEN["ref_x"]}) == (miss,)

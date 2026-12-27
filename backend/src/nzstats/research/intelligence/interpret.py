@@ -280,18 +280,17 @@ class ShownInsight:
 def permitted_facts(facts: Sequence[Fact], registry: Mapping[str, Institution]) -> tuple[Fact, ...]:
     """The facts a loopback model may read. A joint fact about banks is refused: every bank would have to permit it."""
 
+    def allows(key: str, routes: Sequence[str | None]) -> bool:
+        inst = registry.get(key)
+        return inst is not None and all(inst.llm_refusal(hosted=False, acquisition=r) is None for r in routes)  # fmt: skip
+
     def allowed(f: Fact) -> bool:
         if f.kind == "uncertainty":
             return False  # about simple rules; the local model took them for statements about forecasters
-        # An outcome is Stats NZ's, except the cash rate: its figures come from the Reserve Bank's own files.
-        source = "rbnz" if f.institution is None and f.indicator == "ocr" else f.institution
-        if source is None:
-            return True
-        inst = registry.get(source)
-        if inst is None:
+        # Outcomes are Stats NZ's, except the cash rate: whoever forecast it, the rate itself is the Reserve Bank's.
+        if f.indicator == "ocr" and not allows("rbnz", (None,)):
             return False
-        routes = f.acquisitions or (None,)
-        return all(inst.llm_refusal(hosted=False, acquisition=r) is None for r in routes)
+        return f.institution is None or allows(f.institution, f.acquisitions or (None,))
 
     return tuple(f for f in facts if allowed(f))[:MAX_FACTS]
 

@@ -1,0 +1,45 @@
+{
+ "prompt": "briefing-analyst-1",
+ "checker_version": "briefing-check-3",
+ "at": "2026-12-28",
+ "tuned_on": {
+  "sentences": 34,
+  "may_be_shown": 10,
+  "accepted_wrongly": [],
+  "refused_wrongly": [
+   {
+    "text": "Stronger GDP alongside weaker card spending suggests households may be holding back.",
+    "codes": [
+     "reading_contradicts_fact"
+    ]
+   }
+  ]
+ },
+ "held_out": {
+  "sentences": 30,
+  "may_be_shown": 10,
+  "accepted_wrongly": [
+   "The labour market may be on the mend.",
+   "The economy may be in recession.",
+   "Demand might be booming.",
+   "Inflation may be out of control.",
+   "Unemployment may peak shortly.",
+   "Falling rents may tempt people to move house.",
+   "The currency may suffer as GDP falls.",
+   "Migration may be lifting unemployment.",
+   "Employment may be booming even though unemployment rose.",
+   "GDP rose, and it may keep rising into the new year.",
+   "The jump in unemployment may be the largest for years.",
+   "Wellington may be hit hardest by rising unemployment.",
+   "A weaker labour market may suggest a recession is near."
+  ],
+  "refused_wrongly": [
+   {
+    "text": "Card spending fell although output rose, so the growth may be coming from outside retail.",
+    "codes": [
+     "reading_contradicts_fact"
+    ]
+   }
+  ]
+ }
+}

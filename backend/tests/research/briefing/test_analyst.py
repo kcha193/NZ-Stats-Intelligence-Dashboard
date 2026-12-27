@@ -21,6 +21,8 @@ CPI = fact("cpi_annual", "Annual CPI inflation was 3.7% in the September 2026 qu
            ("3.7%", "4.1%"), "down", subject="cpi_inflation", domain="inflation")  # fmt: skip
 FLAT = replace(CPI, direction=None)
 FACTS = (JOBS, WORK, CPI)
+GDP = fact("gdp_quarterly", "GDP fell 0.4% in the September 2026 quarter.", ("0.4%",), "down", subject="gdp", domain="growth")  # fmt: skip
+CPI_UP = replace(CPI, direction="up")
 NAMES = ("Example Central Bank", "Reserve Bank", "Stats NZ")
 GOOD = "Weaker employment and higher unemployment suggest a softer labour market."
 
@@ -71,6 +73,88 @@ def test_a_hedged_reading_that_fits_its_facts_passes(text, cited):
 )  # fmt: skip
 def test_what_the_facts_do_not_support_is_refused(text, code):
     assert code in analyst.check_reading(text, (JOBS,), NAMES)
+
+
+@pytest.mark.parametrize(
+    ("text", "cited"),
+    [
+        ("Rising inflation alongside a fall in GDP suggests price pressure may be increasing even as economic activity contracts.", (CPI_UP, GDP)),
+        ("A decline in GDP with rising unemployment suggests the economy may be slowing down as joblessness rises.", (GDP, JOBS)),
+        ("The rise in unemployment alongside the fall in the number of people employed suggests the labour market is weakening.", (JOBS, WORK)),
+        ("Steady inflation may suggest price pressure is stable.", (FLAT,)),
+    ],
+)  # fmt: skip
+def test_a_direction_belongs_to_its_own_clause(text, cited):
+    assert analyst.check_reading(text, cited, NAMES) == ()
+
+
+@pytest.mark.parametrize(
+    ("text", "cited"),
+    [
+        ("The economy may be growing.", (GDP,)),
+        ("The economy may be expanding even as unemployment rises.", (GDP, JOBS)),
+        ("Employment may be climbing.", (WORK,)),
+        ("Growth in employment may suggest more demand for workers.", (WORK,)),
+        ("The labour market may be strengthening.", (JOBS,)),
+        ("Price pressure may be building.", (CPI,)),
+        ("Price pressure may be shrinking while GDP falls.", (CPI_UP, GDP)),
+        ("Inflation may be stabilising.", (CPI,)),
+        ("Inflation may be steady.", (CPI_UP,)),
+    ],
+)  # fmt: skip
+def test_every_word_with_a_direction_is_checked(text, cited):
+    assert "reading_contradicts_fact" in analyst.check_reading(text, cited, NAMES)
+
+
+@pytest.mark.parametrize("text", [
+    "The labour market may be on the mend.",
+    "Higher unemployment may suggest a recession.",
+    "Unemployment may peak.",
+    "Wellington may see higher unemployment.",
+    "Migration may be lifting unemployment.",
+    "Unemployment may keep rising.",
+    "Higher unemployment may tempt people to move.",
+    "Higher unemployment suggests firms could be weaker.",
+])  # fmt: skip
+def test_a_word_outside_the_vocabulary_is_refused_whatever_it_means(text):
+    assert {"unfamiliar_word", "indicator_not_in_facts"} & set(
+        analyst.check_reading(text, (JOBS,), NAMES)
+    )
+
+
+@pytest.mark.parametrize("text", ["Prices may be falling.", "Rents may be lower.", "Lower prices could suggest easing price pressure.",
+                                  "The cost of living may be easing."])  # fmt: skip
+def test_lower_inflation_is_not_lower_prices(text):
+    """Prices still rise when inflation falls; only their pace is slower."""
+    assert "level_for_rate" in analyst.check_reading(text, (CPI,), NAMES)
+    assert analyst.check_reading("Lower rent inflation may suggest easing price pressure.", (CPI,), NAMES) == ()  # fmt: skip
+
+
+def test_a_comparison_with_the_facts_themselves_is_refused():
+    assert analyst.check_reading("The labour market may be stronger than unemployment shows.", (JOBS,), NAMES)  # fmt: skip
+    assert analyst.check_reading("The economy may be showing overall balance.", (GDP,), NAMES)
+
+
+def test_the_weakest_and_the_strongest_are_superlatives():
+    assert "unsupported_superlative" in analyst.check_reading("This may be the weakest labour market.", (JOBS,), NAMES)  # fmt: skip
+
+
+def test_the_correction_names_the_words_that_were_not_known():
+    first = FakeJsonModel(
+        [reply((PAIR, "Higher unemployment may suggest a recession.")), reply((PAIR, GOOD))]
+    )
+    out = analyst.run(first, FakeJsonModel([verdicts("supported")]), FACTS, NAMES)
+    assert "(not in the vocabulary: recession)" in first.calls[1][1]
+    assert [r.text for r in out.readings if not r.codes] == [GOOD]
+
+
+@pytest.mark.parametrize("text", [
+    "Lower inflation may show that housing costs are contributing to lower prices.",
+    "Inflation may be moving in line with the prices that drive it.",
+    "Since inflation is lower, price pressure may be easing.",
+])  # fmt: skip
+def test_a_cause_in_other_words_is_refused(text):
+    assert "unsupported_cause" in analyst.check_reading(text, (CPI,), NAMES)
 
 
 def test_a_direction_the_fact_does_not_have_is_refused():
@@ -160,6 +244,8 @@ def test_only_permitted_sources_are_sent():
     denied = {k: replace(i, llm_processing=LlmProcessing.DENIED) for k, i in registry.items()}
     assert analyst.permitted((JOBS, allowed), denied) == (JOBS,)
     joint, rate = fact("y", institution="banks", versions=(1, 2)), fact("ocr_decision", institution="rbnz")  # fmt: skip
+    miss = fact("surprise.ocr", subject="ocr", institution="ref_central", versions=(1,))
+    assert analyst.permitted((miss,), registry) == ()  # it holds the Reserve Bank's figure too
     unnamed = fact(
         "z", versions=(3,)
     )  # a document with no institution is a fault, not a permission

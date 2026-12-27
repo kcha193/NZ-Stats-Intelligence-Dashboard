@@ -1,0 +1,127 @@
+# Phase 5A: the economic briefing (28 December 2026)
+
+Branch `feat/phase-5a-economic-briefing` from main `591962a`. Plan:
+[2026-12-27-phase-5a-economic-briefing.md](superpowers/plans/2026-12-27-phase-5a-economic-briefing.md).
+
+**Verdict: CONDITIONAL GO for local, internal use.** Opening the dashboard now writes, checks and stores a briefing with no approval step. It is
+complete without a language model. What it can say about forecasts is still limited by two Reserve Bank vintages and no comparable bank forecast.
+
+| Claim | Status |
+|---|---|
+| Every number in the briefing is right | **Verified** on a copy of the owner's data: @@AUDIT@@ |
+| The deterministic briefing is useful with no model | **Built and tested.** Every section but "Reading them together" is calculated |
+| AI readings of real figures | @@REAL@@ |
+| AI readings are always right | **No.** See [the benchmark](#ai-readings-and-their-benchmark) |
+| Bank consensus, house prices, mortgage rates, deposit rates, arrears | **Not held.** The page says so |
+
+## What it does
+
+`/briefing`, on the local server only. In order: the three to five things that matter most, what changed, the readings of a local model (if any),
+each area of the economy, forecasts and surprises, retail banking, coming releases, a look back over any period, and the method.
+
+```text
+Stats NZ vintages ─ signals/ ──────────┐
+Cash rate decisions ───────────────────┼─ facts ─ reconcile ─ snapshot ─ sentences ─ check ─ stored briefing ─ /briefing
+Forecast errors, revisions, surprises ─┘  (second read of   (hashed,    (fixed       (every     (never         ▲
+  (Phase 4AV, reused as it is)             the database)     as-of)      wording)     number)    changed)       │
+                                                                 └─ permitted facts only ─ local model ─ fixed check ─ verifier
+```
+
+- `nzstats/signals/`: 22 official indicators, measured from stored vintages. It imports no research code.
+- `research/briefing/`: facts, snapshot, sentences, checks, the banking section, storage, the model step and the routes.
+- Migration 019: briefings, their sources, the last check and the model's runs. Triggers refuse a change to a stored briefing.
+- No new dependency, scheduler, approval, queue or hosted model.
+
+**On opening.** The stored briefing is shown at once. The on-open check looks for new Stats NZ releases as before, and as its last step builds a
+briefing from what is now stored. If nothing it states has changed, nothing is written: the page says "Checked again … nothing it states has
+changed". The page also asks for that comparison itself, so it works offline. "Check for updates" runs the same steps. If a build fails, the last
+briefing stays, with its date and a warning. Releases Stats NZ has published that are not stored here yet are named.
+
+**History.** A briefing is identified by a hash of its facts and gaps, so a passing day makes no new one and a changed figure always does. Each
+keeps its snapshot, as-of time, template version, checks and model run. Any earlier one can be opened as it was written. The look back
+covers a week, a month, a quarter, a year or chosen dates, from the first release held.
+
+**Withdrawal.** A stored briefing is shown only while every forecast in it may still be shown: by the source's registry entry, and by
+the owner's file, including a withdrawal made later. Purging a source empties the briefings that used it.
+
+## How a movement is judged
+
+| Question | Rule |
+|---|---|
+| How large is a move? | Its distance from the indicator's median move, ranked against its own moves of the past 20 years. **Large** from the 90th percentile, **moderate** from the 70th |
+| Too little history? | Under 20 earlier moves it is not ranked, and the page says so. Seasonal or short series are never ranked |
+| Is the level unusual? | The highest or lowest for at least two years (five to count as notable), or inflation outside one to three percent |
+| Which figures can lead? | Editorial relevance 1 (GDP, CPI, unemployment, core card spending, net migration, the cash rate). Notable ones first, then those published in the last 100 days; relevance 2 only to reach three. One for each area, five at most |
+| Volatile parts (petrol, food, electricity) | Relevance 3: never lead, whatever their size |
+
+The size of a move compares an indicator with itself. It is not statistical significance, and survey figures also carry sampling error. A robust z
+(median absolute deviation) is stored beside it. There is no overall score. The thresholds are conventions, not estimates: they are in
+`signals/measure.py` and `briefing/compose.py`.
+
+Point in time: a signal for a day uses only releases published by then, in the copy held then. A copy saved only later is used and marked.
+
+## Checks
+
+1. Each figure is read a second time from the database. One that differs is removed with every sentence that cites it.
+2. Each sentence may contain only numbers and dates printed by the facts it cites.
+3. Banking statements carry one of four labels. Mechanisms cite a source; implications and speculation must be conditional and hold no figure.
+4. A model's sentence must pass a fixed check: no number, cause, prediction, advice, institution or topic outside its facts; hedged; and every direction
+   must fit every cited fact. A refused sentence gets one correction. A second model call can only remove. The fixed check runs again on every display.
+
+`benchmarks/briefing/audit.py` is a second opinion: it recalculates the newest briefing with its own SQL and shares no code with the above.
+@@AUDITLONG@@
+
+## AI readings and their benchmark
+
+@@BENCH@@
+
+## What may reach a model
+
+Official Stats NZ figures (CC BY 4.0) only: 16 of today's 37 facts. The Reserve Bank, the Treasury and every bank are denied in the registry, and the cash
+rate counts as the Reserve Bank's. A hosted model is refused in code. This phase also closed a gap from Phase 4AV, whose model step would have read cash
+rate outcomes as if they were Stats NZ's.
+
+## An example, from official figures
+
+Written from the owner's data on 28 December 2026. Forecast figures are left out of this document.
+
+> **Official Cash Rate raised to 3.00%.** The Reserve Bank raised the Official Cash Rate by 25 basis points to 3.00% on 9 December 2026.
+> **Unemployment rate rose to 5.7%.** Up from 5.6% in the June 2026 quarter. That is the highest since the September 2015 quarter.
+> **Annual CPI inflation fell to 3.7%.** Down from 4.1%. That is above the Reserve Bank's target range of one to three percent.
+> **Core retail card spending fell 1.8% over three months.** The same comparison a month earlier showed a fall of 1.4%.
+> **Net migration gain of 22,501 in a year.** Up from 10,200 a year earlier. The earlier figure was a gain of 10,544 before revision.
+
+Retail banking, credit environment:
+
+> *Verified facts.* Unemployment rate rose to 5.7%. Underutilisation rate held at 13.8%. Wage inflation rose to 2.1%. CPI inflation fell to 3.7%.
+> *How it tends to work.* Losing the ability to pay is the usual way into mortgage arrears, and arrears are more likely where unemployment is higher.
+> The evidence cited is Australian.
+> *What could follow, if it does.* If unemployment keeps rising, more borrowers could miss repayments, and credit losses could follow with a delay.
+> *Speculative.* With prices rising faster than wage rates, budgets could tighten even for households in work.
+
+## Limits
+
+- Forecasts: two Reserve Bank vintages, eight scored forecasts, no comparable bank forecast. No accuracy, ranking or consensus is stated.
+- Dates of the Reserve Bank's decisions are not held, so "What comes next" lists Stats NZ releases only.
+- No house prices, mortgage or deposit rates, lending or arrears. The banking section reasons from the economy, never about a bank.
+- The mechanisms cite the Reserve Bank of Australia, the New Zealand Treasury and Motu. The Reserve Bank of New Zealand's own pages were not read:
+  its robots.txt names AI agents.
+- Look back starts with the first release held, and older vintages are thin.
+- The fixed check reads words, not meaning. It refuses some fair sentences and can miss an unfair one.
+
+## Verification
+
+@@TESTS@@
+
+## Next: Phase 5B, econometrics
+
+In order of what the data can support:
+
+1. **More vintages.** Older Statement files from the owner, starting with September 2026. Eight scored quarters at one horizon unlock the first averages.
+2. **Nowcasts of GDP and CPI** by bridge equations from monthly cards, migration and selected prices, tested only on vintages held at the time, against a
+   random walk and the last forecast.
+3. **Uncertainty.** Empirical error bands by horizon once the sample allows; until then, none.
+4. **Reaction and pass-through.** A small policy rule and cash rate to mortgage rate pass-through (error correction), once mortgage and deposit rates are held.
+5. **Scenarios.** A small Bayesian VAR with stated priors, labelled as conditional, never as a forecast of a decision.
+
+Each needs a pre-stated test, a benchmark to beat and a minimum sample before any result is shown.

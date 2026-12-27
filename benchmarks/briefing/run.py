@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from cases import CASES, GOLD
+from cases import CASES, GOLD, SECOND, THIRD
 from nzstats.config import load_settings
 from nzstats.research.briefing import analyst, store
 from nzstats.research.briefing.builder import local_models, stated_now
@@ -64,10 +64,10 @@ class _Memory:
         self._stop.set()
 
 
-def checker(names: Sequence[str]) -> dict[str, Any]:
-    wrong = [(text, ok, analyst.check_reading(text, cited, names)) for text, cited, ok in GOLD]
+def checker(labelled: Sequence[tuple[str, tuple[BriefFact, ...], bool]], names: Sequence[str]) -> dict[str, Any]:
+    wrong = [(text, ok, analyst.check_reading(text, cited, names)) for text, cited, ok in labelled]
     return {
-        "sentences": len(GOLD), "may_be_shown": sum(ok for _, _, ok in GOLD),
+        "sentences": len(labelled), "may_be_shown": sum(ok for _, _, ok in labelled),
         "accepted_wrongly": [t for t, ok, codes in wrong if not ok and not codes],
         "refused_wrongly": [{"text": t, "codes": list(codes)} for t, ok, codes in wrong if ok and codes],
     }  # fmt: skip
@@ -115,7 +115,7 @@ def main() -> int:
     names = analyst.names(registry)
     report: dict[str, Any] = {"prompt": analyst.PROMPT_VERSION, "checker_version": analyst.CHECKER_VERSION, "at": time.strftime("%F")}
     if args.checker:
-        report["checker"] = checker(names)
+        report["checker"] = checker((*GOLD, *SECOND, *THIRD), names)
     if args.live or args.real:
         state, models = local_models()
         if models is None:
