@@ -29,6 +29,7 @@ class Stored:
     snapshot: Snapshot
     content: Content
     unreconciled: int
+    template_version: str
 
 
 @dataclass(frozen=True)
@@ -130,7 +131,7 @@ def _read(
     if not _permitted(conn, row["id"], registry):
         return None
     held = snapshot.from_json(row["snapshot"])
-    return Stored(row["id"], row["as_of"], row["created_at"], row["previous_id"], held, compose.from_json(row["content"]), row["unreconciled"])  # fmt: skip
+    return Stored(row["id"], row["as_of"], row["created_at"], row["previous_id"], held, compose.from_json(row["content"]), row["unreconciled"], row["template_version"])  # fmt: skip
 
 
 def load(conn: sqlite3.Connection, registry: Mapping[str, Institution], briefing_id: int | None = None) -> Stored | None:  # fmt: skip

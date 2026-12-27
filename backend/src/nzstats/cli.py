@@ -491,6 +491,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         loopback = args.host in ("127.0.0.1", "::1", "localhost")
         mode = "off" if args.offline else args.refresh.replace("-", "_")
         from nzstats.pipeline.refresh import RefreshCoordinator
+        from nzstats.research.briefing.builder import BriefingBuilder
         from nzstats.research.drafts_api import (
             draft_bind_refusal,
             internal_drafts_router,
@@ -518,16 +519,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         if refusal is not None:  # before the app, the database or the scheduler exist
             print(refusal, file=sys.stderr)
             return 2
+        # The briefing is written last, from whatever the check has just stored, and only where it can be read.
+        briefing = BriefingBuilder(settings) if args.internal_drafts else None
+        extras = [reserve_bank_source(settings), *([briefing.source] if briefing else [])]
         uvicorn.run(
             create_app(
                 settings,
                 collection_mode=mode,
-                refresh=RefreshCoordinator(settings, extras=[reserve_bank_source(settings)])
-                if mode == "on_open"
-                else None,
+                refresh=RefreshCoordinator(settings, extras=extras) if mode == "on_open" else None,
                 routers=[research_router()]
                 + ([private_research_router(enabled=True)] if args.private_research else [])
-                + ([internal_drafts_router(enabled=True)] if args.internal_drafts else []),
+                + (
+                    [internal_drafts_router(enabled=True, briefing=briefing)]
+                    if args.internal_drafts
+                    else []
+                ),
                 record_ops=True,
                 # Unauthenticated, and it names the process, backups and errors: loopback binds only, unless opted in.
                 ops_status_enabled=loopback or os.environ.get("NZSTATS_OPS_STATUS") == "1",

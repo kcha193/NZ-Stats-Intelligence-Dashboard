@@ -88,7 +88,8 @@ class BriefingBuilder:
         return self._reader is not None and self._reader.is_alive()
 
     def building(self) -> bool:
-        return self._build.locked()
+        """Also true between a request and the first step of its thread, so a page that asks again keeps waiting."""
+        return self._build.locked() or (self._worker is not None and self._worker.is_alive())
 
     def join(self, timeout: float | None = None) -> None:
         for thread in (self._worker, self._reader):
@@ -117,7 +118,7 @@ class BriefingBuilder:
     def start(self) -> None:
         """The same, in the background. Used by the page, which never waits."""
         with self._state:
-            if self.building() or (self._worker is not None and self._worker.is_alive()):
+            if self.building():
                 return
             self._worker = threading.Thread(target=self._work, name="briefing", daemon=True)
             self._worker.start()

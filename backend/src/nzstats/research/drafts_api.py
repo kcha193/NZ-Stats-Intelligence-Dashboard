@@ -28,6 +28,8 @@ from nzstats.research.api import _is_loopback
 from nzstats.research.assessment import PRESENTATION_VERIFIER, SCHEMA_VERSION, assess
 from nzstats.research.bank_api import bank_router
 from nzstats.research.banks import ADAPTERS, BankAdapter
+from nzstats.research.briefing.api import briefing_router
+from nzstats.research.briefing.builder import BriefingBuilder
 from nzstats.research.drafts import (
     ALLOWLIST_FILE,
     ClaimStatus,
@@ -280,9 +282,10 @@ def internal_drafts_router(
     enabled: bool = False,
     registry: RegistryLoader | None = None,
     bank_adapters: Mapping[str, BankAdapter] = ADAPTERS,
+    briefing: BriefingBuilder | None = None,
 ) -> APIRouter:
     """The draft routes; off unless `enabled` (the CLI passes `--internal-drafts`). The bank-intelligence routes
-    (Phase 4AE) are mounted here and nowhere else, behind this same gate."""
+    (Phase 4AE) and the economic briefing (Phase 5A) are mounted here and nowhere else, behind this same gate."""
     load = registry or load_registry
     router = APIRouter()
 
@@ -292,6 +295,7 @@ def internal_drafts_router(
         _refuse_unless_local_dashboard(request)
 
     router.include_router(bank_router(gate=gate, load=load, adapters=bank_adapters))
+    router.include_router(briefing_router(gate=gate, load=load, builder=briefing))
 
     def read(request: Request, c: sqlite3.Connection) -> DraftFeedOut:
         path = request.app.state.settings.db_path.parent / ALLOWLIST_FILE

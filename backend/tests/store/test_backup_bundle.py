@@ -274,6 +274,11 @@ def test_an_older_schema_set_restores_and_asks_for_a_migrate(tmp_path) -> None:
         "ocr_quarter",
         "ocr_decision",
         "ocr_snapshot",
+        "research_briefing_reading",
+        "research_briefing_reading_run",
+        "research_briefing_check",
+        "research_briefing_source",
+        "research_briefing",
         "research_insight",
         "research_insight_source",
         "research_insight_run",
@@ -292,7 +297,7 @@ def test_an_older_schema_set_restores_and_asks_for_a_migrate(tmp_path) -> None:
         ).fetchone()
         is not None
     )
-    assert migrate(copy) == 18
+    assert migrate(copy) == 19
     copy.close()
     assert verify_backup(tmp_path / "restored" / "nzstats.db").ok
 

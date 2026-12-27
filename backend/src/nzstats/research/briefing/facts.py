@@ -11,13 +11,14 @@ cash rate, or a forecast revision or surprise at least as large as the series' u
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
 from nzstats.clock import AKL, from_utc_iso
+from nzstats.ocr.source import SnapshotDecision
 from nzstats.ocr.store import current_ocr
 from nzstats.research.briefing.words import first_up, month_words, people
 from nzstats.research.intelligence.facts import _NOUN as FORECAST_NOUN
@@ -32,7 +33,13 @@ from nzstats.research.intelligence.facts import (
 from nzstats.research.intelligence.measures import SPECS, quarter_at, quarter_index
 from nzstats.research.intelligence.revisions import material_threshold
 from nzstats.research.intelligence.service import Analysis
-from nzstats.signals.engine import Contribution, Signal, signals_at, top_contribution
+from nzstats.signals.engine import (
+    Contribution,
+    Signal,
+    signals_at,
+    signals_between,
+    top_contribution,
+)
 from nzstats.signals.measure import LARGE
 
 Status = Literal["observed", "revised", "decision", "forecast", "comparison"]
@@ -241,17 +248,13 @@ def _bp(change: Decimal) -> str:
     return str(abs(int(change * 100)))
 
 
-def _rate_facts(conn: sqlite3.Connection, day: date) -> list[BriefFact]:
-    """The cash rate and the last decision, from decisions announced by `day`. The Reserve Bank's content."""
-    held = current_ocr(conn)
-    known = [d for d in held.decisions if d.announced_on <= day] if held else []
-    if held is None or len(known) < 2:
-        return []
+def _decision_fact(known: Sequence[SnapshotDecision], snapshot_id: int) -> BriefFact:
+    """The last of `known`, which are at least two decisions in order."""
     last, before = known[-1], known[-2]
     change = last.rate - before.rate
     on = day_words(last.announced_on)
     source = Source("Reserve Bank of New Zealand", "Official Cash Rate decisions", last.announced_on.isoformat(), "/ocr",
-                    f"cash rate snapshot {held.snapshot_id}")  # fmt: skip
+                    f"cash rate snapshot {snapshot_id}")  # fmt: skip
     verb = "raised" if change > 0 else "lowered"
     if change:
         text = f"The Reserve Bank {verb} the Official Cash Rate by {_bp(change)} basis points to {last.rate:.2f}% on {on}."
@@ -262,14 +265,23 @@ def _rate_facts(conn: sqlite3.Connection, day: date) -> list[BriefFact]:
     else:
         text = f"The Reserve Bank left the Official Cash Rate at {last.rate:.2f}% on {on}."
         shown, headline = [f"{last.rate:.2f}%"], f"Official Cash Rate held at {last.rate:.2f}%"
-    decision = BriefFact(
+    return BriefFact(
         "ocr_decision", "policy", "ocr", "decision", headline, text,
         (Figure(f"{last.rate:.2f}", "percent"), *((Figure(_bp(change), "count"),) if change else ())), tuple(shown),
         (last.announced_on.isoformat(),), _way(change), 1, bool(change), 100.0 if change else 0.0, RESERVE_BANK, source,
-        signal={"snapshot_id": held.snapshot_id, "rate": f"{last.rate:.2f}", "announced_on": last.announced_on.isoformat(),
+        signal={"snapshot_id": snapshot_id, "rate": f"{last.rate:.2f}", "announced_on": last.announced_on.isoformat(),
                 "decisions": [[d.announced_on.isoformat(), f"{d.rate:.2f}"] for d in known[-8:]]},
     )  # fmt: skip
-    out = [decision]
+
+
+def _rate_facts(conn: sqlite3.Connection, day: date) -> list[BriefFact]:
+    """The cash rate and the last decision, from decisions announced by `day`. The Reserve Bank's content."""
+    held = current_ocr(conn)
+    known = [d for d in held.decisions if d.announced_on <= day] if held else []
+    if held is None or len(known) < 2:
+        return []
+    last = known[-1]
+    out = [_decision_fact(known, held.snapshot_id)]
     year_ago = date(day.year - 1, day.month, min(day.day, 28))
     then = next((d for d in reversed(known) if d.announced_on <= year_ago), None)
     if then is not None and then is not last:
@@ -279,7 +291,7 @@ def _rate_facts(conn: sqlite3.Connection, day: date) -> list[BriefFact]:
             "ocr_year", "policy", "ocr", "observed", f"Cash rate {words} a year earlier",
             f"At {last.rate:.2f}%, the rate is {words} {then.rate:.2f}% a year earlier.",
             (Figure(f"{last.rate:.2f}", "percent"), Figure(f"{then.rate:.2f}", "percent")), (f"{last.rate:.2f}%", f"{then.rate:.2f}%"),
-            (last.announced_on.isoformat(),), _way(moved), 2, False, 0.0, RESERVE_BANK, source,
+            (last.announced_on.isoformat(),), _way(moved), 2, False, 0.0, RESERVE_BANK, out[0].source,
             signal={"snapshot_id": held.snapshot_id, "year_ago": then.announced_on.isoformat()},
         ))  # fmt: skip
     return out
@@ -363,6 +375,17 @@ def collect_facts(conn: sqlite3.Connection, as_of: datetime, analysis: Analysis 
     if analysis is not None:
         out += _forecast_facts(analysis) + _projection_facts(analysis)
     return tuple(out)
+
+
+def developments(conn: sqlite3.Connection, start: datetime, end: datetime) -> tuple[BriefFact, ...]:
+    """What every release and cash rate decision after `start` and by `end` said on its day, newest first."""
+    out = [_signal_fact(s) for s in signals_between(conn, start, end)]
+    held = current_ocr(conn)
+    if held:
+        first, last = start.astimezone(AKL).date(), end.astimezone(AKL).date()
+        out += [_decision_fact(held.decisions[: i + 1], held.snapshot_id) for i, d in enumerate(held.decisions)
+                if i and first < d.announced_on <= last]  # fmt: skip
+    return tuple(sorted(out, key=published_day, reverse=True))
 
 
 def published_day(f: BriefFact) -> date:
