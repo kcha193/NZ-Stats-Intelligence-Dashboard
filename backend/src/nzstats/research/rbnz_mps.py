@@ -21,7 +21,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from urllib.parse import urlsplit
 
+from nzstats.ocr.source import HOST
 from nzstats.research.table_forecast import TableForecast
 from nzstats.research.table_grid import Rejection
 from nzstats.research.xlsx_anchor import (
@@ -37,11 +39,18 @@ from nzstats.research.xlsx_cells import WorkbookCells, XSheet, serial_date
 RBNZ_INTERPRETER_VERSION = "xlsx-rbnz-1"
 PUBLISHER_NAMES = ("Reserve Bank of New Zealand", "Reserve Bank", "RBNZ")
 OCR_LABEL = "Official Cash Rate, quarterly average"
+FILES_PREFIX = "/-/media/project/sites/rbnz/files/publications/monetary-policy-statements/"
 _TITLE = re.compile(r"Monetary Policy Statement - ([A-Z][a-z]+) (\d{4})")
 _MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
            "November", "December")  # fmt: skip
 _NAME, _ADJUSTMENT, _UNIT, _IDENTIFIER, _FIRST = 3, 5, 6, 7, 8
 _MAX_ABS = Decimal("25")
+
+
+def is_statement_file(url: str) -> bool:
+    """Whether this is the address of a Monetary Policy Statement data file, and not another workbook of the Bank's."""
+    parts = urlsplit(url)
+    return parts.netloc == HOST and parts.path.startswith(FILES_PREFIX) and parts.path.endswith(".xlsx")  # fmt: skip
 
 
 @dataclass(frozen=True)

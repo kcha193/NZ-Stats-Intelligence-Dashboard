@@ -6,21 +6,29 @@ import io
 import json
 import threading
 import zipfile
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import httpx
 import pytest
 
 from nzstats.ocr.collect import import_ocr
-from nzstats.research import rbnz_ingest
+from nzstats.research import rbnz_ingest, store
 from nzstats.research.bank_outlook import INDICATORS
+from nzstats.research.drafts import DraftAllowlist
 from nzstats.research.drafts_api import internal_drafts_router
 from nzstats.research.manual_import import import_document
 from nzstats.research.on_open import reserve_bank_source
 from nzstats.research.private_api import CLIENT_HEADER
-from nzstats.research.rbnz_ingest import extract_statement, statement_file_url
-from nzstats.research.registry import load_registry
+from nzstats.research.rbnz_ingest import (
+    collect_statement,
+    extract_statement,
+    read_pending_statement,
+    statement_file_url,
+)
+from nzstats.research.registry import ContentPolicy, load_registry
 from nzstats.research.table_store import load_forecasts
+from nzstats.research.table_view import reference_forecasts
 from nzstats.sources.artifacts import ArtifactStore
 from nzstats.sources.fetcher import Fetcher
 from tests.conftest import FIXTURES
@@ -130,12 +138,12 @@ def test_reading_it_twice_stores_it_once(held):
     assert conn.execute("SELECT COUNT(*) FROM research_table_extraction").fetchone()[0] == 1
 
 
-def reworded() -> bytes:
+def reworded(text: bytes = b"onditional", to: bytes = b"ontingent") -> bytes:
     """The same workbook with one word of a note changed: another document, not a second copy of this one."""
     out = io.BytesIO()
     with zipfile.ZipFile(FILE) as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
         for name in old.namelist():
-            new.writestr(name, old.read(name).replace(b"onditional", b"ontingent"))
+            new.writestr(name, old.read(name).replace(text, to))
     return out.getvalue()
 
 
@@ -156,6 +164,207 @@ def test_an_older_statement_never_fills_a_measure_the_newest_leaves_out(held):
     measures = outlook()["measures"]
     assert "ocr:quarterly_average" not in {m["key"] for m in measures}
     assert {m["paths"][0]["published_on"] for m in measures} == {"2026-12-09"}
+
+
+# PR #73 review: the newest held Statement is chosen before asking whether it could be read.
+
+OLDER = {"published_on": date(2026, 12, 2), "url": URL.replace("dec-0912", "dec-0212")}
+UNRELATED = "https://www.rbnz.govt.nz/-/media/project/sites/rbnz/files/statistics/other.xlsx"
+ON = DraftAllowlist.model_validate(AUTO)
+
+
+@pytest.fixture()
+def superseded(held):
+    """An older Statement, read and stored in full, and the policy rate that proves its last measure."""
+    conn, artifacts, reg, save, outlook = held
+    import_ocr(conn, DECISIONS.encode(), RATES, artifacts, NOW)
+    older = save(**OLDER, body=reworded())
+    assert extract_statement(conn, older, artifacts, reg, NOW).forecasts == 80
+    return conn, artifacts, reg, save, outlook, older
+
+
+def shown(conn, reg) -> set[int]:
+    """The documents whose figures the selection returns."""
+    return {f.document_version_id for f in reference_forecasts(conn, reg, ON)}
+
+
+def nothing_is_current(body) -> bool:
+    states = {c["state"] for c in body["coverage"] if c["institution_key"] == "rbnz"}
+    return body["measures"] == [] and states == {"none"}
+
+
+def test_a_newer_statement_not_yet_read_hides_the_older_one(superseded):
+    conn, _, reg, save, outlook, older = superseded
+    assert shown(conn, reg) == {older} and not nothing_is_current(outlook())
+    save()
+    assert shown(conn, reg) == set()
+    assert nothing_is_current(outlook())
+    assert len(load_forecasts(conn, older)) == 80  # superseded, not erased
+
+
+def test_a_newer_statement_refused_in_full_hides_the_older_one(superseded):
+    conn, artifacts, reg, save, outlook, older = superseded
+    newer = save(body=reworded(b"December 2026", b"December 2025"))
+    result = extract_statement(conn, newer, artifacts, reg, NOW)
+    assert (result.status, result.reason) == ("refused", "no projection could be proven")
+    assert set(result.decisions.values()) == {"publication_mismatch"}
+    assert shown(conn, reg) == set() and nothing_is_current(outlook())
+    assert len(load_forecasts(conn, older)) == 80
+
+
+def test_a_newer_statement_waits_for_its_official_history_then_is_shown(superseded, monkeypatch):
+    conn, artifacts, reg, save, outlook, older = superseded
+    newer = save()
+    with monkeypatch.context() as m:
+        m.setattr(rbnz_ingest, "official_history", lambda c, as_of: ())
+        m.setattr(rbnz_ingest, "current_ocr", lambda c: None)
+        result = read_pending_statement(conn, artifacts, reg, NOW)
+        assert result is not None and result.status == "refused"
+        assert set(result.decisions.values()) == {"official_history_missing"}
+        assert shown(conn, reg) == set() and nothing_is_current(outlook())
+    result = read_pending_statement(conn, artifacts, reg, NOW)
+    assert result is not None and (result.status, result.forecasts) == ("stored", 80)
+    assert shown(conn, reg) == {newer}
+    body = outlook()
+    assert {m["paths"][0]["published_on"] for m in body["measures"]} == {"2026-12-09"}
+    states = {c["state"] for c in body["coverage"] if c["institution_key"] == "rbnz"}
+    assert states == {"current"}
+    assert len(load_forecasts(conn, older)) == 80
+
+
+def test_a_newer_statement_read_in_part_shows_its_own_figures_and_no_others(
+    superseded, monkeypatch
+):
+    conn, artifacts, reg, save, outlook, _ = superseded
+    newer = save()
+    without_gdp = tuple(v for v in official() if not v.measure.startswith("gdp:"))
+    monkeypatch.setattr(rbnz_ingest, "official_history", lambda c, as_of: without_gdp)
+    result = extract_statement(conn, newer, artifacts, reg, NOW)
+    assert result.status == "stored" and 0 < result.forecasts < 80
+    assert shown(conn, reg) == {newer}
+    body = outlook()
+    assert {m["indicator"] for m in body["measures"]} == {"cpi_inflation", "unemployment", "ocr"}
+    cover = {c["indicator"]: c["state"] for c in body["coverage"] if c["institution_key"] == "rbnz"}
+    assert cover == {"gdp": "none", "cpi_inflation": "current", "unemployment": "current",
+                     "ocr": "current"}  # fmt: skip
+
+
+def test_figures_from_another_interpreter_are_not_shown_and_not_replaced(superseded, monkeypatch):
+    conn, artifacts, reg, save, outlook, _ = superseded
+    newer = save()
+    with monkeypatch.context() as m:
+        m.setattr(rbnz_ingest, "RBNZ_INTERPRETER_VERSION", "xlsx-rbnz-0")
+        assert extract_statement(conn, newer, artifacts, reg, NOW).status == "stored"
+    assert shown(conn, reg) == set() and nothing_is_current(outlook())
+    assert extract_statement(conn, newer, artifacts, reg, NOW).status == "stored"
+    assert shown(conn, reg) == {newer}
+
+
+def test_an_unrelated_newer_workbook_neither_hides_nor_blocks_the_statement(held):
+    conn, artifacts, reg, save, outlook = held
+    import_ocr(conn, DECISIONS.encode(), RATES, artifacts, NOW)
+    statement = save()
+    save(published_on=date(2026, 12, 20), url=UNRELATED, body=reworded())
+    result = read_pending_statement(conn, artifacts, reg, NOW)
+    assert result is not None and (result.status, result.forecasts) == ("stored", 80)
+    assert shown(conn, reg) == {statement}
+    assert {m["paths"][0]["published_on"] for m in outlook()["measures"]} == {"2026-12-09"}
+    assert read_pending_statement(conn, artifacts, reg, NOW) is None
+
+
+def test_an_unrelated_workbook_of_the_same_day_does_not_stop_the_collector(held):
+    conn, artifacts, reg, save, _ = held
+    reg["rbnz"] = reserve_bank(automated=True)
+    import_ocr(conn, DECISIONS.encode(), RATES, artifacts, NOW)
+    save(url=UNRELATED, body=reworded())
+    site = Site()
+    fetcher = Fetcher(
+        httpx.Client(transport=httpx.MockTransport(site)), min_interval=0, max_retries=0
+    )
+    assert collect_statement(conn, fetcher, artifacts, reg, NOW) == (2, None)
+    assert collect_statement(conn, fetcher, artifacts, reg, NOW) == (0, None)
+
+
+def purge(conn, vid):
+    pid = conn.execute(
+        "INSERT INTO research_purge(institution_id, reason, scope, purged_by, note, versions, sections, summaries,"
+        " claims, withdrawn, artifacts, purged_at) SELECT id, 'other', '{}', 'T', 'synthetic', 1, 0, 0, 0, 0, 0,"
+        " '2026-12-27T00:00:00Z' FROM research_institution WHERE key = 'rbnz'"
+    ).lastrowid  # fmt: skip
+    conn.execute(
+        "UPDATE research_document_version SET purged_at = '2026-12-27T00:00:00Z', purge_id = ? WHERE id = ?",
+        (pid, vid),
+    )
+
+
+def supersede(conn, vid):
+    conn.execute(
+        "UPDATE research_document_version SET superseded_at = '2026-12-27T00:00:00Z' WHERE id = ?",
+        (vid,),
+    )
+
+
+def duplicate(conn, vid):
+    first, copy = (
+        conn.execute(
+            "SELECT publication_id FROM research_document_version WHERE id = ?", (v,)
+        ).fetchone()[0]
+        for v in (vid - 1, vid)
+    )
+    store.mark_duplicate(conn, copy, first, vid - 1)
+
+
+def from_the_crawler(conn, vid):  # no longer a route the registry approves
+    conn.execute(
+        "UPDATE research_document_version SET acquisition = 'crawler' WHERE id = ?", (vid,)
+    )
+
+
+def off_the_allowed_host(conn, vid):
+    conn.execute(
+        "UPDATE research_publication SET canonical_url = replace(canonical_url, 'www.', 'evil.')"
+        " WHERE current_version_id = ?", (vid,),
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "withdraw", [purge, supersede, duplicate, from_the_crawler, off_the_allowed_host]
+)
+def test_a_newer_statement_that_may_not_be_shown_does_not_count(superseded, withdraw):
+    """Display and reading agree on which document is the newest."""
+    conn, artifacts, reg, save, outlook, older = superseded
+    newer = save()
+    assert shown(conn, reg) == set()
+    withdraw(conn, newer)
+    assert shown(conn, reg) == {older}
+    assert {m["paths"][0]["published_on"] for m in outlook()["measures"]} == {"2026-12-02"}
+    assert read_pending_statement(conn, artifacts, reg, NOW) is None  # the older one is read
+
+
+def test_a_source_whose_text_may_not_be_held_shows_nothing(superseded):
+    conn, artifacts, reg, save, _, _ = superseded
+    save()
+    reg["rbnz"] = replace(reg["rbnz"], content_policy=ContentPolicy.METADATA_ONLY)
+    assert shown(conn, reg) == set()
+    assert read_pending_statement(conn, artifacts, reg, NOW) is None
+
+
+def test_of_two_statements_of_one_day_the_later_version_counts(superseded):
+    conn, artifacts, reg, save, _, older = superseded
+    twin = save(published_on=OLDER["published_on"], url=URL.replace("dec-0912", "dec-0212b"))
+    assert twin > older
+    assert shown(conn, reg) == set()
+    result = read_pending_statement(conn, artifacts, reg, NOW)
+    assert result is not None and result.status == "stored"
+    assert shown(conn, reg) == {twin}
+
+
+def test_nothing_is_shown_while_the_automatic_view_is_off(superseded, tmp_path):
+    conn, _, reg, _, outlook, older = superseded
+    assert shown(conn, reg) == {older}
+    assert reference_forecasts(conn, reg, DraftAllowlist()) == []
+    (tmp_path / "data" / "internal-drafts.json").write_text("{}")
+    assert nothing_is_current(outlook())
 
 
 def test_only_the_statement_file_is_read_by_this_reader(held):

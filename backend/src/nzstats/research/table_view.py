@@ -36,7 +36,7 @@ from nzstats.research.bank_view import ExcludedClaim
 from nzstats.research.banks import ADAPTERS, BankAdapter, report_kind_of
 from nzstats.research.drafts import DraftAllowlist
 from nzstats.research.public import allowed_document_url
-from nzstats.research.rbnz_mps import RBNZ_INTERPRETER_VERSION
+from nzstats.research.rbnz_mps import RBNZ_INTERPRETER_VERSION, is_statement_file
 from nzstats.research.registry import FORECASTS_WORKBOOK, ContentPolicy, Institution
 from nzstats.research.table_context import evidence_texts, stored_context_rejection
 from nzstats.research.table_forecast import INTERPRETER_VERSION
@@ -62,7 +62,6 @@ _VERSIONS = (
     " AND e.interpreter_version IN (?, ?, ?, ?, ?)"
     " ORDER BY v.id"
 )
-_REFERENCE_VERSIONS = _VERSIONS.replace("IN (?, ?, ?, ?, ?)", "= ?")
 REFERENCE_KINDS = ("central_bank", "government")
 _QUOTE_MAX = 300
 # The current interpreter of each stored format: a PDF's tables (Phase 4AF) and ANZ's forecasts workbook (Phase 4AP),
@@ -78,9 +77,10 @@ _UNRESOLVED = frozenset(
 )
 
 
-# Phase 4AH: every current, dated, shown bank report, to tell whether its figures were read (see `document_states`).
+# Phase 4AH: every current, dated document, to tell whether its figures were read (see `document_states`) and which
+# Statement is the newest (`newest_statements`). Extractions are left out on purpose: an unread document still counts.
 _CURRENT_DOCUMENTS = (
-    "SELECT v.id AS version_id, v.title, v.acquisition, v.superseded_at, v.purged_at,"
+    "SELECT v.id AS version_id, v.title, v.format, v.acquisition, v.superseded_at, v.purged_at,"
     " p.canonical_url, p.published_on, p.current_version_id, p.duplicate_of_id, i.key AS institution"
     " FROM research_publication p JOIN research_document_version v ON v.id = p.current_version_id"
     " JOIN research_institution i ON i.id = p.institution_id"
@@ -226,30 +226,44 @@ def table_forecasts(
     return usable, excluded, recs
 
 
+def newest_statements(
+    conn: sqlite3.Connection, registry: Mapping[str, Institution]
+) -> dict[str, tuple[sqlite3.Row, Institution]]:
+    """Each reference institution's newest held, dated Statement file that may be shown, by institution key.
+
+    Chosen from the documents alone: whether its projections were read, refused or never tried plays no part. On one
+    date the later stored version counts.
+    """
+    newest: dict[str, tuple[sqlite3.Row, Institution]] = {}
+    for row in conn.execute(_CURRENT_DOCUMENTS).fetchall():  # in version order
+        inst = registry.get(row["institution"])
+        if inst is None or not _shown(row, inst, REFERENCE_KINDS):
+            continue
+        if row["format"] != "xlsx" or not is_statement_file(row["canonical_url"]):
+            continue
+        held = newest.get(inst.key)
+        if held is None or row["published_on"] >= held[0]["published_on"]:
+            newest[inst.key] = (row, inst)
+    return newest
+
+
 def reference_forecasts(
     conn: sqlite3.Connection,
     registry: Mapping[str, Institution],
     allowlist: DraftAllowlist,
     adapters: Mapping[str, BankAdapter] = ADAPTERS,
 ) -> list[NormalizedForecast]:
-    """The projections of each reference institution's newest document (Phase 4AU): shown beside the banks, never one.
+    """The projections of each reference institution's newest Statement (Phase 4AU): shown beside the banks, never one.
 
-    Only the newest document counts. A quarter it treats as past is not filled from an older one, which would show a
-    forecast the institution has since replaced as if it still held it.
+    Only the newest Statement counts, read or not. Nothing it leaves out, and nothing at all when it could not be read,
+    is filled from an older one: that would show a forecast the institution has since replaced as if it still held it.
     """
     if not allowlist.auto:
         return []
-    newest: dict[str, tuple[tuple[str, int], sqlite3.Row, Institution]] = {}
-    for row in conn.execute(_REFERENCE_VERSIONS, (RBNZ_INTERPRETER_VERSION,)).fetchall():
-        inst = registry.get(row["institution"])
-        if inst is None or not row["published_on"] or not _shown(row, inst, REFERENCE_KINDS):
-            continue
-        rank = (row["published_on"], int(row["version_id"]))
-        if inst.key not in newest or rank > newest[inst.key][0]:
-            newest[inst.key] = (rank, row, inst)
     return [
         _normalized(f, row, inst, adapters)
-        for _, row, inst in newest.values()
+        for row, inst in newest_statements(conn, registry).values()
+        if latest_interpreter(conn, row["version_id"]) == RBNZ_INTERPRETER_VERSION
         for f in load_forecasts(conn, row["version_id"])
         if f.kind == "forecast"
         and not f.missing

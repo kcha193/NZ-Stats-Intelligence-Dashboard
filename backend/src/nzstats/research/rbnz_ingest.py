@@ -17,19 +17,24 @@ from collections import Counter
 from collections.abc import Mapping
 from datetime import date, datetime, time
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin
 
 from nzstats.clock import AKL, to_utc_iso
 from nzstats.domain import IngestError
 from nzstats.ocr.collect import WORKBOOK_TYPES, allowed_url
-from nzstats.ocr.source import HOST, STATEMENT_PREFIX
+from nzstats.ocr.source import STATEMENT_PREFIX
 from nzstats.ocr.store import current_ocr
 from nzstats.research import store
 from nzstats.research.dates import PublishedDate
 from nzstats.research.discover import Candidate
 from nzstats.research.ingest import store_document
 from nzstats.research.manual_import import _extract_xlsx
-from nzstats.research.rbnz_mps import RBNZ_INTERPRETER_VERSION, interpret_projections
+from nzstats.research.rbnz_mps import (
+    FILES_PREFIX,
+    RBNZ_INTERPRETER_VERSION,
+    interpret_projections,
+    is_statement_file,
+)
 from nzstats.research.registry import Institution
 from nzstats.research.table_ingest import _VERSION, AutoIngestResult, version_refusal
 from nzstats.research.table_store import (
@@ -38,6 +43,7 @@ from nzstats.research.table_store import (
     load_rejections,
     store_extraction,
 )
+from nzstats.research.table_view import newest_statements
 from nzstats.research.xlsx_anchor import official_history
 from nzstats.research.xlsx_cells import cells_sha256, read_cells
 from nzstats.sources.artifacts import ArtifactStore, valid_rel
@@ -47,14 +53,8 @@ from nzstats.store.db import transaction
 log = logging.getLogger(__name__)
 
 KEY = "rbnz"
-FILES_PREFIX = "/-/media/project/sites/rbnz/files/publications/monetary-policy-statements/"
 # Refusals that end by themselves once the dashboard holds the figures the Bank had on the day.
 _WAITING = frozenset({"official_history_missing", "official_history_stale"})
-
-
-def is_statement_file(url: str) -> bool:
-    parts = urlsplit(url)
-    return parts.netloc == HOST and parts.path.startswith(FILES_PREFIX) and parts.path.endswith(".xlsx")  # fmt: skip
 
 
 def extract_statement(
@@ -128,16 +128,13 @@ def read_pending_statement(
     registry: Mapping[str, Institution],
     now: datetime,
 ) -> AutoIngestResult | None:
-    """Read the newest held Statement if it was never read, or waited for official figures. No request."""
-    row = conn.execute(
-        "SELECT p.current_version_id AS vid FROM research_publication p JOIN research_institution i"
-        " ON i.id = p.institution_id JOIN research_document_version v ON v.id = p.current_version_id"
-        " WHERE i.key = ? AND v.format = 'xlsx' AND v.purged_at IS NULL AND p.published_on IS NOT NULL"
-        " ORDER BY p.published_on DESC, p.id DESC LIMIT 1", (KEY,),
-    ).fetchone()  # fmt: skip
-    if row is None:
+    """Read the newest held Statement if it was never read, or waited for official figures. No request.
+
+    It is the document the outlook shows (`newest_statements`), so what is read is what is displayed."""
+    newest = newest_statements(conn, registry).get(KEY)
+    if newest is None:
         return None
-    vid = int(row["vid"])
+    vid = int(newest[0]["version_id"])
     if latest_interpreter(conn, vid) == RBNZ_INTERPRETER_VERSION and not (
         {r.code for r in load_rejections(conn, vid)} & _WAITING
     ):
@@ -226,12 +223,13 @@ def collect_statement(
 
 
 def _held(conn: sqlite3.Connection, published_on: date) -> bool:
-    return (
-        conn.execute(
-            "SELECT 1 FROM research_publication p JOIN research_institution i ON i.id = p.institution_id"
+    """Whether the Statement of that day is held. Another workbook of the Bank's from the same day is not it."""
+    return any(
+        is_statement_file(r["canonical_url"])
+        for r in conn.execute(
+            "SELECT p.canonical_url FROM research_publication p JOIN research_institution i ON i.id = p.institution_id"
             " JOIN research_document_version v ON v.id = p.current_version_id"
             " WHERE i.key = ? AND p.published_on = ? AND v.format = 'xlsx' AND v.purged_at IS NULL",
             (KEY, published_on.isoformat()),
-        ).fetchone()
-        is not None
+        )
     )
