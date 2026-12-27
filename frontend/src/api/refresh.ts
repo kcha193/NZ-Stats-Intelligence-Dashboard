@@ -9,8 +9,8 @@ export const REFRESH_STATUS_KEY = ["refresh-status"] as const;
 export const POLL_MS = 1_500;
 /** Coming back to a tab hidden this long asks again; the server reuses a recent result, so this is cheap. */
 export const RECHECK_AFTER_MS = 5 * 60_000;
-/** Views of the calendar and of what is due: a finished check may have changed them without committing data. */
-const CALENDAR_VIEWS = new Set(["calendar", "releases", "overview", "health", "ops-status"]);
+/** Views a finished check may have changed without committing data: the calendar, what is due, and when the cash rate was last confirmed. */
+const CHECK_VIEWS = new Set(["calendar", "releases", "overview", "health", "ops-status", "ocr"]);
 
 /**
  * Ask the local server for a check. The custom header makes a cross-origin page need a CORS preflight, which the
@@ -160,7 +160,7 @@ export function useRefresh(): RefreshView {
       seenVersion.current = version;
       void client.invalidateQueries({ predicate: (q) => q.queryKey[0] !== REFRESH_STATUS_KEY[0] });
     } else if (finished) {
-      void client.invalidateQueries({ predicate: (q) => CALENDAR_VIEWS.has(String(q.queryKey[0])) });
+      void client.invalidateQueries({ predicate: (q) => CHECK_VIEWS.has(String(q.queryKey[0])) });
     }
   }, [status, client]);
 

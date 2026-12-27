@@ -118,3 +118,16 @@ def test_an_oversized_cover_paragraph_is_cut_and_declared():
     )
     d = workbook_digest(wb)
     assert d["truncated"] is True and len(d["drawing_texts"][0]) == MAX_DRAWING_CHARS
+
+
+def test_a_column_without_a_header_offers_no_header_cell_to_cite():
+    """Phase 4AU: a real model cited the empty cell the digest pointed at, so every unemployment column was refused."""
+    from .llm_golden import CASES, workbook
+
+    clean = next(c for c in CASES if c.name == "clean")
+    columns = [
+        c for s in workbook_digest(workbook(clean.sheets()))["sheets"] for c in s.get("columns", ())
+    ]
+    bare = [c for c in columns if not c["header"]]
+    assert bare and all(c["header_cell"] is None for c in bare)
+    assert all(c["header_cell"] for c in columns if c["header"])

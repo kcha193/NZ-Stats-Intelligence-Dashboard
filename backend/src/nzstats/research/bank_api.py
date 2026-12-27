@@ -42,8 +42,10 @@ from nzstats.research.bank_models import (
     BankStanceOut,
     BankStatusOut,
     BankSummaryOut,
+    OutlookOut,
     SeriesStatusOut,
 )
+from nzstats.research.bank_outlook import bank_outlook
 from nzstats.research.bank_status import BankStatus, bank_status, bank_status_exit
 from nzstats.research.bank_view import BankView, bank_view
 from nzstats.research.banks import ADAPTERS, BankAdapter
@@ -193,6 +195,14 @@ def bank_router(
             table_reconciliation=summary_counts(view.reconciliation),
             vintages=bank_vintages(view),
         )
+
+    @router.get("/internal/bank-intelligence/outlook", response_model=OutlookOut, dependencies=deps)
+    def outlook(request: Request, c: Conn, response: Response) -> OutlookOut:
+        response.headers.update(_HEADERS)
+        got = read(request, c)
+        if got is None:
+            return OutlookOut(measures=[], coverage=[])
+        return bank_outlook(c, got[0], got[2], utc_now())
 
     @router.get(
         "/internal/bank-intelligence/revisions", response_model=BankRevisionsOut, dependencies=deps

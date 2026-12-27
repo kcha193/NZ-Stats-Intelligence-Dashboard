@@ -5,7 +5,7 @@ import { isStaticMode, pollEvery } from "./mode";
 import type {
   CalendarOut, CountriesOut, Health, Overview, ReleaseDetail, ReleaseSummary, RevisionsOut,
   SeriesData, EctDashboard, CpiDashboard, GdpDashboard, LabourDashboard, ResearchFeed, ResearchDetail, ForecastComparison, ForecastHistory,
-  ForecastEvaluation, Consensus, OpsStatus, Capabilities,
+  ForecastEvaluation, Consensus, OfficialCashRate, OpsStatus, Capabilities,
 } from "./types";
 
 const qs = (params: Record<string, string | number | undefined>): string => {
@@ -37,6 +37,13 @@ export const useGdp = () =>
     queryKey: ["gdp"],
     queryFn: ({ signal }) => getJson<GdpDashboard>("/api/gdp", signal),
     refetchInterval: pollEvery(60_000),
+  });
+
+/** Null when no rate is held here. The public site publishes none, so it never asks. */
+export const useOcr = () =>
+  useQuery({
+    queryKey: ["ocr"],
+    queryFn: ({ signal }) => (isStaticMode() ? Promise.resolve(null) : getJson<OfficialCashRate | null>("/api/ocr", signal)),
   });
 
 export const useLabourMarket = () =>

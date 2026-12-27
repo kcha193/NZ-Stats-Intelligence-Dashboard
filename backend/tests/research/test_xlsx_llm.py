@@ -163,7 +163,7 @@ def test_agreeing_models_and_a_clean_workbook_store_only_the_canonical_columns()
         run_info["identifier_model"] == "fake-identifier"
         and run_info["verifier_model"] == "fake-verifier"
     )
-    assert run_info["identifier_prompt"] == "anz-series-identify-1"
+    assert run_info["identifier_prompt"] == "anz-series-identify-4"
     assert run_info["gate"] == "anz-gate-5" and run_info["verdict"] == "supported"
     assert len(run_info["identifier_sha256"]) == 64 and run_info["audit_sha256"] == r.audit_sha256
     assert r.decisions == {"gdp:quarterly": "accepted", "gdp:annual": "accepted",

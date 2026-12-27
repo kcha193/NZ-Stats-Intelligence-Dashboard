@@ -50,7 +50,7 @@ test("Labour market dashboard: HLFS rates and LCI kept apart, revision stated", 
 test("OCR page shows no figure and says why", async ({ page }, info) => {
   await page.goto("/ocr");
   await expect(page.getByRole("heading", { level: 1, name: "Official Cash Rate" })).toBeVisible();
-  await expect(page.getByText(/not yet approved/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No rate is held here" })).toBeVisible();
   await expect(page.locator("canvas")).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("ocr.png"), fullPage: true });
   expect(await noOverflow(page)).toBeLessThanOrEqual(1);

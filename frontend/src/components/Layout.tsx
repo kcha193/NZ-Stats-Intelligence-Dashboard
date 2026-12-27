@@ -22,7 +22,7 @@ const EXPLORE: { group: string; links: Dest[] }[] = [
       { to: "/labour-market", label: "Labour market", note: "Unemployment and wage rates, quarterly" },
       { to: "/electronic-card-transactions", label: "Card spending", note: "Electronic card transactions, monthly" },
       { to: "/migration", label: "Migration", note: "International migration, monthly" },
-      { to: "/ocr", label: "Official Cash Rate", note: "Not shown yet: source not approved" },
+      { to: "/ocr", label: "Official Cash Rate", note: "Decisions of the Reserve Bank" },
     ],
   },
   {

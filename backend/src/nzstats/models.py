@@ -304,6 +304,37 @@ class CpiPoint(BaseModel):
     annual_pct: float | None  # percent change from the same quarter a year earlier
 
 
+class OcrDecisionOut(BaseModel):
+    announced_on: str
+    effective_on: str | None  # None: before the daily rate table begins, or not in force yet
+    rate: float
+    change_bp: int | None
+
+
+class OcrQuarterOut(BaseModel):
+    period: str  # the quarter's last month, YYYY-MM
+    average: float
+
+
+class OcrOut(BaseModel):
+    """The Official Cash Rate as the Reserve Bank announced and applied it. Never a forecast or a market rate."""
+
+    rate: float
+    announced_on: str
+    effective_on: str | None
+    pending: OcrDecisionOut | None
+    decisions: list[OcrDecisionOut]  # oldest first, holds included
+    quarters: list[OcrQuarterOut]
+    series_id: str
+    rates_through: str
+    checked_at: str
+    stale: bool
+    corrected: int
+    source: str
+    decisions_url: str
+    rates_url: str
+
+
 class CpiSeriesOut(BaseModel):
     key: str
     slug: str

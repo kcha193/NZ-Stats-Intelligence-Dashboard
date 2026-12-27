@@ -47,6 +47,10 @@ from nzstats.store.db import connect, transaction
 log = logging.getLogger(__name__)
 
 PhaseFn = Callable[[str], None]
+# Another official source checked in the same visit, after Stats NZ and whatever happened there (Phase 4AU): it makes its
+# own bounded, separately paced requests and returns (requests made, failures in the shape of `RefreshResult.failures`).
+# `nzstats.cli` supplies them, so this package imports no other source's code.
+ExtraSource = Callable[[sqlite3.Connection, datetime, threading.Event], tuple[int, list[dict]]]
 NowFn = Callable[[], datetime]
 
 # A file Stats NZ published but we rejected will be rejected again until the code or the file changes: retry it once
@@ -370,9 +374,11 @@ class RefreshCoordinator:
         runtime_factory: Callable[[Settings], Runtime] = build_runtime,
         now_fn: NowFn = utc_now,
         backup: Callable[[sqlite3.Connection, Settings, datetime], object] | None = rolling_backup,
+        extras: Iterable[ExtraSource] = (),
     ) -> None:
         self._settings, self._limits = settings, settings.refresh
         self._factory, self._now, self._backup = runtime_factory, now_fn, backup
+        self._extras = tuple(extras)
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -509,6 +515,7 @@ class RefreshCoordinator:
             log.exception("on-open refresh failed")
         finally:
             try:
+                self._run_extras(result)
                 self._finish(run_id, result)
             except Exception:
                 log.exception("could not record the end of refresh %s", run_id)
@@ -524,6 +531,26 @@ class RefreshCoordinator:
             len(result.failures),
             result.requests,
         )
+
+    def _run_extras(self, result: RefreshResult) -> None:
+        """The other sources. One that fails is one failure on the list: it cannot undo or fail the Stats NZ check."""
+        for extra in self._extras:
+            if self._stop.is_set():
+                return
+            conn = connect(self._settings.db_path)
+            try:
+                requests, failures = extra(conn, self._now(), self._stop)
+                result.requests += requests
+                result.failures += failures
+            except Exception:
+                if self._stop.is_set():
+                    return  # refused before sending because the dashboard is closing
+                log.exception("an additional source failed")
+                result.failures.append(
+                    {"key": "additional-source", "outcome": "failed", "error_class": "unexpected"}
+                )
+            finally:
+                conn.close()
 
     def _finish(self, run_id: int, result: RefreshResult) -> None:
         conn = connect(self._settings.db_path)
@@ -582,6 +609,15 @@ def refresh_status(conn: sqlite3.Connection, series: Iterable[str], mode: str) -
     # verified data is committed, by any process, even twice within one second.
     activation = conn.execute("SELECT MAX(activation) FROM vintage").fetchone()[0]
     data_version = f"a{activation}" if activation is not None else None
+    # The other sources' stored results (Phase 4AU), so the page reloads when only they changed. For the cash rate that
+    # is the snapshot in use, not the newest: the Bank going back to earlier figures reuses a row and adds none.
+    others = [
+        conn.execute(f"SELECT MAX({column}) FROM {table}").fetchone()[0]
+        for table, column in (("ocr_check", "snapshot_id"), ("research_table_extraction", "id"))
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
+    ]  # fmt: skip
+    if any(others):
+        data_version = ".".join((data_version or "a0", *(str(n or 0) for n in others)))
     base = {"mode": mode, "latest": latest, "data_version": data_version}
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     row = _row(conn) if "refresh_run" in tables else None

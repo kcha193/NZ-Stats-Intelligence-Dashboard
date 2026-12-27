@@ -100,3 +100,15 @@ def test_the_matrix_runs_every_behaviour():
         BEHAVIOURS
     )
     assert run_case(CASES[0], "honest", BEHAVIOURS["honest"]) is not None
+
+
+def test_the_answer_key_never_contradicts_itself():
+    """Phase 4AU: a real model that reads a series the workbook plainly prints is right in every case that has it."""
+    by_name = {c.name: c for c in CASES}
+    full = set(by_name["clean"].truth)
+    for case in CASES:
+        right = {*case.truth, *case.also_correct}
+        assert not right & set(case.decoys), case.name
+        assert not set(case.truth) & set(case.also_correct), case.name
+        if case.sheets is by_name["clean"].sheets:
+            assert right == full, case.name

@@ -352,3 +352,58 @@ def test_completion_never_exposes_done_phase_with_running_state(rt, site, clock)
         rt.conn.execute("SELECT phase FROM refresh_run ORDER BY id DESC LIMIT 1").fetchone()[0]
         == "done"
     )
+
+
+# --- additional sources in the same visit (Phase 4AU) ------------------------------------------------------------
+
+
+def test_an_additional_source_runs_after_stats_nz_and_adds_its_requests(rt, site, clock) -> None:
+    seed_july_missing(rt)
+    seen = []
+
+    def extra(conn, now, stop):
+        seen.append(conn.execute("SELECT COUNT(*) FROM vintage").fetchone()[0])
+        return 2, []
+
+    plain = len(site.requests)
+    check(coordinator(rt, clock, extras=[extra]))
+    s = status(rt)
+    assert (s.state, s.ingested, s.failures) == ("completed", 1, []) and seen[0] > 0
+    assert s.requests == len(site.requests) - plain + 2
+
+
+def test_a_failing_additional_source_is_listed_and_never_undoes_the_check(rt, site, clock) -> None:
+    seed_july_missing(rt)
+
+    def broken(conn, now, stop):
+        raise RuntimeError("secret detail")
+
+    def refused(conn, now, stop):
+        return 1, [{"key": "official-cash-rate", "outcome": "failed", "error_class": "blocked"}]
+
+    check(coordinator(rt, clock, extras=[broken, refused]))
+    s = status(rt)
+    assert (s.state, s.ingested) == ("completed", 1)
+    assert [(f.key, f.error_class) for f in s.failures] == [
+        ("additional-source", "unexpected"),
+        ("official-cash-rate", "blocked"),
+    ]
+    assert "secret" not in s.model_dump_json()
+
+
+def test_an_additional_source_is_checked_even_when_stats_nz_is_unreachable(rt, site, clock) -> None:
+    for url in CALENDAR:
+        site.override(url, 503, b"", "text/html")
+    seen = []
+    check(coordinator(rt, clock, extras=[lambda c, n, s: (seen.append(1) or 1, [])]))
+    assert status(rt).state == "failed" and seen == [1]
+
+
+def test_nothing_additional_is_requested_while_the_dashboard_is_closing(rt, site, clock) -> None:
+    seen = []
+    c = coordinator(rt, clock, extras=[lambda conn, n, s: (seen.append(1) or 1, [])])
+    c._stop.set()
+    from nzstats.pipeline.refresh import RefreshResult
+
+    c._run_extras(RefreshResult())
+    assert seen == []

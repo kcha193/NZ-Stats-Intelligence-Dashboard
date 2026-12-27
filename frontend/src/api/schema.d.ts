@@ -98,6 +98,13 @@ export interface paths {
     /** Cpi Dashboard */
     get: operations["cpi_dashboard_api_cpi_get"];
   };
+  "/api/ocr": {
+    /**
+     * Official Cash Rate
+     * @description Null until it has been collected. Local only: the snapshot exporter has its own list of endpoints and this is not on it.
+     */
+    get: operations["official_cash_rate_api_ocr_get"];
+  };
   "/api/ect": {
     /** Ect Dashboard */
     get: operations["ect_dashboard_api_ect_get"];
@@ -1303,6 +1310,57 @@ export interface components {
       change_prior: components["schemas"]["ChangeOut"] | null;
       change_year_ago: components["schemas"]["ChangeOut"] | null;
     };
+    /** OcrDecisionOut */
+    OcrDecisionOut: {
+      /** Announced On */
+      announced_on: string;
+      /** Effective On */
+      effective_on: string | null;
+      /** Rate */
+      rate: number;
+      /** Change Bp */
+      change_bp: number | null;
+    };
+    /**
+     * OcrOut
+     * @description The Official Cash Rate as the Reserve Bank announced and applied it. Never a forecast or a market rate.
+     */
+    OcrOut: {
+      /** Rate */
+      rate: number;
+      /** Announced On */
+      announced_on: string;
+      /** Effective On */
+      effective_on: string | null;
+      pending: components["schemas"]["OcrDecisionOut"] | null;
+      /** Decisions */
+      decisions: components["schemas"]["OcrDecisionOut"][];
+      /** Quarters */
+      quarters: components["schemas"]["OcrQuarterOut"][];
+      /** Series Id */
+      series_id: string;
+      /** Rates Through */
+      rates_through: string;
+      /** Checked At */
+      checked_at: string;
+      /** Stale */
+      stale: boolean;
+      /** Corrected */
+      corrected: number;
+      /** Source */
+      source: string;
+      /** Decisions Url */
+      decisions_url: string;
+      /** Rates Url */
+      rates_url: string;
+    };
+    /** OcrQuarterOut */
+    OcrQuarterOut: {
+      /** Period */
+      period: string;
+      /** Average */
+      average: number;
+    };
     /** OpsStatus */
     OpsStatus: {
       /** Generated At */
@@ -2429,6 +2487,20 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["CpiDashboardOut"];
+        };
+      };
+    };
+  };
+  /**
+   * Official Cash Rate
+   * @description Null until it has been collected. Local only: the snapshot exporter has its own list of endpoints and this is not on it.
+   */
+  official_cash_rate_api_ocr_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OcrOut"] | null;
         };
       };
     };

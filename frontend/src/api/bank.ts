@@ -83,6 +83,19 @@ export type BankConsensus = {
   divergence: Divergence[];
 };
 
+export type OutlookPoint = { period: string; value: number };
+export type OutlookPath = { key: string; name: string; kind: "bank" | "central_bank" | "government"; published_on: string | null; points: OutlookPoint[] };
+/** Official results and forecasts of exactly the same measure (Phase 4AU). */
+export type OutlookMeasure = {
+  key: string; indicator: string; title: string; definition: string; unit: "percent"; decimals: number;
+  actual_source: string; actuals: OutlookPoint[]; paths: OutlookPath[];
+};
+export type OutlookCoverage = {
+  institution_key: string; institution_name: string; kind: OutlookPath["kind"]; indicator: string;
+  state: "current" | "held_back" | "none" | "not_permitted"; figures: number; published_on: string | null; reason: string | null;
+};
+export type InstitutionOutlook = { measures: OutlookMeasure[]; coverage: OutlookCoverage[] };
+
 export type BankSeriesStatus = {
   series_key: string;
   series_name: string;
@@ -109,6 +122,7 @@ function useBankRoute<T>(name: string, query = "") {
 
 export const useBankSummary = () => useBankRoute<BankSummary>("summary");
 export const useBankForecasts = () => useBankRoute<BankForecasts>("forecasts");
+export const useInstitutionOutlook = () => useBankRoute<InstitutionOutlook>("outlook");
 export const useBankRevisions = () => useBankRoute<BankRevisions>("revisions");
 export const useBankConsensus = () => useBankRoute<BankConsensus>("consensus");
 export const useBankFreshness = () => useBankRoute<BankFreshness>("freshness");

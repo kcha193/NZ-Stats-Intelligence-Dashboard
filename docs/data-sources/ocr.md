@@ -1,47 +1,58 @@
-# Official Cash Rate: access assessment
+# Official Cash Rate: source, access and reconciliation
 
-Status on 28 October 2026: **blocked. No OCR data is acquired, stored, served or published.** Design:
-[Phase 4C spec](../superpowers/specs/2026-10-28-phase-4c-macro-data-design.md).
+Status on 27 December 2026 (Phase 4AU): **built and proven on genuine files; automatic collection is off.** The rate can be
+imported from saved copies today. Fetching it when the dashboard opens waits for the owner's decision below.
 
-## What the official source is
+## Source
 
-The OCR is set by the Reserve Bank of New Zealand (RBNZ). Its decisions and the historical rate are published on
-www.rbnz.govt.nz, as statistical tables distributed as `.xlsx` files and in monetary policy announcements.
+The Reserve Bank of New Zealand (RBNZ) sets the rate. Two of its publications are read, and a set is stored only when they agree:
 
-## Evidence on access (no request was made to RBNZ in Phase 4C)
+| Publication | What it gives |
+|---|---|
+| Monetary policy decisions page | Every decision since 17 March 1999: announcement date, new rate, change |
+| Statistical table B2, daily (`.xlsx`), series `INM.DP1.N` | The rate in force on each day since 2018, so the effective date, plus quarterly averages |
 
-| Evidence | Source | Strength |
-|---|---|---|
-| robots.txt and pages returned HTTP 403 to the project's probe | Phase 3A probe, 25 Oct 2026 (`config/research_sources.toml`, `rbnz`) | Direct, but about the publications pages |
-| Terms of use (`/about-our-site/terms-of-use`) restrict automated access without prior written permission, except search engines obeying robots.txt | Search summary only (Phase 3A) | Indirect: the page has never been read directly |
-| The terms page is the copyright reference for RBNZ statistics; statistics are `.xlsx` files; repeated automated downloads may require RBNZ to whitelist an IP address on request | Third-party R package documentation (CRAN `RBNZ`), web search 28 Oct 2026 | Indirect, not RBNZ's own words |
+Wholesale rates, swap rates and market pricing in table B2 are never read. The series is found by its identifier and its printed
+name and unit are checked as well, so another rate cannot stand in for it.
 
-There is therefore no documented decision that permits automated access to the OCR statistics, and the evidence that
-exists points the other way. The restricted institutional-commentary crawler (`research/`) is not used for this and its
-safeguards are unchanged.
+## What is stored
 
-## What was built instead
+Migration 017 adds four tables, `ocr_snapshot`, `ocr_decision`, `ocr_quarter` and `ocr_check`. Snapshots are immutable. An
+unchanged file adds nothing; a changed history is stored as a new snapshot and counted as a correction. A failed or inconsistent read
+leaves the last good snapshot in place, and the page says when it was last confirmed (stale after 7 days).
 
-- `nzstats/ocr/model.py`: decisions with separate announcement and effective dates, the rate in force on a date,
-  changes in basis points, month-end and calendar-day monthly-average observations (only for wholly covered months).
-- `nzstats/ocr/parse.py`: a strict CSV contract (`announced_on,effective_on,ocr_percent,change_bp,decision,source_url`)
-  for decisions taken from an approved source; it refuses any file marked `SYNTHETIC`.
-- Tests on `backend/tests/fixtures/ocr_SYNTHETIC_decisions.csv`: invented decisions dated 2031, so they cannot be mistaken
-  for history. Tests also prove the module has no network code and that no production module reads the fixture.
+- **Announced** and **in force from** are separate. Before 2018 only the announcement date is known, and the page says so.
+- **Pending** is a decision that has been announced but is not yet in force. The rate shown stays the one in force.
+- **Quarterly average** is the outcome that a quarterly-average forecast is compared with. It is not the rate on any day.
+- Forecasts of the rate are held separately, under the institution that made them, and never appear on `/ocr`.
 
-Nothing wires the module into ingestion, the API, the snapshot or a page. The Economic Outlook states that OCR forecasts
-cannot be evaluated because no official OCR series is ingested.
+## Reconciliation on the genuine files (retrieved 27 December 2026)
 
-## Why the dates matter
+| Check | Result |
+|---|---|
+| Decisions read | 215, from 17 March 1999 to 9 December 2026 |
+| Rate steps in the daily table since 2018 matched to a decision | 27 of 27, each one day after its announcement |
+| Quarterly averages equal to the Bank's own printed quarterly averages | 35 of 35 |
+| Rate in force | 3.00%, announced 9 December 2026, effective 10 December 2026 |
+| Second import of the same files | `unchanged`, no new rows |
 
-A decision announced on a Wednesday usually takes effect the next day. A month with a decision has a month-end rate that
-differs from its average rate. A forecast "for the OCR in March" therefore needs to say whether it means the decision,
-the rate in force at month end, or the average; the outcome matcher will match only the stated one.
+## Access
 
-## To unblock (owner decision required)
+RBNZ's [terms of use](https://www.rbnz.govt.nz/about-our-site/terms-of-use), read directly on 27 December 2026 and marked updated on 26 November 2026, allow
+automated access on conditions: at most 120 requests an hour, and a User-Agent of the form
+`RBNZ-Automated-Agent/<organisation>/<application>`. They allow reproduction with acknowledgement. This replaces the October
+assessment, which recorded a prohibition it had seen only in a search summary.
 
-1. Read RBNZ's terms of use and any statistics licence directly in a browser and record what they say, with the date.
-2. Choose an access method the terms permit: a manual download of the official table by a person, written permission
-   for automated access (possibly with IP whitelisting), or an official API if one exists.
-3. Record the decision here and in `docs/progress.md`, then add an adapter that converts the official table into the
-   contract above, test it on a real excerpt, and only then wire it into ingestion.
+Its `robots.txt` separately disallows AI agents by name, including `Claude-User` and `ClaudeBot`. The session that built this made 7
+requests to the site before stopping, and makes no more. The collector identifies itself as the Bank asks and has never been run
+against the live site.
+
+**Owner decision.** `config/research_sources.toml` still records `review_status = "needs_review"` for `rbnz`, so the collector makes
+no request. Approving it, with the date and this evidence, is all that is needed: the dashboard then checks when it is opened.
+
+## Commands
+
+```sh
+nzstats ocr-import DECISIONS.html B2.xlsx                      # saved copies of the two publications
+nzstats research import rbnz FILE.xlsx --url URL --published-on YYYY-MM-DD   # a Monetary Policy Statement's data file
+```

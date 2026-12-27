@@ -38,7 +38,7 @@ _TIMING = re.compile(r"\baverage\b|\bend[- ]of[- ](?:period|quarter|year)\b", re
 # A publication's own name ("Quarterly Economic Overview") states how often it is
 # issued, not what any figure inside it measures, so it never qualifies a row.
 _PUBLICATION = re.compile(
-    r"\b(?:(?:weekly|monthly|quarterly|annual)\s+)?(?:economic\s+|markets?\s+)?"
+    r"\bmonetary policy statement\b|\b(?:(?:weekly|monthly|quarterly|annual)\s+)?(?:economic\s+|markets?\s+)?"
     r"(?:outlook|overview|update|review|report|bulletin|commentary)\b",
     re.IGNORECASE,
 )

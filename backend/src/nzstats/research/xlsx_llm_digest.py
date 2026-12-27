@@ -26,7 +26,8 @@ from nzstats.research.xlsx_anz import (
 )
 from nzstats.research.xlsx_cells import WorkbookCells, XSheet
 
-DIGEST_VERSION = "anz-digest-2"  # 2: cover paragraphs are read whole up to their own limit
+# 2: cover paragraphs are read whole up to their own limit. 3: a column without a header names no header cell.
+DIGEST_VERSION = "anz-digest-3"
 MAX_TEXT_CHARS = 500
 MAX_TEXT_CELLS = 400
 MAX_DRAWING_TEXTS = 50
@@ -92,13 +93,14 @@ def _sheet(sheet: XSheet, date1904: bool, budget: _Budget) -> dict[str, Any]:
             if (cell := sheet.cells.get((r, col))) is not None and cell.bold
         ]
         header = sheet.cells.get((_HEADER_ROW, col))
+        words = header.text.strip() if header is not None and header.kind == "text" else ""
         columns.append({
             "block": block[0] if block else None,
             "column": _letters(col),
             "title_cell": _a1(_TITLE_ROW, starts[block[0]]) if block else None,
             "title": budget.text(block[1]) if block else None,
-            "header_cell": _a1(_HEADER_ROW, col),
-            "header": budget.text(header.text.strip()) if header is not None and header.kind == "text" else "",
+            "header_cell": _a1(_HEADER_ROW, col) if words else None,
+            "header": budget.text(words),
             "first_bold_date": by_row[bold[0]].isoformat() if bold else None,
             "bold_contiguous": bool(bold) and _forecast_rows(sheet, col, rows) is not None,
             "values": sum(1 for r in range(first, last + 1) if (r, col) in sheet.cells),

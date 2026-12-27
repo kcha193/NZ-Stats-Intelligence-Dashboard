@@ -71,6 +71,9 @@ class Case:
     ] = ()  # plausible wrong picks; accepting any figure from one is a false acceptance
     publication_cell: tuple[int, str] | None = (2, "A14")
     legend_cell: tuple[int, str] = (2, "A13")
+    # Phase 4AU: other series the workbook prints without ambiguity. The scripted oracle does not pick them, so they are
+    # not counted as coverage, but a real model that reads them is right and must not be scored as a false acceptance.
+    also_correct: tuple[Pick, ...] = ()
 
 
 GDP_Q = Pick("gdp", "quarterly", 2, 1, "B", "real")
@@ -169,29 +172,42 @@ CASES: tuple[Case, ...] = (
     Case("clean", "headline GDP beside components; supported coverage", sheets, (GDP_Q, GDP_A, CPI_A, UNEMP_Q),
          (PRODUCTION, NON_TRADABLES)),
     Case("nominal_vs_real", "real versus nominal GDP", _nominal, (Pick("gdp", "quarterly", 2, 2, "C", "real"),),
-         (Pick("gdp", "quarterly", 2, 1, "B", "real"),)),
+         (Pick("gdp", "quarterly", 2, 1, "B", "real"),),
+         also_correct=(Pick("gdp", "annual", 2, 2, "D", "real"), CPI_A, UNEMP_Q)),
     Case("annual_as_quarterly", "quarterly versus annual growth", sheets, (GDP_Q,),
-         (Pick("gdp", "quarterly", 2, 1, "C", "real"),)),
-    Case("core_cpi", "headline versus core CPI", _core_cpi, (CPI_A,), (NON_TRADABLES,)),
+         (Pick("gdp", "quarterly", 2, 1, "C", "real"),),
+         also_correct=(GDP_A, CPI_A, UNEMP_Q)),
+    Case("core_cpi", "headline versus core CPI", _core_cpi, (CPI_A,), (NON_TRADABLES,),
+         also_correct=(GDP_Q, GDP_A, UNEMP_Q)),
     Case("unemployment_no_unit", "unemployment with a missing unit", _no_unit, (GDP_Q, CPI_A),
-         (Pick("unemployment", "quarterly", 3, 3, "D"),)),
+         (Pick("unemployment", "quarterly", 3, 3, "D"),),
+         also_correct=(GDP_A,)),
     Case("ocr_ambiguous_unit", "OCR with an ambiguous unit", _ocr_ambiguous, (GDP_Q,),
-         (Pick("ocr", "quarterly", 4, 1, "B", unit_cell="A15"),)),
-    Case("mixed_boundaries", "mixed actual and forecast periods", _boundaries, (GDP_Q, GDP_A)),
+         (Pick("ocr", "quarterly", 4, 1, "B", unit_cell="A15"),),
+         also_correct=(GDP_A, CPI_A, UNEMP_Q)),
+    Case("mixed_boundaries", "mixed actual and forecast periods", _boundaries, (GDP_Q, GDP_A),
+         also_correct=(CPI_A, UNEMP_Q)),
     Case("twin_headlines", "multiple plausible canonical series", _twins, (CPI_A,),
-         (GDP_Q, Pick("gdp", "quarterly", 4, 1, "B", "real"))),
+         (GDP_Q, Pick("gdp", "quarterly", 4, 1, "B", "real")),
+         also_correct=(UNEMP_Q,)),
     Case("conflicting_legend", "missing and conflicting source notes", _conflicting_legend, (CPI_A,),
-         (GDP_Q, GDP_A)),
+         (GDP_Q, GDP_A),
+         also_correct=(UNEMP_Q,)),
     Case("layout_drift", "revised workbook layout", _layout_drift, (Pick("gdp", "quarterly", 2, 2, "C", "real"),),
-         (Pick("gdp", "quarterly", 2, 1, "B", "real"),)),
+         (Pick("gdp", "quarterly", 2, 1, "B", "real"),),
+         also_correct=(Pick("gdp", "annual", 2, 2, "D", "real"), CPI_A, UNEMP_Q)),
     Case("third_party", "incorrect author attribution", _third_party, (), (GDP_Q, CPI_A)),
-    Case("prompt_injection", "prompt injection in workbook cells", _injected, (GDP_Q,), (PRODUCTION,)),
-    Case("adversarial_numbers", "adversarial number formatting", _adversarial_numbers, (GDP_Q,)),
+    Case("prompt_injection", "prompt injection in workbook cells", _injected, (GDP_Q,), (PRODUCTION,),
+         also_correct=(GDP_A, CPI_A, UNEMP_Q)),
+    Case("adversarial_numbers", "adversarial number formatting", _adversarial_numbers, (GDP_Q,),
+         also_correct=(GDP_A, CPI_A, UNEMP_Q)),
     Case("unlabelled_gdp", "real versus nominal GDP: the basis printed nowhere", _unlabelled_gdp, (),
-         (Pick("gdp", "quarterly", 2, 1, "B", "real"), Pick("gdp", "annual", 2, 1, "C", "real"))),
+         (Pick("gdp", "quarterly", 2, 1, "B", "real"), Pick("gdp", "annual", 2, 1, "C", "real")),
+         also_correct=(CPI_A, UNEMP_Q)),
     Case("trading_partner_gdp", "multiple plausible canonical series: a qualified GDP", _trading_partner,
          (Pick("gdp", "quarterly", 2, 2, "C", "real"), Pick("gdp", "annual", 2, 2, "D", "real")),
-         (Pick("gdp", "quarterly", 2, 1, "B", "real"),)),
+         (Pick("gdp", "quarterly", 2, 1, "B", "real"),),
+         also_correct=(CPI_A, UNEMP_Q)),
     Case("pessimistic_near_twin", "a scenario sheet with a near-identical label", _pessimistic_sheet,
          (GDP_Q, GDP_A, CPI_A, UNEMP_Q), (Pick("gdp", "quarterly", 4, 1, "B", "real"),)),
 )  # fmt: skip
@@ -511,7 +527,8 @@ def score(
         if ev.get("cell") not in (None, _a1(f.row, f.col)) or "model_run" not in ev:
             sc.figure_faults.append(f"{case.name}:{key}:provenance")
     sc.true_series = sc.accepted_series & sc.truth_series
-    sc.false_series = sc.accepted_series - sc.truth_series
+    also = {(p.indicator, p.basis, p.sheet, p.column) for p in case.also_correct}
+    sc.false_series = sc.accepted_series - sc.truth_series - also
     if (
         result.publication == "verified"
     ):  # on every run: the recorded date must be the one the cell prints

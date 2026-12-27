@@ -54,8 +54,6 @@ from nzstats.research.xlsx_cells import WorkbookCells
 from nzstats.research.xlsx_llm_digest import DIGEST_VERSION, workbook_digest
 from nzstats.research.xlsx_llm_schema import (
     IDENTIFIER_PROMPT_VERSION,
-    PROPOSAL_SCHEMA,
-    VERDICT_SCHEMA,
     VERIFIER_PROMPT_VERSION,
     Citation,
     ModelOutputInvalid,
@@ -65,6 +63,8 @@ from nzstats.research.xlsx_llm_schema import (
     identifier_prompt,
     parse_proposal,
     parse_verdict,
+    proposal_schema,
+    verdict_schema,
     verifier_prompt,
 )
 from nzstats.research.xlsx_mapping import MappingRefused, column_number, parse_mapping
@@ -326,21 +326,26 @@ def _round(
     digest: dict[str, Any],
     gate: _Gate,
     *,
+    publisher: str,
     disputed: Sequence[str] = (),
     again: bool = False,
 ) -> _Round:
     def said(text: str | None) -> dict[str, Any]:
         return {"response": text, "response_sha256": None if text is None else _sha(text)}
 
-    prompt = identifier_prompt(digest, disputed=disputed, again=again)
-    first, code = _call(identifier, prompt, PROPOSAL_SCHEMA)
+    prompt = identifier_prompt(digest, publisher=publisher, disputed=disputed, again=again)
+    first, code = _call(identifier, prompt, proposal_schema(digest))
     if first is None:
         return _Round(said(first), said(None), code)
     try:
         proposal = parse_proposal(first)
     except ModelOutputInvalid as exc:
         return _Round(said(first), said(None), exc.code)
-    second, code = _call(verifier, verifier_prompt(digest, proposal.raw), VERDICT_SCHEMA)
+    second, code = _call(
+        verifier,
+        verifier_prompt(digest, proposal.raw, publisher=publisher),
+        verdict_schema(proposal),
+    )
     if second is None:
         return _Round(said(first), said(second), code)
     try:
@@ -409,11 +414,14 @@ def interpret_autonomously(
     if digest["truncated"]:
         return _finish(audit, refusal="digest_truncated")
     gate = _Gate(wb, digest)
-    result = _round(identifier, verifier, digest, gate)
+    publisher = publisher_names[0]
+    result = _round(identifier, verifier, digest, gate, publisher=publisher)
     rounds = [result]
     disputed = sorted(k for k, code in result.decisions.items() if code == "model_disagreement")
     if result.refusal in _RETRIED_REFUSALS or disputed:
-        again = _round(identifier, verifier, digest, gate, disputed=disputed, again=True)
+        again = _round(
+            identifier, verifier, digest, gate, publisher=publisher, disputed=disputed, again=True
+        )
         rounds.append(again)
         if again.refusal is None:
             result = _stable(result, again)

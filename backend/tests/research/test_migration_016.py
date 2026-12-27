@@ -114,6 +114,7 @@ def _objects(conn: sqlite3.Connection) -> dict[str, tuple[str, str, str | None]]
     return {
         r[1]: (r[0], r[2], r[3])
         for r in conn.execute("SELECT type, name, tbl_name, sql FROM sqlite_master")
+        if not r[2].startswith("ocr_")  # migration 017 only adds these
     }
 
 

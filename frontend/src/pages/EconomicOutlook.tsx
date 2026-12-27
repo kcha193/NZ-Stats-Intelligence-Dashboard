@@ -2,6 +2,7 @@ import { useOverview } from "@/api/hooks";
 import { useState } from "react";
 import { ForecastComparison } from "@/components/outlook/ForecastComparison";
 import { ForecastTrack } from "@/components/outlook/ForecastTrack";
+import { InstitutionOutlook } from "@/components/outlook/bank/InstitutionOutlook";
 import { BankOutlook } from "@/components/outlook/bank/BankOutlook";
 import { EconomicIntelligence } from "@/components/outlook/InternalDrafts";
 import { Pulse } from "@/components/outlook/Pulse";
@@ -13,7 +14,7 @@ const READING_NOTES = [
   ["Observations and forecasts", "Stats NZ figures describe a period that has passed. Forecasts are institutions' expectations for a later one, and are always labelled as forecasts."],
   ["Publication date and observation period", "A release published in October can describe June. Every figure on this page shows both."],
   ["Interpretation is not evidence", "An official figure shown beside a forecast does not confirm or test any institution's explanation of it."],
-  ["What is not here", "GDP, the labour market and the official cash rate are not series this site ingests, so only institutions' forecasts of them appear, never invented official values, and those forecasts are never scored."],
+  ["What is not here", "An institution's figure appears only where it could be read and checked against its source. A forecast that is missing or out of date is shown as missing, never estimated."],
   ["Revisions and accuracy", "A revision is an institution changing its forecast for the same measure and horizon. Accuracy compares a forecast with the official outcome it named, published later. They answer different questions and are shown apart."],
   ["Agreement is not a forecast", "The median and range across institutions describe what was published. They are not calibrated, and agreement says nothing about being right."],
 ] as const;
@@ -44,6 +45,7 @@ export default function EconomicOutlook() {
         </dl>
       </header>
       <QueryBoundary query={overview}>{(d) => <Pulse overview={d} />}</QueryBoundary>
+      <InstitutionOutlook />
       <EconomicIntelligence />
       <BankOutlook />
       <ForecastComparison cpi={cpi} indicator={indicator} onIndicatorChange={setIndicator} />

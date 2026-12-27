@@ -17,7 +17,7 @@ import re
 import sqlite3
 import sys
 from contextlib import closing
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -193,6 +193,10 @@ def add_research_parser(sub: argparse._SubParsersAction) -> None:
     )
     p_tmap.add_argument(
         "--out", required=True, metavar="FILE", help="new file to write; never overwritten"
+    )
+    tsub.add_parser(
+        "runtime",
+        help="whether the configured loopback model runtime is ready (Phase 4AU); no inference",
     )
     p_tauto = tsub.add_parser(
         "auto",
@@ -1082,10 +1086,35 @@ _NOT_CONFIGURED = (
 
 
 def _local_models(local: Any) -> tuple[Any, Any]:
-    """(identifier, verifier) for the configured loopback endpoint. A seam: tests replace it with scripted models."""
-    from nzstats.research.local_model import build_models
+    """(identifier, verifier) once the runtime is ready; else `LocalModelError` with its fixed state (Phase 4AU).
 
-    return build_models(local)
+    A seam: tests replace it with scripted models."""
+    from nzstats.research import local_model
+
+    status = local_model.probe_runtime(local)
+    if status.state != "ready":
+        raise local_model.LocalModelError(status.state)
+    return local_model.build_models(replace(local, context_tokens=status.context_tokens))
+
+
+def _tables_runtime() -> int:
+    """Whether the configured local runtime can be used now. Two small loopback requests; no document, no inference."""
+    from nzstats.research import local_model
+
+    try:
+        local = local_model.load_local_model_settings(os.environ)
+    except local_model.LocalModelError as exc:
+        _emit(f"refused: local model configuration ({exc.code})")
+        return 2
+    if local is None:
+        _emit(_NOT_CONFIGURED)
+        return 2
+    status = local_model.probe_runtime(local)
+    missing = f", not served: {', '.join(status.missing_models)}" if status.missing_models else ""
+    _emit(f"local runtime: {status.state}{missing}")
+    _emit(f"  identifier {local.model}, verifier {local.verifier_model}, context"
+          f" {status.context_tokens or 'not stated'}, reply limit {local.max_output_tokens} tokens")  # fmt: skip
+    return 0 if status.state == "ready" else 1
 
 
 def _auto_lines(version: int, result: Any) -> None:
@@ -1103,26 +1132,40 @@ def _auto_lines(version: int, result: Any) -> None:
         _emit(f"  rejected {code} x{n}")
 
 
+def _institution_of(conn: sqlite3.Connection, version: int) -> str | None:
+    row = conn.execute(
+        "SELECT i.key FROM research_document_version v JOIN research_publication p ON p.id = v.publication_id"
+        " JOIN research_institution i ON i.id = p.institution_id WHERE v.id = ?", (version,),
+    ).fetchone()  # fmt: skip
+    return row[0] if row else None
+
+
 def _tables_history(
     version: int, settings: Settings, registry: dict[str, Institution], *, dry_run: bool
 ) -> bool:
     """Phase 4AT: columns proven by their own history. True when that settled the version, so no model is needed."""
+    from nzstats.research.rbnz_ingest import extract_statement
+    from nzstats.research.rbnz_mps import RBNZ_INTERPRETER_VERSION
     from nzstats.research.table_ingest import anchor_extract_version_tables
     from nzstats.research.xlsx_anchor import ANCHORED_INTERPRETER_VERSION
 
     conn = _open(settings)
+    statement = (
+        _institution_of(conn, version) == "rbnz"
+    )  # the Reserve Bank's file has its own reader
+    extract = extract_statement if statement else anchor_extract_version_tables
     try:
-        result = anchor_extract_version_tables(
+        result = extract(
             conn, version, ArtifactStore(settings.raw_dir), registry, utc_now(), dry_run=dry_run
         )
     finally:
         conn.close()
     _auto_lines(version, result)
     _emit(
-        f"Interpreter {ANCHORED_INTERPRETER_VERSION}. Compared with stored Stats NZ history on this machine;"
+        f"Interpreter {RBNZ_INTERPRETER_VERSION if statement else ANCHORED_INTERPRETER_VERSION}. Compared with stored Stats NZ history on this machine;"
         " no model was used and nothing was requested."
     )
-    return result.forecasts > 0
+    return statement or result.forecasts > 0  # no model reads a Statement
 
 
 def _tables_auto(
@@ -1151,7 +1194,11 @@ def _tables_model(
     if local is None:
         _emit(_NOT_CONFIGURED)
         return 2
-    identifier, verifier = _local_models(local)
+    try:
+        identifier, verifier = _local_models(local)
+    except LocalModelError as exc:
+        _emit(f"refused: local runtime not ready ({exc.code})")
+        return 2
     conn = _open(settings)
     try:
         result = auto_extract_version_tables(
@@ -1184,6 +1231,7 @@ def _read_mapping(path: str) -> bytes | None:
 def _tables(args: argparse.Namespace, settings: Settings, registry: dict[str, Institution]) -> int:
     """`tables extract` reads one stored PDF; `tables show` lists stored figures and codes. Never prints cell or label text."""
     from nzstats.research.manual_import import XLSX_EXTRACTOR_VERSION
+    from nzstats.research.rbnz_mps import RBNZ_INTERPRETER_VERSION
     from nzstats.research.table_forecast import INTERPRETER_VERSION
     from nzstats.research.table_ingest import (
         extract_version_tables,
@@ -1196,6 +1244,8 @@ def _tables(args: argparse.Namespace, settings: Settings, registry: dict[str, In
     from nzstats.research.xlsx_anz import INTERPRETER_VERSION as XLSX_INTERPRETER
     from nzstats.research.xlsx_anz import MAPPED_INTERPRETER_VERSION as XLSX_MAPPED_INTERPRETER
 
+    if args.tables_command == "runtime":
+        return _tables_runtime()
     if args.tables_command == "map":
         return _tables_map(args, settings, registry)
     if args.tables_command == "auto":
@@ -1292,7 +1342,10 @@ def _tables(args: argparse.Namespace, settings: Settings, registry: dict[str, In
             return 1
         stored = load_forecasts(conn, args.version)
         interpreter = latest_interpreter(conn, args.version)
-        current = interpreter is None or interpreter in CURRENT_INTERPRETERS
+        current = interpreter is None or interpreter in (
+            *CURRENT_INTERPRETERS,
+            RBNZ_INTERPRETER_VERSION,
+        )
         forecasts = [
             {"indicator": f.indicator, "horizon": f.horizon, "kind": f.kind, "unit": f.unit,
              "value": None if f.value is None else str(f.value), "missing": f.missing,
