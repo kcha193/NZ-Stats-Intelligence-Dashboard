@@ -143,6 +143,39 @@ nzstats research tables runtime
 Two different models would be more independent. A mixed pair was not measured: one server holds one model here, and Gemma as verifier
 refused nearly everything it was shown.
 
+## Review remediation (PR #73)
+
+Both review findings were real and were fixed test-first. No threshold, permission, migration or dependency changed.
+
+**1. A newer Statement that could not be read left the older one shown as current.** The view chose the newest document from those
+with a stored extraction, and a Statement in which nothing is proven stores none. `table_view.newest_statements` now chooses from the
+held documents alone (current, dated, permitted, and at the address of a Statement data file; the later version on one date). Only then
+does it ask whether the current interpreter read it. If not, the Reserve Bank has no current figure, and the coverage says "none".
+Older extractions stay stored.
+
+The same choice now decides what is read, because the two had drifted:
+
+- `read_pending_statement` took the Bank's newest workbook of any kind. An unrelated one stopped the genuine Statement from being read.
+- The collector (still off) treated any workbook of the same date as the Statement and would not have fetched it.
+
+**2. A decision not yet in force was drawn as if it were.** The chart left out `pending` by object identity, which never holds after JSON
+parsing. Decisions are now compared by `announced_on`, the key of a decision in a snapshot. The chart, its CSV and "Last change took
+effect" use effective decisions only. "Latest decision" and the table still show the pending one, marked "not yet in force". An old
+decision without a held effective date now reads "Date not held" in the table, not "Not yet in force".
+
+Regression tests: 15 cases in `tests/research/test_rbnz_ingest.py`, 8 in `OfficialCashRate.test.tsx`. 13 and 5 of them failed on the
+reviewed commit; the rest pin behaviour that had to stay.
+
+Verification on this machine: 7,789 backend and 654 frontend tests, 315 static browser tests (57 skipped), 18 synthetic research (3 skipped),
+and 207 dashboard browser tests with two workers. With the default workers a few dashboard cases time out waiting for a page; the
+reviewed commit does the same, so this is the machine's load and not the change.
+
+Two limits remain:
+
+- Only the data file counts as a Statement. A newer Statement held only as a PDF does not hide the older projections.
+- The file is recognised by its `www.rbnz.govt.nz` address. A copy imported under the address without `www` is refused by the reader, as before,
+  and does not hide the older one.
+
 ## Remaining blockers
 
 1. The owner's approval for automatic Reserve Bank access.
