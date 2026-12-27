@@ -46,14 +46,19 @@ def upcoming(conn: sqlite3.Connection, as_of: datetime, days: int = HORIZON_DAYS
 
 
 def not_yet_held(conn: sqlite3.Connection, as_of: datetime) -> tuple[str, ...]:
-    """Titles of followed releases already published, newer than the newest one held, and not stored."""
+    """Titles of followed releases already published, newer than the newest one held, and not stored.
+
+    A series with nothing stored has no such cutoff: its newest published release is named."""
     marks = ",".join("?" * len(FOLLOWED_SLUGS))
     return tuple(
         r["title"] for r in conn.execute(
-            f"SELECT r.title FROM release r WHERE r.series_slug IN ({marks}) AND r.published_at <= ?"
-            " AND NOT EXISTS (SELECT 1 FROM vintage v WHERE v.release_id = r.id) AND r.published_at >"
-            " (SELECT MAX(n.published_at) FROM release n JOIN vintage v ON v.release_id = n.id WHERE n.series_slug = r.series_slug)"
-            " ORDER BY r.published_at",
+            "WITH out AS (SELECT r.*, EXISTS (SELECT 1 FROM vintage v WHERE v.release_id = r.id) AS stored FROM release r"
+            f" WHERE r.series_slug IN ({marks}) AND r.published_at <= ?),"
+            " newest AS (SELECT series_slug, MAX(published_at) AS published, MAX(CASE WHEN stored THEN published_at END) AS held"
+            " FROM out GROUP BY series_slug)"
+            " SELECT o.title FROM out o JOIN newest n ON n.series_slug = o.series_slug WHERE NOT o.stored"
+            " AND CASE WHEN n.held IS NULL THEN o.published_at = n.published ELSE o.published_at > n.held END"
+            " ORDER BY o.published_at",
             (*FOLLOWED_SLUGS, to_utc_iso(as_of)),
         )
     )  # fmt: skip

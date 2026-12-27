@@ -35,7 +35,8 @@ Forecast errors, revisions, surprises ─┘  (second read of   (hashed,    (fix
 **On opening.** The stored briefing is shown at once. The on-open check looks for new Stats NZ releases as before, and as its last step builds a
 briefing from what is now stored. If nothing it states has changed, nothing is written: the page says "Checked again … nothing it states has
 changed". The page also asks for that comparison itself, so it works offline. "Check for updates" runs the same steps. If a build fails, the last
-briefing stays, with its date and a warning. Releases Stats NZ has published that are not stored here yet are named.
+briefing stays, with its date and a warning. Releases Stats NZ has published that are not stored here yet are named; for a series with nothing stored
+at all, its newest release is.
 
 **History.** A briefing is identified by a hash of its facts and gaps, so a passing day makes no new one and a changed figure always does. Each
 keeps its snapshot, as-of time, template version, checks and model run. Any earlier one can be opened as it was written. The look back
@@ -197,9 +198,9 @@ After the review of PR #75 (`tests/research/briefing/test_provenance.py` and `te
 
 | Check | Result |
 |---|---|
-| New regression tests | 18, each seen to fail first or guarded by a check that the briefing was visible before |
+| New regression tests | 20 (two for a series never stored), each seen to fail first or guarded by a check that the briefing was visible before |
 | Ten deliberate faults put into the fix, one at a time | All ten caught |
-| Backend, full suite and ruff | 8,171 passed |
+| Backend, full suite and ruff | 8,173 passed |
 | Frontend unit tests, type check, build | 691 passed |
 | Dashboard browser tests | 234 passed, 6 skipped; synthetic research 18 passed, 3 skipped; public static build 321 passed, 84 skipped |
 | Copy with both Reserve Bank vintages, last briefing written by the earlier code | That briefing hidden and unaltered; one corrected briefing, shown; a second build wrote nothing |

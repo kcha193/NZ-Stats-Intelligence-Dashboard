@@ -22,7 +22,8 @@ Branch `feat/phase-5a-economic-briefing` from main `591962a`. [record](phase-5a-
 - Review of PR #75 fixed: a forecast left unchanged between two publications hid the whole briefing, because its fact named no target quarter. Each
   forecast fact now names every stored figure it rests on, and each must still be permitted. This also closed two gaps: other permitted quarters
   could stand in for a withdrawn one, and a withdrawn figure came back when its document was read again. No migration; an earlier briefing with
-  forecasts is hidden and replaced at the next start. 18 new tests (8,171 backend).
+  forecasts is hidden and replaced at the next start. A second review round: the page now also names the newest release of a series that was never
+  stored. 20 new tests (8,173 backend).
   [Record](phase-5a-economic-briefing.md#provenance-of-forecasts).
 - Next: the owner reviews the pull request and takes a backup before the first start; older Statement files; then Phase 5B.
 

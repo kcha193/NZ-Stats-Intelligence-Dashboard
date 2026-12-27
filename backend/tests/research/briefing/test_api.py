@@ -14,6 +14,7 @@ from nzstats.research.drafts_api import internal_drafts_router
 from nzstats.research.local_model import FakeJsonModel
 from nzstats.research.private_api import CLIENT_HEADER
 from nzstats.research.registry import RegistryError
+from nzstats.signals.indicators import BY_KEY
 
 from .support import seed
 from .test_builder import GOOD, READ, YES, World
@@ -44,6 +45,17 @@ def get(c, path="", **headers):
 def test_the_page_before_the_first_briefing(world):
     body = get(client(world)).json()
     assert body["briefing"] is None and body["status"]["outcome"] is None
+
+
+def test_a_series_that_was_never_stored_is_named_as_missing(world):
+    world.build()
+    c = client(world)
+    assert get(c).json()["missing"] == []
+    slug = BY_KEY["net_migration"].slug
+    world.conn.execute(
+        "INSERT INTO release(release_key, series_slug, title, reference_period, published_at, status, first_seen_at, updated_at)"
+        " VALUES ('m', ?, 'October migration', '2026-10', '2020-12-09T21:45:00Z', 'published', 't', 't')", (slug,))  # fmt: skip
+    assert get(c).json()["missing"] == ["October migration"]
 
 
 def test_a_stored_briefing_with_its_evidence(world):

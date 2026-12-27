@@ -120,3 +120,24 @@ def test_the_calendar_lists_the_next_followed_release_and_what_is_missing(conn):
     conn.execute(add, ("c", slug, "March labour", "2027-05-04T21:45:00Z", "scheduled"))
     assert [(e.title, e.followed) for e in calendar.upcoming(conn, NOW)] == [("December labour", True)]  # fmt: skip
     assert calendar.not_yet_held(conn, NOW) == ("September labour",)
+
+
+def published(conn, key, slug, title, at):
+    conn.execute(
+        "INSERT INTO release(release_key, series_slug, title, reference_period, published_at, status, first_seen_at, updated_at)"
+        " VALUES (?,?,?,'x',?,'published','t','t')", (key, slug, title, at))  # fmt: skip
+
+
+def test_a_series_with_nothing_stored_is_missing_its_newest_release(conn):
+    """The first collection, or a series that has never been read. One title says it; its older releases add nothing."""
+    store(conn, "unemployment", JOBS, JUNE)
+    gdp, jobs = BY_KEY["gdp_quarterly"].slug, BY_KEY["unemployment"].slug
+    published(conn, "a", gdp, "June GDP", "2026-09-16T22:45:00Z")
+    published(conn, "b", gdp, "September GDP", "2026-12-16T21:45:00Z")
+    published(
+        conn, "c", gdp, "December GDP", "2027-03-17T21:45:00Z"
+    )  # not out yet on the day asked about
+    published(conn, "d", jobs, "March labour", "2026-05-05T22:45:00Z")  # older than what is held
+    published(conn, "e", "not-followed", "Something else", "2026-12-16T21:45:00Z")
+    assert calendar.not_yet_held(conn, NOW) == ("September GDP",)
+    assert calendar.not_yet_held(conn, datetime(2026, 9, 1, tzinfo=UTC)) == ()
