@@ -217,7 +217,7 @@ figures read to the page, with 13 kinds of damage to each of 20 series, whole ru
 
 **Faults that could have made a false statement**, all found on synthetic data, none in the stored results:
 
-- For about a week each quarter, two months of cards are out and the last GDP is not. A model of GDP or unemployment that passed would have vanished, with a wrong reason for GDP.
+- For about a week each quarter, two months of cards are out and the last GDP is not. A GDP model that passed would have vanished, with a wrong reason.
 - A passed model kept its standing and its range on inputs months older than any test had.
 - When the leading candidate could not be worked out, the page and the briefing said that no model had passed.
 - The page counted days with all copies held as "forecasts made from the figures as they stood". The backtest never reads those copies.
@@ -229,11 +229,12 @@ figures read to the page, with 13 kinds of damage to each of 20 series, whole ru
 | Check | Result |
 |---|---|
 | Complete figures, old code against new: 28,448 numbers on synthetic data and 29,522 on a copy of the held figures | All identical. One diagnostic model, never shown, loses its range in a January test case whose data lacks the December cash rate |
-| Old faults put back one at a time | 42 of 42 backend and both page faults caught. On the way, tests that proved nothing were found and rewritten: the empty holdout, the run a new quarter is added to, inputs one period late, and the run the page asks for |
+| Old faults put back one at a time | 40 of 40 backend and both page faults caught. On the way, tests that proved nothing were found and rewritten: the empty holdout, the run a new quarter is added to, inputs one period late, and the run the page asks for |
 | `reproduce.py`, `estimators.py`, `leakage.py` on a run of the audited code | Same results as in section 12. The third review then changed only standings, ranges and evidence, not a forecast |
 | Model selection | The holdout was not used to choose or tune anything |
 
-**Known limits**: an ensemble disappears while one member cannot be worked out; the order in which copies were last put in use has no timestamp, so a path cannot show the day a correction was taken back.
+**Known limits**: in that same week the unemployment models that read GDP (`ridge` and the ensembles) are not shown as passed, because their tests knew it; evidence at the origin with three months
+of cards can only be made in the days between that release and the CPI, 1 to 15 a quarter; an ensemble disappears while one member cannot be worked out; the order in which copies were last put in use has no timestamp, so a path cannot show the day a correction was taken back.
 
 ## 14. Commands
 
@@ -250,7 +251,7 @@ The checks are listed in the [benchmark's README](../benchmarks/econometrics/REA
 
 | Suite | Result |
 |---|---|
-| Backend | 8,994 passed (8,330 before this phase); lint and format clean |
+| Backend | 8,993 passed (8,330 before this phase); lint and format clean |
 | Frontend unit | 763 passed (727 before); types, lint and build clean; API types unchanged on regeneration |
 | Dashboard in a browser, two workers | 246 passed, 9 skipped |
 | Synthetic research page | 18 passed, 3 skipped |

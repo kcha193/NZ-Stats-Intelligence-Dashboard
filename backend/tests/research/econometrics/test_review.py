@@ -339,12 +339,12 @@ def test_a_nowcast_with_a_newer_result_than_its_origin_had_is_not_its_evidence()
     assert not later["2026-12", "last"].detail["as_tested"]
 
 
-@pytest.mark.parametrize(("gdp", "origin"), [("2026-09", "h2"), ("2026-06", "h1"), ("2020-03", "h2")])  # fmt: skip
-def test_unemployment_waits_for_the_gdp_its_tests_knew(gdp, origin):
-    """GDP is an input here. A week without it costs one origin; GDP missing for years costs only the models that read it."""
+@pytest.mark.parametrize("gdp", ["2026-06", "2020-03"])
+def test_late_gdp_costs_unemployment_only_the_models_that_read_it(gdp):
     data = _cut_to(GDP=gdp)
-    assert nowcast.live_quarters(data, "unemployment", NOW) == [("2026-12", origin)]
-    assert nowcast.up_to_date(data, "unemployment", "2026-12", origin, "ridge") is (gdp > "2026")
+    assert nowcast.live_quarters(data, "unemployment", NOW) == [("2026-12", "h2")]
+    fresh = {m: nowcast.up_to_date(data, "unemployment", "2026-12", "h2", m) for m in ("last", "ar", "bridge_cards", "ridge", "ens_mean")}  # fmt: skip
+    assert fresh == {"last": True, "ar": True, "bridge_cards": True, "ridge": False, "ens_mean": False}  # fmt: skip
 
 
 def test_a_run_number_the_database_cannot_hold_is_refused(went_back):

@@ -65,10 +65,6 @@ def _horizon(data: Dataset, target: design.Target, quarter: str) -> design.Horiz
         n = sum(add_months(quarter, -k) in data.newest(design.CARDS) for k in range(3))
     while n and not _as_tested(data, target, quarter, _ORIGINS[n]):
         n -= 1
-    # GDP is an input of the unemployment models, and late in the same week. Missing for longer, it costs those models only.
-    if target == "unemployment":
-        held = max(data.newest(design.GDP), default="")
-        n = next((k for k in range(n, -1, -1) if held >= _tested_to(design.GDP, quarter, design.origin_day(target, quarter, _ORIGINS[k]))), n)  # fmt: skip
     return _ORIGINS[n]
 
 

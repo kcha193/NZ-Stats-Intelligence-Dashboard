@@ -18,8 +18,8 @@ Branch `feat/phase-5b-econometrics` from main `63a0b6e`. [Record](phase-5b-econo
 - No backtest is real time: copies start in 2026. No regime model qualifies; the page shows a plain rule.
 - A separate implementation, statsmodels and a spoiled-future test agree with the results. They found one defect, in the regime search, now fixed.
 - Robustness audit after the Codex reviews of PR #76 (`econ-5`): one damaged, short or late series no longer stops or silently changes anything that does not read it. Three independent
-  reviews found 24 more defects, all fixed. No forecast or result on the held figures changed. [Record](phase-5b-econometrics.md#13-robustness-audit).
-- Tests: 8,994 backend, 763 frontend, 246 dashboard browser tests with two workers (9 skipped), 18 synthetic research (3 skipped), 324 static (96 skipped).
+  reviews found 24 more defects: 23 fixed, one kept as a documented limit. No forecast or result on the held figures changed. [Record](phase-5b-econometrics.md#13-robustness-audit).
+- Tests: 8,993 backend, 763 frontend, 246 dashboard browser tests with two workers (9 skipped), 18 synthetic research (3 skipped), 324 static (96 skipped).
 - Next: the owner reviews the pull request and takes a bundle backup before the first start (schema 17 to 20). Then selected price indexes (Phase 5C).
 
 ## Phase 5A: the economic briefing, 28 December 2026
