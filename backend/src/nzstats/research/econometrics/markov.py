@@ -11,7 +11,11 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-_ITERATIONS, _TOL = 500, 1e-8
+_FIRST_LOOK, _ITERATIONS, _TOL = (
+    25,
+    300,
+    1e-4,
+)  # every start gets a first look; the best one is then finished
 _MIN_SD = 0.25  # of the sample's own standard deviation: a state must not shrink onto one figure
 
 
@@ -67,56 +71,99 @@ def smoothed(y: np.ndarray, m: Hmm) -> np.ndarray:
     return alpha * _backward(dens, scale, m)
 
 
-def _maximise(y: np.ndarray, m: Hmm, floor: float) -> Hmm:
-    """One step of expectation maximisation."""
-    dens = _density(y, m)
-    alpha, scale = _forward(dens, m)
-    beta = _backward(dens, scale, m)
-    gamma = alpha * beta
-    moves = np.einsum("ti,ij,tj->ij", alpha[:-1], m.transition, dens[1:] * beta[1:] / scale[1:, None])  # fmt: skip
-    now, before = (y[1:], y[:-1]) if m.ar else (y, np.zeros(len(y)))
-    weight = np.maximum(gamma.sum(axis=0), 1e-12)
-    phi = m.phi
-    if m.ar:
-        w = gamma / m.sds**2
-        rest = now[:, None] - m.means
-        phi = float(np.clip((w * rest * before[:, None]).sum() / max((w * before[:, None] ** 2).sum(), 1e-12), -0.95, 0.95))  # fmt: skip
-    level = now - phi * before
-    means = gamma.T @ level / weight
-    sds = np.sqrt(np.maximum((gamma * (level[:, None] - means) ** 2).sum(axis=0) / weight, floor**2))  # fmt: skip
-    transition = moves / np.maximum(moves.sum(axis=1, keepdims=True), 1e-12)
-    return Hmm(means, sds, transition, gamma[0], phi, m.ar, float(np.log(scale).sum()))
+def _maximise(now: np.ndarray, before: np.ndarray, real: np.ndarray, p: dict[str, np.ndarray], floor: np.ndarray, ar: bool):  # fmt: skip
+    """One step of expectation maximisation for a batch of samples (first axis). `real` marks what is not padding.
+
+    Padding has density one, so it adds nothing to a likelihood and passes nothing back."""
+    away = (now[:, :, None] - p["phi"][:, None, None] * before[:, :, None] - p["means"][:, None]) / p["sds"][:, None]  # fmt: skip
+    dens = np.maximum(np.exp(-0.5 * away**2) / (p["sds"][:, None] * math.sqrt(2 * math.pi)), 1e-300)
+    dens = np.where(real[:, :, None], dens, 1.0)
+    n, move = now.shape[1], p["transition"]
+    alpha, scale, prior = np.empty_like(dens), np.empty(now.shape), p["start"]
+    for t in range(n):
+        joint = prior * dens[:, t]
+        scale[:, t] = joint.sum(axis=1)
+        alpha[:, t] = joint / scale[:, t, None]
+        prior = np.einsum("bi,bij->bj", alpha[:, t], move)
+    beta = np.ones_like(dens)
+    for t in range(n - 2, -1, -1):
+        beta[:, t] = np.einsum("bij,bj->bi", move, dens[:, t + 1] * beta[:, t + 1]) / scale[:, t + 1, None]  # fmt: skip
+    gamma = alpha * beta * real[:, :, None]
+    ahead = dens[:, 1:] * beta[:, 1:] / scale[:, 1:, None] * real[:, 1:, None]
+    moves = np.einsum("bti,bij,btj->bij", alpha[:, :-1], move, ahead)
+    weight = np.maximum(gamma.sum(axis=1), 1e-12)
+    phi = p["phi"]
+    if ar:
+        w = gamma / p["sds"][:, None] ** 2
+        rest = now[:, :, None] - p["means"][:, None]
+        above = (w * rest * before[:, :, None]).sum(axis=(1, 2))
+        phi = np.clip(above / np.maximum((w * before[:, :, None] ** 2).sum(axis=(1, 2)), 1e-12), -0.95, 0.95)  # fmt: skip
+    level = now - phi[:, None] * before
+    means = np.einsum("btk,bt->bk", gamma, level) / weight
+    spread = (gamma * (level[:, :, None] - means[:, None]) ** 2).sum(axis=1) / weight
+    after = {"means": means, "sds": np.sqrt(np.maximum(spread, floor[:, None] ** 2)), "start": gamma[:, 0], "phi": phi,
+             "transition": moves / np.maximum(moves.sum(axis=2, keepdims=True), 1e-12)}  # fmt: skip
+    return after, np.log(scale).sum(axis=1)
+
+
+def fit_windows(windows: list[np.ndarray], states: int, *, ar: bool = False) -> list[Hmm]:
+    """Maximum likelihood for each sample, from a few fixed starting points, so the same data always give the same model."""
+    if states == 1 and not ar:
+        out = []
+        for y in windows:
+            m = Hmm(np.array([y.mean()]), np.array([float(y.std()) or 1.0]), np.ones((1, 1)), np.ones(1), 0.0, False, 0.0)  # fmt: skip
+            out.append(replace(m, loglik=filtered(y, m).loglik))
+        return out
+    skip, longest = int(ar), max(len(y) for y in windows)
+    rows, starts = [], []
+    for y in windows:
+        sd = float(y.std()) or 1.0
+        for low in (0.05, 0.15, 0.3):
+            cuts = np.linspace(low, 1 - low, states) if states > 1 else [0.5]
+            for stay in (0.7, 0.9):
+                off = (1 - stay) / max(states - 1, 1)
+                move = np.full((states, states), off) + np.eye(states) * (stay - off)
+                rows.append((y, _MIN_SD * sd))
+                starts.append((np.quantile(y, cuts), np.full(states, sd * 0.8), move if states > 1 else np.ones((1, 1))))  # fmt: skip
+    size = len(rows)
+    now, before, real = (np.zeros((size, longest - skip)) for _ in range(3))
+    for i, (y, _) in enumerate(rows):
+        now[i, : len(y) - skip] = y[skip:]
+        real[i, : len(y) - skip] = 1
+        if ar:
+            before[i, : len(y) - 1] = y[:-1]
+    real, floor = real.astype(bool), np.array([f for _, f in rows])
+    p = {"means": np.array([s[0] for s in starts]), "sds": np.array([s[1] for s in starts]), "transition": np.array([s[2] for s in starts]),
+         "start": np.full((size, states), 1 / states), "phi": np.zeros(size)}  # fmt: skip
+    reached, each = np.full(size, -math.inf), size // len(windows)
+
+    def improve(active: np.ndarray, steps: int) -> None:
+        for _ in range(steps):
+            n = int(real[active].any(axis=0).sum())
+            part, loglik = _maximise(now[active, :n], before[active, :n], real[active, :n], {k: v[active] for k, v in p.items()}, floor[active], ar)  # fmt: skip
+            for k, v in part.items():
+                p[k][active] = v
+            moving = np.abs(loglik - reached[active]) >= _TOL
+            reached[active] = loglik
+            active = active[moving]
+            if not len(active):
+                return
+
+    improve(np.arange(size), _FIRST_LOOK)
+    chosen = np.arange(0, size, each) + reached.reshape(-1, each).argmax(axis=1)
+    improve(chosen, _ITERATIONS)
+    out = []
+    for i, y in zip(chosen, windows, strict=True):
+        best = Hmm(p["means"][i], p["sds"][i], p["transition"][i], p["start"][i], float(p["phi"][i]), ar, 0.0)  # fmt: skip
+        best = replace(best, loglik=filtered(y, best).loglik)
+        order = np.argsort(best.means, kind="stable")
+        out.append(replace(best, means=best.means[order], sds=best.sds[order], start=best.start[order],
+                           transition=best.transition[np.ix_(order, order)]))  # fmt: skip
+    return out
 
 
 def fit(y: np.ndarray, states: int, *, ar: bool = False) -> Hmm:
-    """Maximum likelihood from a few fixed starting points, so the same data always give the same model."""
-    sd = float(y.std()) or 1.0
-    if states == 1 and not ar:
-        one = np.ones(1)
-        m = Hmm(np.array([y.mean()]), np.array([sd]), np.ones((1, 1)), one, 0.0, False, 0.0)
-        return replace(m, loglik=filtered(y, m).loglik)
-    floor, best = _MIN_SD * sd, None
-    for low in (0.05, 0.15, 0.3):
-        cuts = np.linspace(low, 1 - low, states) if states > 1 else [0.5]
-        for stay in (0.7, 0.9):
-            off = (1 - stay) / max(states - 1, 1)
-            m = Hmm(np.quantile(y, cuts), np.full(states, sd * 0.8), np.full((states, states), off) + np.eye(states) * (stay - off),
-                    np.full(states, 1 / states), 0.0, ar, -math.inf)  # fmt: skip
-            if states == 1:
-                m = replace(m, transition=np.ones((1, 1)))
-            for _ in range(_ITERATIONS):
-                after = _maximise(y, m, floor)
-                done = abs(after.loglik - m.loglik) < _TOL
-                m = after
-                if done:
-                    break
-            m = replace(m, loglik=filtered(y, m).loglik)
-            if best is None or m.loglik > best.loglik + 1e-9:
-                best = m
-    assert best is not None
-    order = np.argsort(best.means, kind="stable")
-    return replace(best, means=best.means[order], sds=best.sds[order], start=best.start[order],
-                   transition=best.transition[np.ix_(order, order)])  # fmt: skip
+    return fit_windows([y], states, ar=ar)[0]
 
 
 def bic(m: Hmm, n: int) -> float:
