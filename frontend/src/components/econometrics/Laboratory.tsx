@@ -13,7 +13,7 @@ import { HORIZONS, REASONS, STATUS, TARGETS, passed } from "./words";
 type Years = "all" | "recent";
 const YEARS: { value: Years; label: string }[] = [{ value: "all", label: "All years" }, { value: "recent", label: "Untouched years" }];
 const two = (v: number | null) => (v === null ? "–" : formatNumber(v, { decimals: 2 }));
-const span = (n: number, p: [string, string]) => `${n} quarters, ${monthLabel(p[0])} to ${monthLabel(p[1])}`;
+const span = (n: number, p: [string, string]) => (n === 1 ? `1 quarter, ${monthLabel(p[0])}` : `${n} quarters, ${monthLabel(p[0])} to ${monthLabel(p[1])}`);
 
 function Results({ cell }: { cell: Cell }) {
   return (
@@ -104,8 +104,9 @@ function Data({ run }: { run: EconRun }) {
 }
 
 export function Laboratory({ run }: { run: EconRun }) {
-  const live = run.nowcasts[0];
-  const [target, setTarget] = useState<Target>(live?.target ?? run.cells[0].target);
+  const live = run.nowcasts.find((n) => run.cells.some((c) => c.target === n.target));
+  const [wanted, setTarget] = useState<Target>(live?.target ?? run.cells[0].target);
+  const target = run.cells.some((c) => c.target === wanted) ? wanted : run.cells[0].target; // a new run may lack the one in view
   const [horizon, setHorizon] = useState<Horizon>(live?.horizon ?? run.cells[0].horizon);
   const [model, setModel] = useState<string | null>(null);
   const cells = run.cells.filter((c) => c.target === target);
@@ -113,7 +114,8 @@ export function Laboratory({ run }: { run: EconRun }) {
   // To begin with, the model with the smallest error over the years it was built on: never chosen on the untouched years.
   const best = cell.models.filter((m) => m.family !== "benchmark" && m.ratio !== null).sort((a, b) => a.ratio! - b.ratio!)[0];
   const picked = cell.models.find((m) => m.model === model) ?? best ?? cell.models[0];
-  const n = Math.max(...cell.models.map((m) => m.n ?? 0)), held = Math.max(...cell.models.map((m) => m.holdout_n ?? 0));
+  const real = run.real_time.filter((r) => r.origins > 0);
+  const proven = run.cells.some((c) => c.models.some((m) => m.status === "proven"));
   const targets = (Object.keys(TARGETS) as Target[]).filter((t) => run.cells.some((c) => c.target === t));
   const change = (t: Target) => { // keep the point in the quarter where the new target has it
     const own = run.cells.filter((c) => c.target === t);
@@ -136,10 +138,11 @@ export function Laboratory({ run }: { run: EconRun }) {
       <Results cell={cell} />
       <Splits cell={cell} picked={picked} />
       <div className="max-w-[80ch] space-y-2 text-sm text-muted-foreground">
-        <p>Built on: {span(n, cell.development)}. {cell.holdout ? `Untouched until the end: ${span(held, cell.holdout)}.` : "The untouched years have not been used."}</p>
+        <p>Built on: {span(cell.development_n, cell.development)}. {cell.holdout ? `Untouched until the end: ${span(cell.holdout_n, cell.holdout)}.` : "The untouched years have not been used."}</p>
         <p>
-          The tests use today's revised figures, because few first-published copies are held. Forecasts made from the figures as they stood on the day:{" "}
-          {run.real_time.map((r) => `${TARGETS[r.target].short} ${r.real_time} of ${r.origins}`).join(", ")}. So nothing here is proven, and a model that did well may do worse in real use.
+          The tests use today's revised figures, because few first-published copies are held.{" "}
+          {real.length > 0 && `Test days on which every figure had already been copied here: ${real.map((r) => `${TARGETS[r.target].short} ${r.real_time} of ${r.origins}`).join(", ")}. The tests do not use those copies. `}
+          {proven ? "Only a model marked “Passed on new data” has also been checked on nowcasts stored before the result." : "So nothing here is proven."} A model that did well may do worse in real use.
         </p>
       </div>
       <Data run={run} />

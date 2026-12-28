@@ -11,7 +11,7 @@ export type Horizon = "h0" | "h1" | "h2" | "h3" | "h4";
 /** `benchmark`: a simple rule to beat. `experimental`: did not pass every test. `candidate`: passed them on past data only. */
 export type ModelStatus = "benchmark" | "experimental" | "candidate" | "proven";
 export type Reason =
-  | "diagnostic" | "too_few" | "worse_development" | "worse_without_exceptional" | "no_holdout" | "worse_holdout" | "incomplete";
+  | "diagnostic" | "too_few" | "worse_development" | "worse_without_exceptional" | "no_holdout" | "worse_holdout" | "incomplete" | "not_comparable";
 export type Part = { key: string; title: string; value: number };
 export type Step = { day: string; releases: string[]; corrected?: string[]; value: number; change: number | null; real_time: boolean };
 export type Alternative = { model: string; title: string; family: string; status: ModelStatus; value: number };
@@ -30,7 +30,7 @@ export type ModelRow = {
   coverage_of: number | null; coverage_width: number | null; interval_shown: boolean;
 };
 export type Cell = {
-  target: Target; horizon: Horizon; reference: string; headline: string; development: [string, string]; holdout: [string, string] | null;
+  target: Target; horizon: Horizon; reference: string; headline: string; development: [string, string]; development_n: number; holdout: [string, string] | null; holdout_n: number;
   models: ModelRow[]; splits: { name: string; n: number; rmse: Record<string, number> }[];
 };
 export type StateModel = {
@@ -47,6 +47,8 @@ export type EconRun = {
   id: number; created_at: string; design_version: string; code_version: string; fingerprint: string; seconds: number; nowcasts: Nowcast[];
   cells: Cell[]; growth: Regimes<GrowthPoint> | null; inflation: Regimes<InflationPoint> | null; factor: { month: string; value: number }[];
   series: EconSeries[]; real_time: { target: Target; real_time: number; origins: number }[];
+  /** Parts of the regimes that broke, as against had too little data. */
+  failed: ("growth" | "inflation" | "factor")[];
 };
 export type EconStatus = { building: boolean; checked_at: string | null; outcome: "stored" | "unchanged" | "no_data" | "failed" | null };
 export type PastNowcast = { created_at: string; target: Target; quarter: string; horizon: Horizon; title: string; status: ModelStatus; value: number };
@@ -72,7 +74,7 @@ export function useBacktest(run: number, target: Target, horizon: Horizon) {
   return useQuery({
     queryKey: ["econometrics", "backtest", run, target, horizon],
     queryFn: async ({ signal }) =>
-      (await internalIsOn(client)) ? orUnpublished(getJson<Backtest>(`${ROOT}/backtest/${target}/${horizon}`, signal, DASHBOARD_CLIENT)) : null,
+      (await internalIsOn(client)) ? orUnpublished(getJson<Backtest>(`${ROOT}/backtest/${target}/${horizon}?run=${run}`, signal, DASHBOARD_CLIENT)) : null,
   });
 }
 

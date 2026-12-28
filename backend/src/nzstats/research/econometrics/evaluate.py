@@ -6,6 +6,7 @@ quarters stay. An error is forecast minus result.
 
 from __future__ import annotations
 
+import logging
 import math
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
@@ -30,6 +31,7 @@ from nzstats.research.intelligence.metrics import (
 )
 from nzstats.stats.periods import add_months
 
+log = logging.getLogger(__name__)
 score = error_summary
 Status = Literal["benchmark", "experimental", "candidate", "proven"]
 Key = tuple[design.Target, design.Horizon]
@@ -179,18 +181,23 @@ def _reasons(family: str, development: ErrorSummary | None, holdout: ErrorSummar
     whole, calm, held = ratios
     if development is None or development.n < design.MIN_DEVELOPMENT:
         out.append("too_few")
+    # A ratio that does not exist (too few quarters, or a rule without error) fails the test, but it is not a worse result.
+    if None in (whole, calm) or (holdout is not None and held is None):
+        out.append("not_comparable")
     if whole is not None and whole >= 1:
         out.append("worse_development")
-    if calm is None or calm >= 1:
+    if calm is not None and calm >= 1:
         out.append("worse_without_exceptional")
     if holdout is None:
         out.append("no_holdout")
-    elif held is None or held >= 1:
+    elif held is not None and held >= 1:
         out.append("worse_holdout")
     return tuple(out)
 
 
-def _headline(models: Mapping[str, ModelResult], reference: str) -> str:
+def headline(models: Mapping[str, ModelResult], reference: str) -> str:
+    """The model that passed with the smallest error outside the exceptional quarters, else the reference."""
+
     def calm(m: str) -> float:
         s = models[m].calm
         return s.rmse if s else math.inf
@@ -203,14 +210,19 @@ def _headline(models: Mapping[str, ModelResult], reference: str) -> str:
 
 
 def _cell(target: design.Target, horizon: design.Horizon, held: Mapping[str, dict[str, Record]],
-          prospective: Prospective, labels: Mapping[str, frozenset[str]]) -> Cell:  # fmt: skip
+          prospective: Prospective, labels: Mapping[str, frozenset[str]]) -> Cell | None:  # fmt: skip
+    """None when nothing can be chosen or compared: no quarter of the development years, or no benchmark for every quarter."""
     quarters = sorted({q for r in held.values() for q in r})
     complete = {m: r for m, r in held.items() if len(r) == len(quarters)}
+    benchmarks = [m for m in BENCHMARKS[target] if m in complete]
+    if quarters[0] >= design.HOLDOUT_FROM or not benchmarks:
+        what = "no benchmark for every quarter" if not benchmarks else "no result in the development years"  # fmt: skip
+        log.warning("%s at %s is not evaluated: %s", target, horizon, what)
+        return None
     errors = {m: np.array([r[q].error for q in quarters]) for m, r in complete.items()}
     early = np.array([q < design.HOLDOUT_FROM for q in quarters])
     calm = early & np.array([not design.is_exceptional(q) for q in quarters])
     steps = max(r.steps for r in next(iter(complete.values())).values())
-    benchmarks = [m for m in BENCHMARKS[target] if m in complete]
     reference = min(benchmarks, key=lambda m: float(np.square(errors[m][early]).mean()))
     ref = errors[reference]
     dm = {}
@@ -256,7 +268,7 @@ def _cell(target: design.Target, horizon: design.Horizon, held: Mapping[str, dic
             dm[m].p_value if m in dm else None, adjusted.get(m),
             clark_west(errors["mean"][early], e[early], lags=steps - 1) if nests else None,
             m in adjusted and adjusted[m] < design.SIGNIFICANCE and dm[m].statistic < 0,
-            coverage, half_width(list(e)) if coverage and coverage.shown else None,
+            coverage, (half_width(list(e)) or None) if coverage and coverage.shown else None,  # a width of zero claims certainty
         )  # fmt: skip
     splits = {}
     for name, members in labels.items():
@@ -268,7 +280,7 @@ def _cell(target: design.Target, horizon: design.Horizon, held: Mapping[str, dic
                for m, e in errors.items()}  # fmt: skip
     dev_quarters = [q for q in quarters if q < design.HOLDOUT_FROM]
     late_quarters = [q for q in quarters if q >= design.HOLDOUT_FROM]
-    return Cell(reference, _headline(out, reference), out, splits, rolling, (dev_quarters[0], dev_quarters[-1]),
+    return Cell(reference, headline(out, reference), out, splits, rolling, (dev_quarters[0], dev_quarters[-1]),
                 (late_quarters[0], late_quarters[-1]) if late_quarters else None, steps,
                 {q: next(r[q].actual for r in held.values() if q in r) for q in quarters},
                 {m: {q: x.error for q, x in sorted(r.items())} for m, r in held.items()})  # fmt: skip
@@ -293,13 +305,10 @@ def condition_labels(data: Dataset) -> dict[str, frozenset[str]]:
 
 def evaluate(records: Iterable[Record], *, prospective: Prospective | None = None,
              labels: Mapping[str, frozenset[str]] | None = None) -> dict[Key, Cell]:  # fmt: skip
-    """Every cell of the records: one target at one origin. Without a development quarter there is nothing to choose by, so no cell."""
+    """Every cell of the records that can be judged: one target at one origin."""
     held: dict[Key, dict[str, dict[str, Record]]] = defaultdict(lambda: defaultdict(dict))
     for r in records:
         held[r.target, r.horizon][r.model][r.quarter] = r
     marks = labels if labels is not None else period_labels()
-    return {
-        (t, h): _cell(t, h, models, prospective or {}, marks)
-        for (t, h), models in held.items()
-        if any(q < design.HOLDOUT_FROM for r in models.values() for q in r)
-    }
+    cells = {(t, h): _cell(t, h, models, prospective or {}, marks) for (t, h), models in held.items()}  # fmt: skip
+    return {k: c for k, c in cells.items() if c is not None}

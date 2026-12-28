@@ -1,4 +1,4 @@
-import type { Nowcast, Part } from "@/api/econometrics";
+import type { Nowcast, Part, Target } from "@/api/econometrics";
 import { DataTable, NUM, ROW_HEAD, Section, TEXT } from "@/components/intelligence/Section";
 import { formatAklDate, formatCivilDate, monthLabel } from "@/lib/format";
 import { HORIZONS, STATUS, TARGETS, compared, nowcastName, passed, pct, quarter, signed } from "./words";
@@ -39,7 +39,7 @@ function One({ n }: { n: Nowcast }) {
     <article aria-label={nowcastName(n)} className="min-w-0 space-y-4 border-t-2 border-rule-strong pt-4">
       <div>
         <h3 className="type-card">{TARGETS[n.target].title}</h3>
-        <p className="text-sm text-muted-foreground">{quarter(n.quarter)}, {HORIZONS[n.horizon].long}</p>
+        <p className="text-sm text-muted-foreground">{quarter(n.quarter)}, judged by tests made {HORIZONS[n.horizon].long}</p>
       </div>
       <p className="type-figure text-5xl">{pct(n.value)}</p>
       {n.annual !== null && <p className="text-sm">Annual inflation would be {pct(n.annual)}.</p>}
@@ -50,7 +50,7 @@ function One({ n }: { n: Nowcast }) {
         </p>
       ) : (
         <p className="text-sm text-muted-foreground">
-          No range is given: {n.usual_gap ? "past errors do not support an honest one." : "it is longer since the last published figure than in any past test."}
+          No range is given: {n.usual_gap ? "past errors do not support an honest one." : "it is longer since the last published figure than the tests allow for."}
         </p>
       )}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-t pt-3 text-sm">
@@ -83,11 +83,13 @@ function One({ n }: { n: Nowcast }) {
 const first = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 
 export function Overview({ nowcasts }: { nowcasts: Nowcast[] }) {
+  const absent = (Object.keys(TARGETS) as Target[]).filter((t) => !nowcasts.some((n) => n.target === t));
   return (
-    <Section id="overview-title" title="Nowcast overview" lead="An estimate of each quarter whose official result is not out yet, from official figures only. The simplest rule is shown until a model beats it.">
+    <Section id="overview-title" title="Nowcast overview" lead="An estimate of each quarter whose official result is not out yet, from official figures only. A simple rule is shown until a model passes every test against it.">
       <div className="grid gap-x-10 gap-y-12 md:grid-cols-2 xl:grid-cols-3">
         {nowcasts.map((n) => <One key={`${n.target}${n.quarter}`} n={n} />)}
       </div>
+      {absent.length > 0 && <p className="max-w-[70ch] text-sm text-muted-foreground">No estimate is given for {absent.map((t) => TARGETS[t].short).join(" or ")}: the figures held do not support one.</p>}
     </Section>
   );
 }

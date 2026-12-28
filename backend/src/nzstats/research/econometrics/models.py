@@ -116,7 +116,7 @@ def _regression(f: Frame, columns: tuple[str, ...], mixing: float | None) -> For
 
 def _autoregression(f: Frame) -> Forecast:
     lags = tuple(f"lag{k}" for k in range(4))
-    x = np.column_stack([f.column(c)[0] for c in lags])[f.keep]
+    x = np.column_stack([f.training(c) for c in lags])[f.keep]
     order = linear.best_order(x, f.y[f.keep])
     out = _regression(f, lags[:order], None)
     return Forecast(out.value, out.base, {"last": sum(out.contributions.values())}, {**out.detail, "lags": order})  # fmt: skip
@@ -130,6 +130,7 @@ def forecast(model: str, f: Frame) -> Forecast:
     if model == "mean4":
         return _plain(float(np.mean(f.recent(4))))
     if model == "seasonal_last":
+        # Never empty: a frame of prices has a result of every season.
         year = [q for q in f.known if q[5:] == f.quarter[5:]]
         return _plain(f.known[max(year)])
     if model == "mean":

@@ -18,10 +18,13 @@ const COUNT = ["no", "one", "two", "three", "four", "five", "six"];
 function Verdict({ run }: { run: EconRun }) {
   const all = run.nowcasts.length, better = run.nowcasts.filter((n) => passed(n.status)).length;
   const proven = run.nowcasts.some((n) => n.status === "proven");
+  if (all === 0) return <p className="type-card max-w-[48ch] font-normal leading-snug">The figures held do not support a nowcast yet.</p>;
+  // A model can pass its tests and still need a figure that is not held.
+  const unused = run.nowcasts.some((n) => run.cells.some((c) => c.target === n.target && c.horizon === n.horizon && c.models.some((m) => passed(m.status))));
   return (
     <p className="type-card max-w-[48ch] font-normal leading-snug">
       {better === 0
-        ? `No model has passed every test at this point in the quarter, so the ${COUNT[all] ?? all} ${all === 1 ? "figure" : "figures"} below ${all === 1 ? "comes" : "come"} from simple rules.`
+        ? `${unused ? "A model has passed every test, but it needs figures not held or adds too little to a plain average" : "No model has passed every test at this point in the quarter"}, so the ${COUNT[all] ?? all} ${all === 1 ? "figure" : "figures"} below ${all === 1 ? "comes" : "come"} from simple rules.`
         : `${better} of the ${all} figures below ${better === 1 ? "comes" : "come"} from a model that passed every test on past data.${proven ? "" : " None is proven on new data yet."}`}
     </p>
   );
@@ -73,7 +76,7 @@ function Body({ page, asking }: { page: EconometricsPage; asking: boolean }) {
       <Verdict run={run} />
       <Overview nowcasts={run.nowcasts} />
       <Momentum run={run} />
-      <RegimeSection growth={run.growth} inflation={run.inflation} at={run.created_at} />
+      <RegimeSection growth={run.growth} inflation={run.inflation} failed={run.failed} at={run.created_at} />
       {run.cells.length > 0 && <Laboratory run={run} />}
       <Revisions nowcasts={run.nowcasts} history={page.history} />
       <p className="type-note break-all">Run {run.id}, {run.design_version}, {run.code_version}, figures {run.fingerprint}.</p>

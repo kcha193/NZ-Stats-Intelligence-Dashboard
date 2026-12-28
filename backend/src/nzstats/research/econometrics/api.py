@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from nzstats.clock import to_akl_iso
+from nzstats.clock import to_akl_iso, utc_now
 from nzstats.research.bank_view import bank_view
 from nzstats.research.drafts import ALLOWLIST_FILE, DraftAllowlistError, load_allowlist
 from nzstats.research.econometrics import api_models as m
@@ -43,7 +43,7 @@ def _reserve_bank(rows: tuple[PanelRow, ...], n: Nowcast) -> m.EconReserveBankOu
 
 
 def _previous(history: list[store.Past], run_id: int, n: Nowcast) -> m.EconPreviousOut | None:
-    p = next((p for p in history if p.run_id < run_id and (p.target, p.quarter) == (n.target, n.quarter)), None)  # fmt: skip
+    p = next((p for p in history if p.run_id != run_id and (p.target, p.quarter) == (n.target, n.quarter)), None)  # fmt: skip
     if p is None:
         return None
     return m.EconPreviousOut(value=p.value, created_at=to_akl_iso(p.created_at), model=p.model, title=spec(n.target, p.model).title)  # fmt: skip
@@ -79,7 +79,7 @@ def econometrics_router(*, gate: Callable[[Request], None], load: Callable[[], M
             busy()
         )  # before the database is read, so "finished" is never said about an older run
         with one_moment(c):
-            run, history = store.latest(c), store.shown_history(c, 400)
+            run, history = store.current(c, utc_now()), store.shown_history(c, 400)
             shown = None
             if run is not None:
                 rows = panel(request, c)
@@ -92,10 +92,10 @@ def econometrics_router(*, gate: Callable[[Request], None], load: Callable[[], M
             )  # fmt: skip
 
     @router.get(f"{_BASE}/backtest/{{target}}/{{horizon}}", response_model=m.EconBacktestOut, dependencies=deps)  # fmt: skip
-    def backtest(c: Conn, response: Response, target: m.TargetKey, horizon: m.HorizonKey) -> m.EconBacktestOut:  # fmt: skip
-        """Each model's forecast against the result, quarter by quarter."""
-        run = store.latest(c)
-        cell = run.cells.get((target, horizon)) if run else None
+    def backtest(c: Conn, response: Response, target: m.TargetKey, horizon: m.HorizonKey, run: int | None = None) -> m.EconBacktestOut:  # fmt: skip
+        """Each model's forecast against the result, quarter by quarter, from the run the page shows."""
+        held = store.current(c, utc_now()) if run is None else store.read(c, run)
+        cell = held.cells.get((target, horizon)) if held else None
         if cell is None:
             raise HTTPException(404, "not found")
         response.headers.update(_HEADERS)

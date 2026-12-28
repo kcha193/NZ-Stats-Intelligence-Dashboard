@@ -194,12 +194,48 @@ Separate environment and scripts: [benchmarks/econometrics](../benchmarks/econom
 starts from a fixed seed. For two states it reaches the best known peak in every sample tried. **For three states it can still fall short by up to 0.9 in a few shorter samples.** That model is rejected by a wide margin, so no conclusion rests on it.
 Regimes enter no forecast: the GDP, CPI and unemployment results are identical before and after. The page also used to show an unqualified model's probability in one place; it now gives none.
 
-**Review.** Four automatic Codex reviews of PR #76 found six more faults, all fixed with tests. One was look-ahead: in the rebuilt revision path, two weighted ensembles used errors of results published later in the quarter. The backtests did not, and
+**Review.** Five automatic Codex reviews of PR #76 led to eight findings, all fixed; [section 13](#13-robustness-audit) covers the last two and what followed. The first four Codex reviews found six more faults, all fixed with tests. One was look-ahead: in the rebuilt revision path, two weighted ensembles used errors of results published later in the quarter. The backtests did not, and
 neither ensemble was shown; the path values moved by less than 0.001 points. `leakage.py` had missed it because it tests the backtests, not that path. The others: a corrected release was missing from the revision path, and choosing "Untouched years" with no such results would
 have stopped the page; and one card industry published a month behind the others would have stopped every new nowcast, leaving the last ones in place.
 Two of the last ones were of that same kind (a gap or a short history in one series), so 77 damaged copies of the synthetic data were run: that found two more, now fixed, and all 77 finish. The held figures have no such damage, and the results are identical. No person has reviewed the phase. The second implementation has the same author as the first.
 
-## 13. Commands
+## 13. Robustness audit
+
+Five review rounds in a row had found one kind of fault: a gap, a short history or a missing value in one optional series stopped everything. So the whole chain was audited, from the
+figures read to the page, with 13 kinds of damage to each of 20 series, whole runs on 14 damaged or thin datasets, and two independent reviews by a separate agent without the author's context.
+
+**Causes, and what changed**
+
+| Cause | Change |
+|---|---|
+| Inputs were prepared together, so one bad series took all models with it | Each series is prepared when a model asks for it. A model that does not read a damaged series gives the same forecast to the last digit |
+| "Not enough data" had several forms: `ValueError`, `KeyError`, division by zero, not-a-number | One exception, `NotEnoughData`, names the reason in the log. Anything else still fails loudly |
+| A diagnostic could stop the nowcasts | Growth, inflation and card momentum fail one at a time, are logged in full, and the page says which one broke |
+| A run was stored before its nowcasts | Both are stored in one transaction, or neither |
+| Missing results were shown as bad ones, or as zero | "Cannot be compared" is a reason of its own. The command prints `n/a`, and JSON keeps `null` |
+| An origin was judged by card months alone | It must also hold the target's last result, and each model the inputs its tests had |
+
+**Faults that could have made a false statement**, all found on synthetic data, none in the stored results:
+
+- For about a week each quarter, two months of cards are out and the last GDP is not. A model that passed would have vanished, with a wrong reason.
+- A passed model kept its standing and its range on inputs months older than any test had.
+- When the leading candidate could not be worked out, the page and the briefing said that no model had passed.
+- The page counted days with all copies held as "forecasts made from the figures as they stood". The backtest never reads those copies.
+- A nowcast stored after its result was out could count as evidence if that release had been missed.
+- Fixed sentences ("nothing here is proven") would have stayed after a model was proven.
+
+**Evidence**
+
+| Check | Result |
+|---|---|
+| Complete figures, old code against new: 28,448 numbers on synthetic data and 29,522 on a copy of the held figures | All identical. One diagnostic model, never shown, loses its range in a January test case whose data lacks the December cash rate |
+| Old faults put back one at a time | 36 of 36 backend and the page fault caught. The first round showed two tests that proved nothing (the empty holdout on the page, the run a new quarter is added to); both were rewritten |
+| `reproduce.py`, `estimators.py`, `leakage.py` on a run of the final code | Same results as in section 12 |
+| Model selection | The holdout was not used to choose or tune anything |
+
+**Known limits**: an ensemble disappears while one member cannot be worked out; the order in which copies were last put in use has no timestamp, so a path cannot show the day a correction was taken back.
+
+## 14. Commands
 
 ```sh
 cd /path/to/repo                                             # the data folder is relative to the repository root
@@ -210,12 +246,12 @@ nzstats serve --no-scheduler                                 # then open /econom
 
 The checks are listed in the [benchmark's README](../benchmarks/econometrics/README.md).
 
-## 14. Regression evidence
+## 15. Regression evidence
 
 | Suite | Result |
 |---|---|
-| Backend | 8,617 (8,607 in the full run, then ten added and run with their own suites; 8,330 before this phase); lint and format clean |
-| Frontend unit | 749 passed (727 before); types, lint and build clean; API types unchanged on regeneration |
+| Backend | 8,982 passed (8,330 before this phase); lint and format clean |
+| Frontend unit | 763 passed (727 before); types, lint and build clean; API types unchanged on regeneration |
 | Dashboard in a browser, two workers | 246 passed, 9 skipped |
 | Synthetic research page | 18 passed, 3 skipped |
 | Public static site | 324 passed, 96 skipped |
@@ -232,7 +268,7 @@ nzstats backup --bundle ~/nzstats-before-5b && nzstats verify-backup ~/nzstats-b
 
 This phase ran on copies only. The owner's database was not opened with the new code.
 
-## 15. Limits
+## 16. Limits
 
 1. Backtests are pseudo real time. Revised and seasonally adjusted figures flatter every model that uses them. The CPI is not revised, so its benchmarks gain nothing from this.
 2. 19 holdout quarters detect only large differences. "Not distinguishable" is not "equal".
@@ -240,7 +276,7 @@ This phase ran on copies only. The owner's database was not opened with the new 
 4. Release delays are the longest seen in 2026, applied to earlier years.
 5. Ranges assume that past errors resemble future ones. Breaks violate that.
 
-## 16. Phase 5C
+## 17. Phase 5C
 
 In order of expected value:
 

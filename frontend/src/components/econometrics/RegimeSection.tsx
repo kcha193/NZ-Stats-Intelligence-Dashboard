@@ -1,4 +1,4 @@
-import type { GrowthPoint, InflationPoint, Regimes, StateModel } from "@/api/econometrics";
+import type { EconRun, GrowthPoint, InflationPoint, Regimes, StateModel } from "@/api/econometrics";
 import { ChartCard } from "@/charts/ChartCard";
 import { regimeOption } from "@/charts/econometrics";
 import { useChartTheme } from "@/charts/theme";
@@ -14,6 +14,12 @@ function whyNone(models: StateModel[]): string {
   const fits = models.filter((m) => m.states > 1 && one && m.bic < one.bic);
   return fits.length > 0 && fits.every((m) => (m.agreement ?? 0) < 0.8)
     ? "with later quarters in hand they change too many of their own earlier calls" : "none did better than a single average";
+}
+const STATES: Record<number, string> = { 2: "A two-state", 3: "A three-state" };
+/** With memory of last quarter the stored levels are intercepts, not averages, so none is quoted. */
+function averages(m: StateModel): string {
+  if (m.model === "msar") return "It allows for last quarter's growth, so its states have no fixed average to quote.";
+  return `That state averages ${pct(m.means[0], 2)} a quarter, against ${m.means.slice(1).map((v) => pct(v, 2)).join(" and ")} in the ${m.states > 2 ? "others" : "other"}: ${m.means[0] < 0 ? "falling output" : "slower growth, not falling output"}.`;
 }
 const chance = (v: number | null) => (v === null ? "–" : `${Math.round(v * 100)}%`);
 
@@ -46,7 +52,7 @@ function Growth({ g, at }: { g: Regimes<GrowthPoint>; at: string }) {
       <h3 className="type-card">Growth: {RULES[last.rule].toLowerCase()} in the {quarter(last.quarter)}</h3>
       <p className="max-w-[70ch] text-sm">
         {chosen && last.filtered !== null
-          ? `A two-state model puts the chance of the slower state at ${chance(last.filtered)}. That state averages ${pct(chosen.means[0], 2)} a quarter, against ${pct(chosen.means.at(-1)!, 2)} in the other: ${chosen.means[0] < 0 ? "falling output" : "slower growth, not falling output"}.`
+          ? `${STATES[chosen.states] ?? "A"} model puts the chance of the slowest state at ${chance(last.filtered)}. ${averages(chosen)}`
           : `No growth model earned a place: ${whyNone(g.models)}, so no chance is given.`}
       </p>
       {chosen && drawn.length > 1 && (
@@ -90,11 +96,18 @@ function Inflation({ g }: { g: Regimes<InflationPoint> }) {
   );
 }
 
-export function RegimeSection({ growth, inflation, at }: { growth: Regimes<GrowthPoint> | null; inflation: Regimes<InflationPoint> | null; at: string }) {
+/** Why a part is missing: it broke, or there was too little to work with. */
+const missing = (failed: boolean, what: string) => (
+  <Thin>{failed ? `The phases of ${what} could not be worked out. The nowcasts do not use them.` : `Too few quarters are held without a gap to describe phases of ${what}.`}</Thin>
+);
+
+export function RegimeSection({ growth, inflation, failed, at }: {
+  growth: Regimes<GrowthPoint> | null; inflation: Regimes<InflationPoint> | null; failed: EconRun["failed"]; at: string;
+}) {
   return (
     <Section id="regimes-title" title="Economic regimes" lead="Which phase growth and inflation are in, by a fixed rule, and whether a statistical model can tell the phases apart.">
-      {growth?.path.length ? <Growth g={growth} at={at} /> : <Thin>Too few quarters are held to describe phases of growth.</Thin>}
-      {inflation?.path.length ? <Inflation g={inflation} /> : growth && <Thin>Too few quarters are held to describe phases of inflation.</Thin>}
+      {growth?.path.length ? <Growth g={growth} at={at} /> : missing(failed.includes("growth"), "growth")}
+      {inflation?.path.length ? <Inflation g={inflation} /> : missing(failed.includes("inflation"), "inflation")}
       {(growth || inflation) && (
         <details>
           <summary className="min-h-11 cursor-pointer py-3 text-sm text-accent-ink underline underline-offset-4 focus-visible:outline focus-visible:outline-2 sm:min-h-0 sm:py-1">How the models were chosen</summary>

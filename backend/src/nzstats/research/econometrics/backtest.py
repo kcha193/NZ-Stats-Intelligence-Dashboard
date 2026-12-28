@@ -92,7 +92,7 @@ def run(data: Dataset, targets: Iterable[design.Target], *, models: tuple[str, .
                     held = {m: values[m] for m in members}
                     past = {m: errors[m, horizon] for m in members}
                     values |= {k: combine(k, held, past)[0] for k in ENSEMBLES}
-                steps = Frame(info, target, quarter).steps if values else 0
+                steps = Frame(info, target, quarter, rows=rows, outliers=outliers).steps if values else 0  # fmt: skip
                 done += [Record(target, quarter, horizon, origin.isoformat(), m, v, actual[quarter], steps) for m, v in values.items()]  # fmt: skip
         out += done
     return out

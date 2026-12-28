@@ -115,7 +115,7 @@ nzstats export-snapshot ./snapshot && nzstats validate-snapshot ./snapshot --for
   the Reserve Bank's. The banking section says nothing about any bank's prices, customers or results.
 - Nowcasts (Phase 5B, `research/econometrics/`): the design document is frozen; a new model, feature or rule needs a new `DESIGN_VERSION`, an entry under its Changes
   and new quarters, never another look at the spent holdout. A model's status comes from `evaluate.py` alone: never write "better" or "proven" by hand, and never relax a bar
-  because a model just missed it. Raise `store.CODE_VERSION` when a change can move a figure, and rerun `benchmarks/econometrics/` on a COPY. Stored nowcasts are never
+  because a model just missed it. One bad series may only take away the models that read it: say so with `errors.NotEnoughData`, never a broad `except`, and never fill a figure the forecast itself needs. Raise `store.CODE_VERSION` when a change can move a figure, and rerun `benchmarks/econometrics/` on a COPY. Stored nowcasts are never
   rewritten. The page's `reserve_bank` field holds projections: never print it from the real database.
 - Operational monitoring (`nzstats/ops/`) is read-only and offline: `status` opens the database `mode=ro`, never builds a
   runtime or scheduler, and alert payloads are built only from structured fields (never upstream text). Spec and runbook:

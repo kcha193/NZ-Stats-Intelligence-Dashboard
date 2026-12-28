@@ -8,13 +8,14 @@ complete data than it is given. A missing month takes the last known monthly lev
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from functools import cached_property
 
 import numpy as np
 
 from nzstats.research.econometrics import design, factor
 from nzstats.research.econometrics.data import Info
+from nzstats.research.econometrics.errors import NotEnoughData
 from nzstats.research.econometrics.linear import keep_rows
 from nzstats.stats.periods import add_months, month_range, months_between
 
@@ -22,8 +23,35 @@ _FILLED_AT_MOST = 4  # rows whose lag falls on the one quarter treated as missin
 _QUARTER_FROM_MONTHS = np.array([1.0, 2.0, 3.0, 2.0, 1.0]) / 3  # monthly growth to quarterly growth, Mariano and Murasawa (2003)  # fmt: skip
 
 
-class NotEnoughData(Exception):
-    """A model cannot be fitted from what was known. Its message names a series or a column, never a figure."""
+# The official series behind each predictor, beside the target's own. `path0` and its like follow the target: see `series_of`.
+SERIES_OF: dict[str, tuple[str, ...]] = {
+    "cards": (design.CARDS,), "core": (design.CORE,), "services": (design.SERVICES,), "momentum": (design.CARDS,),
+    "fuel": (design.FUEL,), "consumables": (design.CONSUMABLES,), "factor": design.FACTOR_PANEL,
+    "employment": (design.EMPLOYED,), "unemployment": (design.UNEMPLOYMENT,), "gap": (design.UNEMPLOYMENT,), "wages": (design.WAGES,),
+    "gdp_last": (design.GDP,), "gdp_mean4": (design.GDP,), "cpi_annual": (design.CPI,), "food": (design.FOOD,), "petrol": (design.PETROL,),
+    "non_tradables": (design.NON_TRADABLES,), "cash_rate": (design.CASH_RATE,), "migration": (design.MIGRATION,), "last": (), "mean4": (),
+}  # fmt: skip
+
+
+def series_of(target: design.Target, column: str) -> tuple[str, ...]:
+    if column.startswith("path"):
+        return (_monthly(target),)
+    return SERIES_OF[column]
+
+
+def _monthly(target: design.Target) -> str:
+    return design.FUEL if target == "cpi" else design.CARDS
+
+
+class AlreadyKnown(ValueError):
+    """The quarter asked for has a result, so there is nothing to forecast."""
+
+
+def log_change(now: float, before: float) -> float:
+    """Growth in percent, as a log change. A level that is not positive has none."""
+    if now <= 0 or before <= 0:
+        raise NotEnoughData("a level is not positive, so it has no growth rate")
+    return 100 * math.log(now / before)
 
 
 def rates(index: Mapping[str, float]) -> dict[str, float]:
@@ -31,7 +59,7 @@ def rates(index: Mapping[str, float]) -> dict[str, float]:
     return {
         q: 100 * (v / index[b] - 1)
         for q, v in index.items()
-        if (b := add_months(q, -3)) in index and q != design.MISSING_CPI
+        if v > 0 and index.get(b := add_months(q, -3), 0) > 0 and q != design.MISSING_CPI
     }
 
 
@@ -51,7 +79,7 @@ class Frame:
         self.last = max(self.known)
         self.steps = months_between(self.last, quarter) // 3
         if self.steps < 1:
-            raise ValueError(f"{quarter} is already known")
+            raise AlreadyKnown(f"{quarter} is already known")
         self.offset = {
             k: max(0, months_between(p, quarter)) for k, p in info.last.items()
         }  # never past the target quarter, so a later month cannot stand in for one of its own
@@ -67,6 +95,7 @@ class Frame:
         self._season = self._seasons(self.known, [q for q, k in zip(self.quarters, self.keep, strict=True) if k]) if target == "cpi" else {}  # fmt: skip
         self.y = raw - np.array([self._season.get(q[5:], 0.0) for q in self.quarters])
         self._columns: dict[str, tuple[np.ndarray, float]] = {}
+        self._adjusted: dict[str, dict[str, float]] = {}
 
     # --- the target ---------------------------------------------------------------------------------------------
 
@@ -106,23 +135,31 @@ class Frame:
         """The last period of `key` that a row for `q` may use."""
         return add_months(q, -self.offset[key])
 
-    @cached_property
-    def _deseasonalised(self) -> dict[str, dict[str, float]]:
-        """Quarterly rates of each price series less the usual figure of the season, from the training window only."""
-        first = self.quarters[0]
-        out = {}
-        for key in design.PRICE_SERIES:
-            values = rates(self.info.values(key))
+    def _deseasonalised(self, key: str) -> dict[str, float]:
+        """Quarterly rates of one price series less the usual figure of the season, from the training window only.
+
+        Each series on its own: one that is absent or short must not take away a model that never reads it."""
+        if key not in self._adjusted:
+            values = rates(self._points(key))
             if key == design.CPI and self._season:
                 season = self._season
             else:
-                season = self._seasons(values, [q for q in values if q >= first])
-            out[key] = {q: v - season[q[5:]] for q, v in values.items()}
-        return out
+                season = self._seasons(values, [q for q in values if q >= self.quarters[0]])
+            self._adjusted[key] = {q: v - season[q[5:]] for q, v in values.items()}
+        return self._adjusted[key]
+
+    def _figure(self, values: Mapping[str, float], period: str, q: str) -> float:
+        """The figure a row for `q` needs, or NaN where a training row may do without it.
+
+        The forecast itself may not: only the quarter of prices that the design leaves out is known to be missing there."""
+        left_out = self.target == "cpi" and period == design.MISSING_CPI
+        if period not in values and q == self.quarter and not left_out:
+            raise NotEnoughData("a figure the forecast itself needs is missing")
+        return values.get(period, math.nan)
 
     def monthly_growth(self, key: str, month: str) -> float:
         points = self._points(key)
-        return 100 * math.log(points[month] / points[add_months(month, -1)])
+        return log_change(points[month], points[add_months(month, -1)])
 
     def _spending(self, key: str) -> Callable[[str], float]:
         points = self._points(key)
@@ -130,30 +167,44 @@ class Frame:
         def growth(q: str) -> float:
             known = self._at(key, q)
             held = [points[min(add_months(q, -k), known)] for k in range(6)]
-            return 100 * math.log(sum(held[:3]) / sum(held[3:]))
+            return log_change(sum(held[:3]), sum(held[3:]))
 
         return growth
 
     def _momentum(self, q: str) -> float:
         points, last = self._points(design.CARDS), self._at(design.CARDS, q)
         held = [points[add_months(last, -k)] for k in range(6)]
-        return 100 * math.log(sum(held[:3]) / sum(held[3:]))
+        return log_change(sum(held[:3]), sum(held[3:]))
 
     def _own(self, lag: int) -> Callable[[str], float]:
         """The target's own figure, `lag` quarters before the last one a row may know."""
         back = 3 * (self.steps + lag)
-        if self.target == "unemployment":
-            return lambda q: self.known[add_months(q, -back)] - self.known[add_months(q, -back - 3)]
-        values = self._deseasonalised[design.CPI] if self.target == "cpi" else self.known
-        return lambda q: values.get(add_months(q, -back), math.nan)
+        values = self._own_values()
 
-    def _own_mean(self, q: str) -> float:
-        held = [v for k in range(4) if not math.isnan(v := self._own(k)(q))]
-        return float(np.mean(held))
+        def own(q: str) -> float:
+            now = self._figure(values, add_months(q, -back), q)
+            if self.target != "unemployment":
+                return now
+            return now - self._figure(values, add_months(q, -back - 3), q)
+
+        return own
+
+    def _own_values(self) -> Mapping[str, float]:
+        return self._deseasonalised(design.CPI) if self.target == "cpi" else self.known
+
+    def _own_mean(self) -> Callable[[str], float]:
+        """The last four quarters a row may know; a missing one is left out, as in the simple rule."""
+        values = self._own_values()
+
+        def mean(q: str) -> float:
+            held = [values[p] for k in range(4) if (p := add_months(q, -3 * (self.steps + k))) in values]  # fmt: skip
+            return float(np.mean(held)) if held else math.nan
+
+        return mean
 
     def _price(self, key: str) -> Callable[[str], float]:
-        self._points(key)
-        return lambda q: self._deseasonalised[key].get(self._at(key, q), math.nan)
+        values = self._deseasonalised(key)
+        return lambda q: self._figure(values, self._at(key, q), q)
 
     def _change(self, key: str, months: int, *, log: bool = False, scale: float = 1.0) -> Callable[[str], float]:  # fmt: skip
         points = self._points(key)
@@ -161,7 +212,7 @@ class Frame:
         def change(q: str) -> float:
             p = self._at(key, q)
             now, before = points[p], points[add_months(p, -months)]
-            return 100 * math.log(now / before) if log else (now - before) / scale
+            return log_change(now, before) if log else (now - before) / scale
 
         return change
 
@@ -171,7 +222,10 @@ class Frame:
 
     def _annual_inflation(self, q: str) -> float:
         points, p = self._points(design.CPI), self._at(design.CPI, q)
-        return 100 * (points[p] / points[add_months(p, -12)] - 1)
+        now, before = points[p], points[add_months(p, -12)]
+        if before <= 0:
+            raise NotEnoughData("an index is not positive, so it has no rate of change")
+        return 100 * (now / before - 1)
 
     def _wages(self, q: str) -> float:
         return self._points(design.WAGES)[self._at(design.WAGES, q)]
@@ -182,7 +236,7 @@ class Frame:
 
     def _path(self, power: int) -> Callable[[str], float]:
         """Monthly growth over the last known months, weighted by lag^power: quadratic Almon weights are linear in these."""
-        key = design.FUEL if self.target == "cpi" else design.CARDS
+        key = _monthly(self.target)
         self._points(key)
         return lambda q: sum(k**power * self.monthly_growth(key, add_months(self._at(key, q), -k)) for k in range(design.MIDAS_LAGS))  # fmt: skip
 
@@ -202,7 +256,7 @@ class Frame:
         if name.startswith("path"):
             return self._path(int(name[4:]))
         return {
-            "last": lambda: self._own(0), "mean4": lambda: self._own_mean, "momentum": lambda: self._momentum,
+            "last": lambda: self._own(0), "mean4": self._own_mean, "momentum": lambda: self._momentum,
             "employment": lambda: self._change(design.EMPLOYED, 3, log=True), "unemployment": lambda: self._change(design.UNEMPLOYMENT, 3),
             "gap": lambda: self._gap, "cpi_annual": lambda: self._annual_inflation, "wages": lambda: self._wages,
             "gdp_last": lambda: self._gdp(1), "gdp_mean4": lambda: self._gdp(4), "factor": lambda: self._factor,
@@ -212,18 +266,31 @@ class Frame:
     def column(self, name: str) -> tuple[np.ndarray, float]:
         """(one value for each training row, the value for the quarter to forecast)."""
         if name not in self._columns:
-            rule = self._rule(name)
-            try:
-                train = np.array([rule(q) for q in self.quarters], dtype=float)
-                new = float(rule(self.quarter))
-            except KeyError as exc:
-                raise NotEnoughData(f"{name} does not reach back far enough") from exc
-            missing = np.isnan(train)
-            if missing.sum() > _FILLED_AT_MOST:
-                raise NotEnoughData(f"{name} has too many gaps")
-            usual = float(np.median(train[~missing]))
-            self._columns[name] = np.where(missing, usual, train), usual if math.isnan(new) else new
+            train, usual = self._training(name)
+            new = float(self._read(name, [self.quarter])[0])
+            self._columns[name] = train, usual if math.isnan(new) else new
         return self._columns[name]
+
+    def training(self, name: str) -> np.ndarray:
+        """The training rows alone, for a choice made before it is known which columns the forecast needs."""
+        return self._training(name)[0]
+
+    def _training(self, name: str) -> tuple[np.ndarray, float]:
+        train = self._read(name, self.quarters)
+        missing = np.isnan(train)
+        if missing.sum() > _FILLED_AT_MOST:
+            raise NotEnoughData(f"{name} has too many gaps")
+        usual = float(np.median(train[~missing]))
+        return np.where(missing, usual, train), usual
+
+    def _read(self, name: str, quarters: Sequence[str]) -> np.ndarray:
+        try:
+            rule = self._rule(name)
+            return np.array([rule(q) for q in quarters], dtype=float)
+        except KeyError as exc:  # a period, looked up in the figures known
+            raise NotEnoughData(f"{name} needs a period that is not held") from exc
+        except NotEnoughData as exc:
+            raise NotEnoughData(f"{name}: {exc}") from exc
 
     # --- the factor ---------------------------------------------------------------------------------------------
 
@@ -231,6 +298,8 @@ class Frame:
     def factor(self) -> tuple[factor.Factor, list[str]]:
         last = min(max(self._points(k)) for k in design.FACTOR_PANEL)
         first = max(add_months(min(self._points(k)), 1) for k in design.FACTOR_PANEL)
+        if first > last:
+            raise NotEnoughData("the card industries have no month in common")
         months = month_range(first, last)
         panel = np.array([[self.monthly_growth(k, m) for k in design.FACTOR_PANEL] for m in months])
         return factor.fit(panel), months

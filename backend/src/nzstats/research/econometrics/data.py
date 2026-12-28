@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -84,17 +85,10 @@ class Dataset:
                 points[key] = self._cut(key, day)
                 continue
             out = [c for c in copies if _day(c.published_at) <= day]
-            seen = [
-                c
-                for c in out
-                if c.release_key == out[-1].release_key and _day(c.captured_at) <= day
-            ]
-            if out:
-                points[key] = (
-                    seen[-1]
-                    if seen
-                    else next(c for c in out if c.release_key == out[-1].release_key)
-                ).points
+            if out:  # a correction keeps its release's date, even under a name of its own
+                newest = [c for c in out if c.published_at == out[-1].published_at]
+                seen = [c for c in newest if _day(c.captured_at) <= day]
+                points[key] = (seen[-1] if seen else newest[0]).points
                 authentic = authentic and bool(seen)
             else:
                 authentic = False
@@ -137,7 +131,7 @@ def load(conn: sqlite3.Connection, now: datetime) -> Dataset:
         for key in keys:
             copies[key] = tuple(
                 Copy(i.vintage_id, i.release_key, i.published_at, i.captured_at,
-                     {p: v.value for p, v in vintage_points(conn, i.vintage_id).items() if v.value is not None})
+                     {p: v.value for p, v in vintage_points(conn, i.vintage_id).items() if v.value is not None and math.isfinite(v.value)})
                 for i in list_vintages(conn, key) if i.published_at <= moment
             )  # fmt: skip
     rate = current_ocr(conn)

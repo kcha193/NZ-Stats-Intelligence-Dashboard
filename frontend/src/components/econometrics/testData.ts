@@ -15,7 +15,7 @@ const MODELS = [
   }),
 ];
 export const CELL: Cell = {
-  target: "gdp", horizon: "h2", reference: "mean", headline: "mean", development: ["2011-03", "2021-12"], holdout: ["2022-03", "2026-09"], models: MODELS,
+  target: "gdp", horizon: "h2", reference: "mean", headline: "mean", development: ["2011-03", "2021-12"], development_n: 44, holdout: ["2022-03", "2026-09"], holdout_n: 19, models: MODELS,
   splits: [{ name: "2011 to 2019", n: 36, rmse: { mean: 0.5, last: 0.67, bridge_cards: 0.56 } }, { name: "March 2020 to December 2021", n: 8, rmse: { mean: 6.5, last: 9.1, bridge_cards: 3.1 } }],
 };
 export const NOWCAST: Nowcast = {
@@ -62,6 +62,7 @@ export const PAGE: EconometricsPage = {
     factor: months.map((month, i) => ({ month, value: 1 - i * 0.1 })),
     series: [{ key: "gdp", name: "Quarterly GDP growth", frequency: "quarterly", unit: "percent", adjusted: true, first: "1986-09", last: "2026-09", observations: 161, missing: 0, lag: 79, copies: 3, revised: 53, mean_revision: 0.11 }],
     real_time: [{ target: "gdp", real_time: 0, origins: 315 }, { target: "cpi", real_time: 0, origins: 252 }],
+    failed: [],
   },
   status: { building: false, checked_at: "2026-12-28T10:00:00+13:00", outcome: "stored" },
   history: [{ created_at: "2026-12-28T10:00:00+13:00", target: "gdp", quarter: "2026-12", horizon: "h2", title: "Training mean", status: "benchmark", value: 0.58 }],

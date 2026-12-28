@@ -1615,7 +1615,9 @@ def _econometrics(
                 _emit(f"{r.key}: {r.frequency}, {r.first} to {r.last}, {r.observations} figures, {r.missing} missing,"
                       f" out after {r.lag} days, {r.copies} copies, {r.revised} revised{size}")  # fmt: skip
             for target, (real, every) in readiness.real_time_origins(data).items():
-                _emit(f"{target}: {real} of {every} backtest origins are real time")
+                _emit(
+                    f"{target}: at {real} of {every} backtest origins every figure had already been copied; the backtest reads the newest figures"
+                )
     except sqlite3.OperationalError as exc:
         log.warning("econometrics could not read the database: %s", exc)
         _emit("cannot run: the database is older than this command; start the dashboard once to update it")  # fmt: skip
@@ -1624,18 +1626,27 @@ def _econometrics(
         conn.close()
     cells = run.evaluate_all(data, args.target or tuple(design.TARGETS), holdout=args.holdout)
     _emit(f"design {design.DESIGN_VERSION}, figures {data.fingerprint[:12]}, holdout: {'included' if args.holdout else 'not run'}")  # fmt: skip
+    if not cells:
+        _emit("no target has enough past results to judge a model by")
+
+    def ratio(value: float | None) -> str:
+        """Too few quarters, or a reference without error, leave no ratio. Zero is a ratio."""
+        return "n/a" if value is None else f"{value:.2f}"
+
     for (target, horizon), cell in cells.items():
         _emit(f"{target} {horizon}: reference {cell.reference}, shown {cell.headline}")
         for name, m in cell.models.items():
-            if m.development is None:
+            if "incomplete" in m.reasons:
                 _emit(f"  {name}: {m.status}, incomplete")
                 continue
-            held = f", holdout {m.holdout.rmse:.3f} (ratio {m.holdout_ratio:.2f}, n {m.holdout.n})" if m.holdout and m.holdout_ratio else ""  # fmt: skip
-            _emit(f"  {name}: {m.status}, RMSE {m.development.rmse:.3f} (ratio {m.ratio:.2f}, {m.calm_ratio:.2f} without exceptional quarters,"
-                  f" n {m.development.n}){held}")  # fmt: skip
+            d, h = m.development, m.holdout
+            seen = "fewer than 8 development forecasts" if d is None else (
+                f"RMSE {d.rmse:.3f} (ratio {ratio(m.ratio)}, {ratio(m.calm_ratio)} without exceptional quarters, n {d.n})")  # fmt: skip
+            held = f", holdout {h.rmse:.3f} (ratio {ratio(m.holdout_ratio)}, n {h.n})" if h else ""
+            _emit(f"  {name}: {m.status}, {seen}{held}")
     if args.json:
         body = {"design": design.DESIGN_VERSION, "fingerprint": data.fingerprint, "cells": run.to_payload(cells)}  # fmt: skip
-        Path(args.json).write_text(json.dumps(body, indent=1))
+        Path(args.json).write_text(json.dumps(body, indent=1, allow_nan=False))
     return 0
 
 

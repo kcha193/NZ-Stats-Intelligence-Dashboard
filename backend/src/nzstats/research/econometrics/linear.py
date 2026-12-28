@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from nzstats.research.econometrics import design
+from nzstats.research.econometrics.errors import NotEnoughData
 
 _SWEEPS, _TOL = 2000, 1e-10
 
@@ -100,7 +101,10 @@ def choose_penalty(x: np.ndarray, y: np.ndarray, mixing: float, *, gap: int) -> 
     forecast: those at least `gap` rows earlier."""
     penalties = grid(mixing)
     loss = np.zeros(len(penalties))
-    for i in range(max(len(y) - design.VALIDATION_ROWS, gap + 2), len(y)):
+    tested = range(max(len(y) - design.VALIDATION_ROWS, gap + 2), len(y))
+    if not tested:  # every loss would be zero, and the weakest penalty would win unseen
+        raise NotEnoughData("too few rows to choose a penalty")
+    for i in tested:
         past_x, past_y = x[: i - gap + 1], y[: i - gap + 1]
         b = _paths(past_x, past_y, penalties, mixing)
         loss += (y[i] - past_y.mean() - b @ (x[i] - past_x.mean(axis=0))) ** 2

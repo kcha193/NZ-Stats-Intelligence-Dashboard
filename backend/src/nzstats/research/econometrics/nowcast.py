@@ -7,6 +7,7 @@ benchmark is shown, without an interval.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -17,10 +18,14 @@ from nzstats.clock import AKL, from_utc_iso
 from nzstats.research.econometrics import design
 from nzstats.research.econometrics.data import Copy, Dataset, Info
 from nzstats.research.econometrics.ensemble import combine
-from nzstats.research.econometrics.evaluate import Cell, Key, Status
-from nzstats.research.econometrics.features import Frame, NotEnoughData, target_values
+from nzstats.research.econometrics.errors import NotEnoughData
+from nzstats.research.econometrics.evaluate import Cell, Key, Status, headline
+from nzstats.research.econometrics.features import AlreadyKnown, Frame, series_of, target_values
 from nzstats.research.econometrics.models import BENCHMARKS, ENSEMBLES, MEMBERS, MODELS, forecast
 from nzstats.stats.periods import add_months
+
+log = logging.getLogger(__name__)
+_ORIGINS: tuple[design.Horizon, ...] = ("h0", "h1", "h2", "h3", "h4")
 
 
 @dataclass(frozen=True)
@@ -50,28 +55,63 @@ def _newest(data: Dataset, day: date) -> Info:
 
 
 def _horizon(data: Dataset, target: design.Target, quarter: str) -> design.Horizon:
-    """The origin whose information comes nearest to what is held, never more than it."""
+    """The origin whose information comes nearest to what is held, never more than it.
+
+    Cards can be ahead of the target: for about a week each quarter two months of them are out and the GDP of the quarter before
+    is not. The tests with two months of cards knew that result, so the nowcast is judged by those with one."""
     if target == "gdp" and quarter in data.newest(design.UNEMPLOYMENT) and quarter in data.newest(design.CARDS):  # fmt: skip
-        return "h4"
-    months = sum(add_months(quarter, -k) in data.newest(design.CARDS) for k in range(3))
-    return ("h0", "h1", "h2", "h3")[months]
+        n = 4
+    else:
+        n = sum(add_months(quarter, -k) in data.newest(design.CARDS) for k in range(3))
+    while n and not _as_tested(data, target, quarter, _ORIGINS[n]):
+        n -= 1
+    return _ORIGINS[n]
+
+
+def _as_tested(data: Dataset, target: design.Target, quarter: str, horizon: design.Horizon) -> bool:  # fmt: skip
+    """Whether the last result the tests at this origin knew is held."""
+    key, day = design.TARGETS[target], design.origin_day(target, quarter, horizon)
+    assumed = add_months(quarter, -3)
+    while design.available_on(key, assumed) > day:
+        assumed = add_months(assumed, -3)
+    return max(target_values(target, data.newest(key))) >= assumed
+
+
+def up_to_date(data: Dataset, target: design.Target, quarter: str, horizon: design.Horizon, model: str) -> bool:  # fmt: skip
+    """Whether every series the model reads goes as far as it did in the tests at this origin.
+
+    An average is as old as its oldest member. A simple rule reads the target alone, which `_as_tested` looks at."""
+    day, parts = design.origin_day(target, quarter, horizon), MEMBERS[target] if model in ENSEMBLES else (model,)  # fmt: skip
+    for key in {k for m in parts for c in MODELS[target][m].columns for k in series_of(target, c)}:
+        step = 1 if key in design.CARD_SERIES or key == design.MIGRATION else 3
+        tested = quarter
+        while design.available_on(key, tested) > day:
+            tested = add_months(tested, -step)
+        if max(data.newest(key), default="") < tested:
+            return False
+    return True
 
 
 def live_quarters(data: Dataset, target: design.Target, now: datetime) -> list[tuple[str, design.Horizon]]:  # fmt: skip
-    """Every quarter that has begun and has no result yet, oldest first."""
-    known = target_values(target, data.newest(design.TARGETS[target]))
+    """Every quarter that has begun and has no result yet, oldest first.
+
+    A price index published after a missing one gives no change, but it is a result all the same."""
+    published = data.newest(design.TARGETS[target])
+    known = target_values(target, published)
     if not known:
         return []
     quarters = design.quarter_range(add_months(max(known), 3), _quarter_of(_today(now)))
-    return [(q, _horizon(data, target, q)) for q in quarters]
+    return [(q, _horizon(data, target, q)) for q in quarters if q not in published]
 
 
 def _all_values(info: Info, target: design.Target, quarter: str, cell: Cell) -> tuple[dict[str, float], dict[str, dict]]:  # fmt: skip
     """Every model of the cell that can be computed, and its arithmetic."""
     try:
         frame = Frame(info, target, quarter)
-    except (NotEnoughData, ValueError):
+    except (NotEnoughData, AlreadyKnown) as exc:
+        log.warning("no nowcast of %s for %s: %s", target, quarter, exc)
         return {}, {}
+    about = {"steps": frame.steps, "first": frame.quarters[0], "last": frame.last}
     values: dict[str, float] = {}
     detail: dict[str, dict] = {}
     for model in MODELS[target]:
@@ -79,11 +119,12 @@ def _all_values(info: Info, target: design.Target, quarter: str, cell: Cell) -> 
             continue
         try:
             f = forecast(model, frame)
-        except (NotEnoughData, np.linalg.LinAlgError):
+        except (NotEnoughData, np.linalg.LinAlgError) as exc:
+            log.warning("%s has no nowcast of %s for %s: %s", model, target, quarter, exc)
             continue
         if np.isfinite(f.value):
             values[model] = f.value
-            detail[model] = {"base": f.base, "contributions": dict(f.contributions), **f.detail, "steps": frame.steps}  # fmt: skip
+            detail[model] = {"base": f.base, "contributions": dict(f.contributions), **f.detail, **about}  # fmt: skip
     members = {m: values[m] for m in MEMBERS[target] if m in values}
     if len(members) == len(MEMBERS[target]):
         known = target_values(
@@ -93,14 +134,15 @@ def _all_values(info: Info, target: design.Target, quarter: str, cell: Cell) -> 
         for kind in ENSEMBLES:
             if kind in cell.models:
                 values[kind], weights = combine(kind, members, past)
-                detail[kind] = {"base": values[kind], "contributions": {}, "weights": weights, "steps": frame.steps}  # fmt: skip
+                detail[kind] = {"base": values[kind], "contributions": {}, "weights": weights, **about}  # fmt: skip
     return values, detail
 
 
 def _path(data: Dataset, target: design.Target, quarter: str, cell: Cell, now: datetime) -> list[dict]:  # fmt: skip
     """The same models at the start of the quarter and after each release since, from the copies that were out on each day.
 
-    A correction keeps the date of its release, so it is a step on the day it was stored here."""
+    A correction keeps the date of its release, so it is a step on the day it was stored here. The cash rate has no release of
+    figures: a quarter's average counts from the day the quarter ends."""
     start, today = design.origin_day(target, quarter, "h0"), _today(now)
     slug_of = {k: slug for slug, keys in design.SLUGS.items() for k in keys}
     released: dict[date, set[str]] = {}
@@ -108,14 +150,17 @@ def _path(data: Dataset, target: design.Target, quarter: str, cell: Cell, now: d
     for key, copies in data.copies.items():
         if key not in slug_of:
             continue
-        before: dict[str, Copy] = {}
-        for c in copies:
-            first = before.get(c.release_key)
-            before[c.release_key] = c
+        before: dict[str, Copy] = {}  # by release time: a correction may have another name
+        for c in sorted(copies, key=lambda c: (c.published_at, c.captured_at)):
+            first = before.get(c.published_at)
+            before[c.published_at] = c
             stamp, steps = (c.published_at, released) if first is None else (c.captured_at, corrected)  # fmt: skip
             day = from_utc_iso(stamp).astimezone(AKL).date()
             if start < day <= today and (first is None or first.points != c.points):
                 steps.setdefault(day, set()).add(slug_of[key])
+    for q in data.newest(design.CASH_RATE):
+        if start < (day := design.available_on(design.CASH_RATE, q)) <= today:
+            released.setdefault(day, set()).add("official-cash-rate")
     out = []
     for day in [start, *sorted({*released, *corrected})]:
         held = data.held(day)
@@ -141,8 +186,11 @@ def _any_cell(target: design.Target) -> Cell:
 
 
 def _annual(index: Mapping[str, float], quarter: str, changes: Mapping[str, float]) -> float | None:
-    """The published index extended by the forecast quarters, against four quarters earlier."""
-    q, level = max(index), index[max(index)]
+    """The index published before the quarter, extended by the forecast quarters, against four quarters earlier."""
+    q = max(p for p in index if p < quarter)
+    level = index[q]
+    if level <= 0:
+        return None
     while q < quarter:
         q = add_months(q, 3)
         if q not in changes:
@@ -163,21 +211,22 @@ def nowcasts(data: Dataset, cells: Mapping[Key, Cell], now: datetime) -> list[No
             values, detail = _all_values(info, target, quarter, cell)
             if not values:
                 continue
-            steps = next(iter(detail.values()))["steps"]
-            usual = steps <= cell.steps
-            shown = cell.headline if usual and cell.headline in values else cell.reference
+            usual = _as_tested(data, target, quarter, horizon)
+            as_tested = {m: usual and up_to_date(data, target, quarter, horizon, m) for m in values}
+            usable = {m: cell.models[m] for m in values if as_tested[m]}  # fmt: skip
+            shown = headline(usable, cell.reference) if usual else cell.reference
             if shown not in values:
-                shown = next((m for m in BENCHMARKS[target] if m in values), next(iter(values)))
+                shown = next((m for m in BENCHMARKS[target] if m in values), None)
             path = _path(data, target, quarter, cell, now)
             for model, value in values.items():
                 result = cell.models[model]
-                status = result.status if usual or result.status == "benchmark" else "experimental"
+                status = result.status if as_tested[model] or result.status == "benchmark" else "experimental"  # fmt: skip
                 annual = None
                 if target == "cpi":
                     changes = chain.setdefault(model, {})
                     changes[quarter] = value
                     annual = _annual(data.newest(design.CPI), quarter, changes)
                 steps_seen = [{**{k: e[k] for k in ("day", "releases", "corrected", "real_time")}, "value": e["values"][model]} for e in path if model in e["values"]]  # fmt: skip
-                out.append(Nowcast(target, quarter, horizon, model, status, model == shown, value, result.half_width if usual else None,
-                                   annual, {**detail[model], "usual_gap": usual, "path": steps_seen}))  # fmt: skip
+                out.append(Nowcast(target, quarter, horizon, model, status, model == shown, value, result.half_width if as_tested[model] else None,
+                                   annual, {**detail[model], "usual_gap": as_tested[model], "path": steps_seen}))  # fmt: skip
     return out

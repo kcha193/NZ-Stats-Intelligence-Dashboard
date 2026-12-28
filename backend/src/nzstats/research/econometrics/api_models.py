@@ -150,7 +150,9 @@ class EconCellOut(_Out):
     reference: str
     headline: str
     development: tuple[str, str]
+    development_n: int  # quarters; a model's own count is empty below eight
     holdout: tuple[str, str] | None
+    holdout_n: int
     models: list[EconModelOut]
     splits: list[EconSplitOut]
 
@@ -250,6 +252,7 @@ class EconRunOut(_Out):
     factor: list[EconFactorPointOut]
     series: list[EconSeriesOut]
     real_time: list[EconRealTimeOut]
+    failed: list[str]  # parts of the regimes that broke, as against had too little data
 
 
 class EconometricsPageOut(_Out):
@@ -290,8 +293,10 @@ def _model(target: design.Target, r: ModelResult) -> EconModelOut:
 
 
 def cell_out(target: design.Target, horizon: design.Horizon, c: Cell) -> EconCellOut:
+    late = sum(q >= design.HOLDOUT_FROM for q in c.actual)
     return EconCellOut(
         target=target, horizon=horizon, reference=c.reference, headline=c.headline, development=c.development, holdout=c.holdout,
+        development_n=len(c.actual) - late, holdout_n=late,
         models=[_model(target, r) for r in c.models.values()],
         splits=[EconSplitOut(name=n, n=s["n"], rmse=s["rmse"]) for n, s in c.splits.items()],
     )  # fmt: skip
@@ -311,7 +316,7 @@ def nowcast_out(n: Nowcast, run: Run, previous: EconPreviousOut | None, reserve_
         high=None if n.half_width is None else n.value + n.half_width, annual=n.annual, base=d["base"],
         parts=[_part(k, v) for k, v in d["contributions"].items()],
         weights=[EconPartOut(key=k, title=spec(n.target, k).title, value=v) for k, v in d.get("weights", {}).items()],
-        path=path, training=EconTrainingOut(first=design.TRAIN_FROM, last=known, rows=d.get("rows"), penalty=d.get("penalty"),
+        path=path, training=EconTrainingOut(first=d.get("first", design.TRAIN_FROM), last=d.get("last", known), rows=d.get("rows"), penalty=d.get("penalty"),
                                             predictors=[COLUMNS.get(c, c) for c in s.columns]),
         alternatives=[EconAlternativeOut(model=o.model, title=spec(o.target, o.model).title, family=spec(o.target, o.model).family,
                                          status=o.status, value=o.value) for o in others],
@@ -337,4 +342,5 @@ def run_out(run: Run, nowcasts: list[EconNowcastOut]) -> EconRunOut:
         factor=[EconFactorPointOut(**p) for p in run.regimes["factor"]],
         series=[EconSeriesOut(**s) for s in run.data["series"]],
         real_time=[EconRealTimeOut(target=t, real_time=a, origins=b) for t, (a, b) in run.data["real_time"].items()],
+        failed=list(run.regimes.get("failed", [])),
     )  # fmt: skip

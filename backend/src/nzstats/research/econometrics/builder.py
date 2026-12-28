@@ -67,23 +67,25 @@ class EconometricsBuilder:
                 evidence = store.prospective(conn, data)
                 audit = {"series": [asdict(r) for r in readiness.audit(conn, data)],
                          "real_time": {t: list(v) for t, v in readiness.real_time_origins(data).items()}}  # fmt: skip
-        new = run_id is None
         if run_id is None:
             began = time.monotonic()
             cells = self._evaluation(data, evidence)
             states = self._study(data)
-            run_id = store.save_run(conn, data.fingerprint, cells, states, audit, time.monotonic() - began, now)  # fmt: skip
-        else:
-            have = store.held_quarters(conn, run_id)
-            open_now = {(t, q) for t in design.TARGETS for q, h in nowcast.live_quarters(data, t, now)}  # fmt: skip
-            if open_now <= have:
-                return "unchanged"
-            held = store.latest(conn)
-            if held is None or held.id != run_id:  # figures went back to an earlier state
-                return "unchanged"
-            cells = dict(held.cells)
-        added = store.save_nowcasts(conn, run_id, nowcast.nowcasts(data, cells, now), now)
-        return "stored" if new or added else "unchanged"
+            rows = nowcast.nowcasts(data, cells, now)
+            store.save_run(conn, data.fingerprint, cells, states, audit, time.monotonic() - began, now, rows)  # fmt: skip
+            return "stored"
+        have = store.held_quarters(conn, run_id)
+        open_now = {(t, q, h) for t in design.TARGETS for q, h in nowcast.live_quarters(data, t, now)}  # fmt: skip
+        if {(t, q) for t, q, _ in open_now} <= have:
+            return "unchanged"
+        held = store.read(conn, run_id)
+        if held is None:
+            return "unchanged"
+        # A target that could not be judged has no cell and gets no nowcast, however often it is asked for.
+        if not any((t, h) in held.cells and (t, q) not in have for t, q, h in open_now):
+            return "unchanged"
+        added = store.save_nowcasts(conn, run_id, nowcast.nowcasts(data, dict(held.cells), now), now)  # fmt: skip
+        return "stored" if added else "unchanged"
 
     def source(self, conn: sqlite3.Connection, now: datetime, stop: threading.Event) -> tuple[int, list[dict]]:  # fmt: skip
         """As a step of the on-open check. It makes no request."""

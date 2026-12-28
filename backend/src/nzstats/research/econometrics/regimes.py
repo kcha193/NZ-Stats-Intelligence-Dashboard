@@ -6,14 +6,16 @@ retrospective. New Zealand has no official recession dates; "contraction" is the
 
 from __future__ import annotations
 
+import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
 from nzstats.research.econometrics import design, factor, markov
 from nzstats.research.econometrics.data import Dataset
+from nzstats.research.econometrics.errors import NotEnoughData
 from nzstats.research.econometrics.features import rates
 from nzstats.stats.periods import add_months, month_range
 
@@ -154,10 +156,17 @@ def _chance(s: Study, q: str) -> dict[str, float | None]:
     return {"filtered": m.filtered.get(q) if m else None, "smoothed": m.smoothed.get(q) if m else None}  # fmt: skip
 
 
+def _enough(quarters: Sequence[str], *, absent: Sequence[str] = ()) -> bool:
+    """Long, early and unbroken: the rules and the models take the figure before for the quarter before."""
+    if len(quarters) < TREND_QUARTERS + 20 or quarters[0] > "1995":
+        return False
+    return {*design.quarter_range(quarters[0], quarters[-1])} - {*quarters} <= {*absent}
+
+
 def _growth(data: Dataset) -> dict | None:
     growth, level = data.newest(design.GDP), data.newest(design.GDP_LEVEL)
     quarters = [q for q in sorted(growth) if q >= GROWTH_FROM and q in level]
-    if len(quarters) < TREND_QUARTERS + 20 or quarters[0] > "1995":
+    if not _enough(quarters):
         return None
     s = study(quarters, [growth[q] for q in quarters])
     path = []
@@ -172,9 +181,9 @@ def _growth(data: Dataset) -> dict | None:
 def _inflation(data: Dataset) -> dict | None:
     index = data.newest(design.CPI)
     change = {q: v for q, v in rates(index).items() if q >= INFLATION_FROM}
-    if len(change) < TREND_QUARTERS + 20 or min(change) > "1995":
-        return None
     quarters = sorted(change)
+    if not _enough(quarters, absent=(design.MISSING_CPI,)):
+        return None
     s = study(quarters, [change[q] for q in quarters], seasonal=True)
     annual = {q: 100 * (index[q] / index[b] - 1) for q in sorted(index) if (b := add_months(q, -12)) in index}  # fmt: skip
     path = []
@@ -192,10 +201,14 @@ def _factor(data: Dataset) -> list[dict]:
         return []
     first, last = max(min(p) for p in held), min(max(p) for p in held)
     months = month_range(add_months(first, 1), last)
-    if len(months) < 60 or any(m not in p for p in held for m in months):
+    if len(months) < 60 or any(p.get(m, 0) <= 0 for p in held for m in (first, *months)):
         return []
     panel = np.array([[100 * np.log(p[m] / p[add_months(m, -1)]) for p in held] for m in months])
-    states = factor.fit(panel).states
+    try:
+        states = factor.fit(panel).states
+    except NotEnoughData as exc:
+        log.warning("no momentum of card spending: %s", exc)
+        return []
     smooth = np.convolve(states, np.ones(3) / 3, mode="valid")
     spread = float(np.median(np.abs(smooth - np.median(smooth)))) * design.MAD_SCALE or 1.0
     return [
@@ -204,5 +217,20 @@ def _factor(data: Dataset) -> list[dict]:
 
 
 def analyse(data: Dataset) -> dict:
-    """Plain values for storing and showing. A part without enough history is None."""
-    return {"growth": _growth(data), "inflation": _inflation(data), "factor": _factor(data)}
+    """Plain values for storing and showing. A part without enough history is None, and the factor an empty list.
+
+    No forecast reads any of them, so a defect in one must not cost the nowcasts: it is logged in full, named under `failed`
+    for the page, and the part is left empty."""
+    out: dict = {"failed": []}
+    parts: dict[str, tuple[Callable[[Dataset], object], object]] = {
+        "growth": (_growth, None), "inflation": (_inflation, None), "factor": (_factor, []),
+    }  # fmt: skip
+    for name, (part, empty) in parts.items():
+        try:
+            value = part(data)
+            json.dumps(value, allow_nan=False)  # what is not a number cannot be stored
+        except Exception:
+            log.exception("the %s diagnostic failed; the nowcasts go on without it", name)
+            value, out["failed"] = empty, [*out["failed"], name]
+        out[name] = value
+    return out

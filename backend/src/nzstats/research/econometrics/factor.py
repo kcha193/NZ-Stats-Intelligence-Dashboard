@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from nzstats.research.econometrics import design
+from nzstats.research.econometrics.errors import NotEnoughData
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,8 @@ def kalman(z: np.ndarray, loadings: np.ndarray, noise: np.ndarray, phi: float, q
 
 
 def fit(panel: np.ndarray) -> Factor:
+    if len(panel) < 2 or not (panel != panel[0]).any():
+        raise NotEnoughData("a panel that does not move has no common factor")
     middle = np.median(panel, axis=0)
     spread = np.median(np.abs(panel - middle), axis=0) * design.MAD_SCALE
     z = (panel - middle) / np.where(spread > 0, spread, 1.0)

@@ -25,6 +25,7 @@ export const REASONS: Record<Reason, string> = {
   no_holdout: "Not tested on the untouched years",
   worse_holdout: "Worse than the simple rule in the untouched years",
   incomplete: "Not worked out for every quarter",
+  not_comparable: "Cannot be compared with the simple rule: too few quarters, or a rule that made no error",
 };
 export const RELEASES: Record<string, string> = {
   "gross-domestic-product": "GDP", "consumers-price-index": "CPI", "labour-market-statistics": "Labour market",

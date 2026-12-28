@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 STATED = ("candidate", "proven")
 NOTHING_PASSED = "No nowcasting model has passed every test at this point in the quarter, so no nowcast is stated."  # fmt: skip
+NOT_USABLE = "A nowcasting model has passed every test, but it needs figures not held or adds too little to a plain average, so no nowcast is stated."  # fmt: skip
 _WHAT = {
     "gdp": ("quarterly GDP growth", "at {v}"),
     "cpi": ("the change in consumer prices", "at {v} over the quarter"),
@@ -38,9 +39,15 @@ def _current(conn: sqlite3.Connection, as_of: datetime) -> list[sqlite3.Row] | N
     return conn.execute("SELECT * FROM research_econ_nowcast WHERE run_id = ? AND headline = 1 ORDER BY id", (run,)).fetchall()  # fmt: skip
 
 
-def none_passed(conn: sqlite3.Connection, as_of: datetime) -> bool:
+def why_none(conn: sqlite3.Connection, as_of: datetime) -> str | None:
+    """Why there are nowcasts and none may be stated. Without a single one there is no model to speak of."""
     rows = _current(conn, as_of)
-    return rows is not None and not any(r["status"] in STATED for r in rows)
+    if not rows or any(r["status"] in STATED for r in rows):
+        return None
+    held = store.read(conn, rows[0]["run_id"])
+    cells = [held.cells.get((r["target"], r["horizon"])) for r in rows] if held else []
+    able = any(m.status in STATED for c in cells if c for m in c.models.values())
+    return NOT_USABLE if able else NOTHING_PASSED
 
 
 def _words(r: sqlite3.Row) -> tuple[str, str, tuple[Figure, ...], tuple[str, ...]]:

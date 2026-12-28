@@ -18,7 +18,7 @@ from typing import Any
 
 from nzstats.clock import AKL, to_utc_iso
 from nzstats.research.briefing.facts import BriefFact, Source, collect_facts, published_day
-from nzstats.research.briefing.nowcasts import NOTHING_PASSED, none_passed
+from nzstats.research.briefing.nowcasts import why_none
 from nzstats.research.intelligence.facts import Figure, day_words
 from nzstats.research.intelligence.service import Analysis
 
@@ -98,8 +98,8 @@ def build_snapshot(
     """What was known at `as_of`. `analysis` must have been made for the same moment."""
     facts = collect_facts(conn, as_of, analysis)
     gaps = _gaps(facts, analysis, as_of.astimezone(AKL).date())
-    if none_passed(conn, as_of):
-        gaps = (*gaps, Gap("nowcasts", NOTHING_PASSED))
+    if (reason := why_none(conn, as_of)) is not None:
+        gaps = (*gaps, Gap("nowcasts", reason))
     return freeze(facts, gaps, as_of)
 
 
