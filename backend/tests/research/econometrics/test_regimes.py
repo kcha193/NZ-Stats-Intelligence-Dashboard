@@ -8,7 +8,7 @@ from functools import cache
 import numpy as np
 import pytest
 
-from nzstats.research.econometrics import design, regimes
+from nzstats.research.econometrics import design, markov, regimes
 from tests.research.econometrics.support import dataset, economy
 
 Q = design.quarter_range("1987-06", "2026-09")
@@ -127,7 +127,41 @@ def test_the_whole_analysis_is_plain_json_and_never_looks_past_the_data():
     assert out["factor"][-1]["month"] == "2026-11"
 
 
+@pytest.mark.parametrize("supported", [True, False])
+def test_a_probability_is_given_only_by_a_model_that_was_chosen(monkeypatch, supported):
+    """A model that failed must not leave its probability on the page under another name."""
+    m = regimes.StateModel(
+        2, (0.2, 0.9), 1.0, 1.0, 0.9, 0.9, supported, dict.fromkeys(Q, 0.4), dict.fromkeys(Q, 0.3)
+    )
+    monkeypatch.setattr(regimes, "study", lambda *a, **k: regimes.Study({"hmm2": m}, "hmm2" if supported else None, ()))  # fmt: skip
+    out = regimes.analyse(dataset(long_economy()))
+    want = (0.4, 0.3) if supported else (None, None)
+    for part in ("growth", "inflation"):
+        assert {(p["filtered"], p["smoothed"]) for p in out[part]["path"]} == {want}
+
+
 def test_too_little_history_gives_nothing_and_no_error():
     points = {k: {p: v for p, v in s.items() if p >= "2022-01"} for k, s in economy().items()}
     out = regimes.analyse(dataset(points))
     assert out["growth"] is None and out["inflation"] is None
+
+
+# Quarterly GDP growth, June 1987 to September 2026, as Stats NZ published it on 17 December 2026 (percent).
+GDP_GROWTH = """
+0.9 0.6 0.5 -0.4 -0.5 0.2 -0.9 1.3 0.6 -1.1 -0.2 -0.2 0 0.9 1.2 -2.4 -0.7 0.3 0.6 0.3 0 -0.8 1.2 1.7 2.2 2 1
+1.5 0.6 1.7 1.4 1.2 1.3 1 0.6 1.4 0.9 0.7 1.3 -0.4 2 -0.3 -0.2 -0.6 0.5 0.1 1 1.2 0.8 2.8 1.2 1.5 0 0.4 0.2
+0.4 1.4 0.8 1.5 0.8 1.3 1.2 1.4 0.6 0.5 2.1 1.3 1.7 0.9 0.3 0.4 1.1 1.6 0.5 -0.4 1.6 0.4 0.6 0.8 1.3 0.9 0.8
+0.2 -0.4 -0.2 -0.3 -0.6 -0.9 -0.1 0.6 1.1 0.4 0.6 -0.2 -0.5 1 0.4 1 0.7 0.7 0.5 0 1.6 -0.4 1.1 0.7 0.4 1.4 0.5
+1.3 1.7 0.3 0.8 1 1 1.2 0.9 1 0.2 1.2 0.8 0.8 0.9 0.9 0.9 0.1 1.5 0.9 0.1 0.7 1 -1.2 -10.4 13.9 0.4 1.9 0.8
+-4.4 4.2 -0.2 1.2 2 0.3 -0.1 0.9 0 0.4 0.1 -0.4 -1.2 0.1 0.9 -0.9 1 0.5 0.8 0 0.3
+"""
+
+
+def test_the_fit_reaches_the_best_likelihood_on_real_growth():
+    """Found by the check against statsmodels: with every start equally spread, the search stopped at -199.517. The best of 60
+    random searches, and of the library's own, is a turbulent state against a calm one."""
+    y = np.array([float(v) for v in GDP_GROWTH.split()])
+    y = np.clip(y, *regimes._bounds(y))
+    m = markov.fit(y, 2)
+    assert m.loglik > -198.43
+    assert m.sds[0] > 2 * m.sds[1]

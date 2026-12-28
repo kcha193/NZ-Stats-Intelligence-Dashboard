@@ -13,7 +13,8 @@ health and Stories. The Official Cash Rate page shows the rate, its dates and
 its history once the Reserve Bank's own files are imported (`nzstats ocr-import`); automatic collection is off until the
 owner approves the source, and the public site holds no rate ([details](docs/data-sources/ocr.md)).
 On a local server with internal analysis on, `/briefing` is an economic briefing written, checked and stored automatically when the dashboard
-opens ([details](docs/phase-5a-economic-briefing.md)); `/forecasts` evaluates stored forecasts. Neither is on the public site.
+opens ([details](docs/phase-5a-economic-briefing.md)); `/forecasts` evaluates stored forecasts; `/econometrics` tests
+and shows nowcasts of GDP, CPI and unemployment ([details](docs/phase-5b-econometrics.md)). None is on the public site.
 Housing, trade, population, the Data Explorer and the Revision Explorer are not built. The current state is in
 [docs/progress.md](docs/progress.md); earlier entries there are dated historical records.
 

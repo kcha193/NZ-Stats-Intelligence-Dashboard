@@ -148,9 +148,10 @@ def _models_json(s: Study) -> dict:
     }  # fmt: skip
 
 
-def _shown(s: Study) -> StateModel:
-    """The chosen model, or the two-state one as an experiment."""
-    return s.models[s.chosen or "hmm2"]
+def _chance(s: Study, q: str) -> dict[str, float | None]:
+    """The chosen model's probability of the lowest state. A model that did not earn its place gives none."""
+    m = s.models[s.chosen] if s.chosen else None
+    return {"filtered": m.filtered.get(q) if m else None, "smoothed": m.smoothed.get(q) if m else None}  # fmt: skip
 
 
 def _growth(data: Dataset) -> dict | None:
@@ -159,13 +160,12 @@ def _growth(data: Dataset) -> dict | None:
     if len(quarters) < TREND_QUARTERS + 20 or quarters[0] > "1995":
         return None
     s = study(quarters, [growth[q] for q in quarters])
-    m = _shown(s)
     path = []
     for i, q in enumerate(quarters):
         seen = quarters[: i + 1]
         state = growth_rule([growth[p] for p in seen], [level[p] for p in seen])
         if state is not None:
-            path.append({"quarter": q, "growth": growth[q], "rule": state, "filtered": m.filtered.get(q), "smoothed": m.smoothed.get(q)})  # fmt: skip
+            path.append({"quarter": q, "growth": growth[q], "rule": state, **_chance(s, q)})  # fmt: skip
     return {"last": quarters[-1], "path": path, **_models_json(s)}
 
 
@@ -176,13 +176,12 @@ def _inflation(data: Dataset) -> dict | None:
         return None
     quarters = sorted(change)
     s = study(quarters, [change[q] for q in quarters], seasonal=True)
-    m = _shown(s)
     annual = {q: 100 * (index[q] / index[b] - 1) for q in sorted(index) if (b := add_months(q, -12)) in index}  # fmt: skip
     path = []
     for q in quarters:
         seen = [annual[p] for k in (2, 1, 0) if (p := add_months(q, -3 * k)) in annual]
         if (rule := inflation_rule(seen)) is not None:
-            path.append({"quarter": q, "annual": annual[q], "rule": rule[0], "move": rule[1], "filtered": m.filtered.get(q), "smoothed": m.smoothed.get(q)})  # fmt: skip
+            path.append({"quarter": q, "annual": annual[q], "rule": rule[0], "move": rule[1], **_chance(s, q)})  # fmt: skip
     return {"last": quarters[-1], "path": path, **_models_json(s)}
 
 

@@ -8,6 +8,13 @@ import { RULES, pct, quarter } from "./words";
 
 const NAMES: Record<string, string> = { hmm1: "One state", hmm2: "Two states", hmm3: "Three states", msar: "Two states with memory of last quarter" };
 const RECENT = 8;
+/** Why no model was used, from its own test results. */
+function whyNone(models: StateModel[]): string {
+  const one = models.find((m) => m.states === 1);
+  const fits = models.filter((m) => m.states > 1 && one && m.bic < one.bic);
+  return fits.length > 0 && fits.every((m) => (m.agreement ?? 0) < 0.8)
+    ? "with later quarters in hand they change too many of their own earlier calls" : "none did better than a single average";
+}
 const chance = (v: number | null) => (v === null ? "–" : `${Math.round(v * 100)}%`);
 
 function Models({ title, models }: { title: string; models: StateModel[] }) {
@@ -40,7 +47,7 @@ function Growth({ g, at }: { g: Regimes<GrowthPoint>; at: string }) {
       <p className="max-w-[70ch] text-sm">
         {chosen && last.filtered !== null
           ? `A two-state model puts the chance of the slower state at ${chance(last.filtered)}. That state averages ${pct(chosen.means[0], 2)} a quarter, against ${pct(chosen.means.at(-1)!, 2)} in the other: ${chosen.means[0] < 0 ? "falling output" : "slower growth, not falling output"}.`
-          : "No growth model earned a place over a single average, so no chance is given."}
+          : `No growth model earned a place: ${whyNone(g.models)}, so no chance is given.`}
       </p>
       {chosen && drawn.length > 1 && (
         <ChartCard title="Chance of the slower growth state" question="What could be said at the time, and what later figures made of it?" unit="percent"
@@ -51,11 +58,11 @@ function Growth({ g, at }: { g: Regimes<GrowthPoint>; at: string }) {
           csvRows={drawn.map((p) => ({ period: p.quarter, growth: p.growth, rule: RULES[p.rule], said_at_the_time: Number(p.filtered!.toFixed(3)), with_hindsight: p.smoothed === null ? null : Number(p.smoothed.toFixed(3)) }))} />
       )}
       <div className="max-w-3xl">
-      <DataTable label="Growth by quarter" caption="Growth, the rule and the chance of the slower state in recent quarters" wide="32rem"
-        columns={[{ label: "Quarter" }, { label: "Growth", numeric: true }, { label: "Rule" }, { label: "Slower state, at the time", numeric: true }]}>
+      <DataTable label="Growth by quarter" caption="Growth and the rule in recent quarters" wide={chosen ? "32rem" : "18rem"}
+        columns={[{ label: "Quarter" }, { label: "Growth", numeric: true }, { label: "Rule" }, ...(chosen ? [{ label: "Slower state, at the time", numeric: true }] : [])]}>
         {g.path.slice(-RECENT).reverse().map((p) => (
           <tr key={p.quarter} className="border-b">
-            <th scope="row" className={ROW_HEAD}>{monthLabel(p.quarter)}</th><td className={NUM}>{pct(p.growth)}</td><td className={TEXT}>{RULES[p.rule]}</td><td className={NUM}>{chance(p.filtered)}</td>
+            <th scope="row" className={ROW_HEAD}>{monthLabel(p.quarter)}</th><td className={NUM}>{pct(p.growth)}</td><td className={TEXT}>{RULES[p.rule]}</td>{chosen && <td className={NUM}>{chance(p.filtered)}</td>}
           </tr>
         ))}
       </DataTable>
@@ -76,7 +83,7 @@ function Inflation({ g }: { g: Regimes<InflationPoint> }) {
       <h3 className="type-card">Inflation: {last.rule === "inside" ? "inside" : last.rule} the 1% to 3% range and {last.move}</h3>
       <p className="max-w-[70ch] text-sm">
         Annual inflation was {pct(last.annual)} in the {quarter(last.quarter)}.
-        {g.chosen === null && " No inflation model earned a place: the two-state versions change their mind too often when later quarters arrive, so no chance is given."}
+        {g.chosen === null && ` No inflation model earned a place: ${whyNone(g.models)}, so no chance is given.`}
         {g.breaks.length > 0 && ` The pace of price rises appears to have shifted around ${g.breaks.map(monthLabel).join(" and ")}.`}
       </p>
     </div>

@@ -32,16 +32,16 @@ backtest loop, applies the fixed status rules, and stores immutable runs. The on
 
 ## Tasks (each: failing tests, code, green, commit)
 
-- [ ] **1 Dataset and patterns.** An origin sees nothing released later; planted future values change nothing; calendar delays never exceed `LAGS`; the ragged edge has the same shape in every training row.
-- [ ] **2 Estimators.** Hand-worked OLS and ridge; elastic net meets its optimality conditions; penalty choice never sees a later row; Kalman filter equals the exact Gaussian conditional; HMM filter equals brute force.
-- [ ] **3 Models and backtest.** Every model gives a finite forecast at each origin; poisoned future and revised rows change no earlier forecast; ensembles use past errors only.
-- [ ] **4 Evaluation.** Hand-worked metrics, Holm, Clark-West, conformal rank; status rules at each boundary.
-- [ ] **5 Development run, commit, then the holdout once.**
-- [ ] **6 Regimes.**
-- [ ] **7 Storage, live nowcast, revisions, on-open.** Same data, no new row; new release, new row; stored rows refuse a change; failure keeps the last run.
-- [ ] **8 API and page.** Labels for evidence and status; charts hidden without data; phone, dark mode, keyboard.
-- [ ] **9 Briefing.** Nowcast facts only from a candidate; never in the model's input; reconciled again from the store.
-- [ ] **10 Independent verification**, documents, full suites, pull request.
+- [x] **1 Dataset and patterns.** An origin sees nothing released later; planted future values change nothing; calendar delays never exceed `LAGS`; the ragged edge has the same shape in every training row.
+- [x] **2 Estimators.** Hand-worked OLS and ridge; elastic net meets its optimality conditions; penalty choice never sees a later row; Kalman filter equals the exact Gaussian conditional; HMM filter equals brute force.
+- [x] **3 Models and backtest.** Every model gives a finite forecast at each origin; poisoned future and revised rows change no earlier forecast; ensembles use past errors only.
+- [x] **4 Evaluation.** Hand-worked metrics, Holm, Clark-West, conformal rank; status rules at each boundary.
+- [x] **5 Development run, commit, then the holdout once.**
+- [x] **6 Regimes.**
+- [x] **7 Storage, live nowcast, revisions, on-open.** Same data, no new row; new release, new row; stored rows refuse a change; failure keeps the last run.
+- [x] **8 API and page.** Labels for evidence and status; charts hidden without data; phone, dark mode, keyboard.
+- [x] **9 Briefing.** Nowcast facts only from a candidate; never in the model's input; reconciled again from the store.
+- [x] **10 Independent verification**, documents, full suites, pull request.
 
 ## Review focus
 

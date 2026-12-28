@@ -206,3 +206,7 @@ def test_the_holdout_is_not_run_unless_asked():
     records = backtest.run(dataset(), ("cpi",), models=("mean",))
     assert max(r.quarter for r in records) < design.HOLDOUT_FROM
     assert max(r.quarter for r in backtest.run(dataset(), ("cpi",), models=("mean",), last="2026-09")) == "2026-09"  # fmt: skip
+
+
+def test_an_error_is_positive_when_the_forecast_was_too_high():
+    assert backtest.Record("gdp", "2020-06", "h0", "2020-04-01", "mean", 1.5, 1.0, 1).error == 0.5

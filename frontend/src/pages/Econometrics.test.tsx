@@ -84,6 +84,17 @@ it("labels live and hindsight probabilities apart and never calls a slow quarter
   expect(within(regimes).getByRole("img", { name: /What the model could say at the time.*with hindsight/ })).toBeInTheDocument();
 });
 
+it("gives no chance of a state when no growth model earned a place, and says why", async () => {
+  const none = { ...GROWTH, chosen: null, models: GROWTH.models.map((m) => ({ ...m, supported: false, bic: m.states === 1 ? 445 : 430, agreement: m.states === 1 ? null : 0.67 })),
+    path: GROWTH.path.map((p) => ({ ...p, filtered: null, smoothed: null })) };
+  show(withRun({ growth: none }));
+  const regimes = await region("Economic regimes");
+  expect(regimes).toHaveTextContent("No growth model earned a place: with later quarters in hand they change too many of their own earlier calls, so no chance is given.");
+  expect(within(regimes).queryByRole("img")).not.toBeInTheDocument();
+  expect(within(regimes).queryByRole("columnheader", { name: /Slower state/ })).not.toBeInTheDocument();
+  expect(regimes).toHaveTextContent("Slowdown"); // the rule still stands
+});
+
 it("shows the test results with the reason each model failed", async () => {
   show(PAGE);
   const lab = await region("Model laboratory");

@@ -95,4 +95,7 @@ def test_no_language_model_reads_a_nowcast(held):
     put(held, "proven")
     (f,) = facts(held)
     assert analyst.permitted([f], {}) == ()
+    assert (
+        analyst.permitted([replace(f, relevance=1)], {}) == ()
+    )  # its domain is enough, whatever its rank
     json.dumps(f.signal)

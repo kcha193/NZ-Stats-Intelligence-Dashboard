@@ -11,11 +11,9 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-_FIRST_LOOK, _ITERATIONS, _TOL = (
-    25,
-    300,
-    1e-4,
-)  # every start gets a first look; the best one is then finished
+# Steps every start gets, how many of the best are then finished, their most steps, and when one has settled.
+_FIRST_LOOK, _FINISHED, _ITERATIONS, _TOL = 60, 6, 400, 1e-5
+_RANDOM_STARTS, _SEED = 30, 20261228
 _MIN_SD = 0.25  # of the sample's own standard deviation: a state must not shrink onto one figure
 
 
@@ -106,8 +104,26 @@ def _maximise(now: np.ndarray, before: np.ndarray, real: np.ndarray, p: dict[str
     return after, np.log(scale).sum(axis=1)
 
 
+def _starts(states: int) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """Where each search begins: (quantiles of the sample for the means, spreads against the sample's, transitions).
+
+    A few regular ones, then `_RANDOM_STARTS` from a fixed seed. The likelihood has several peaks, and states can differ in
+    spread as well as in level: regular starts alone stopped at a lower peak on real growth."""
+    if states == 1:
+        return [(np.array([0.5]), np.array([0.8]), np.ones((1, 1)))]
+
+    def move(stay: np.ndarray) -> np.ndarray:
+        return np.where(np.eye(states, dtype=bool), stay[:, None], (1 - stay[:, None]) / (states - 1))  # fmt: skip
+
+    regular = [(np.linspace(low, 1 - low, states), np.full(states, 0.8), move(np.full(states, stay)))
+               for low in (0.05, 0.15, 0.3) for stay in (0.7, 0.9)]  # fmt: skip
+    rng = np.random.default_rng(_SEED)
+    return regular + [(rng.uniform(0, 1, states), rng.uniform(0.3, 2.0, states), move(rng.uniform(0.6, 0.97, states)))
+                      for _ in range(_RANDOM_STARTS)]  # fmt: skip
+
+
 def fit_windows(windows: list[np.ndarray], states: int, *, ar: bool = False) -> list[Hmm]:
-    """Maximum likelihood for each sample, from a few fixed starting points, so the same data always give the same model."""
+    """Maximum likelihood for each sample, from fixed starting points, so the same data always give the same model."""
     if states == 1 and not ar:
         out = []
         for y in windows:
@@ -115,16 +131,9 @@ def fit_windows(windows: list[np.ndarray], states: int, *, ar: bool = False) -> 
             out.append(replace(m, loglik=filtered(y, m).loglik))
         return out
     skip, longest = int(ar), max(len(y) for y in windows)
-    rows, starts = [], []
-    for y in windows:
-        sd = float(y.std()) or 1.0
-        for low in (0.05, 0.15, 0.3):
-            cuts = np.linspace(low, 1 - low, states) if states > 1 else [0.5]
-            for stay in (0.7, 0.9):
-                off = (1 - stay) / max(states - 1, 1)
-                move = np.full((states, states), off) + np.eye(states) * (stay - off)
-                rows.append((y, _MIN_SD * sd))
-                starts.append((np.quantile(y, cuts), np.full(states, sd * 0.8), move if states > 1 else np.ones((1, 1))))  # fmt: skip
+    tried = _starts(states)
+    rows = [(y, _MIN_SD * (float(y.std()) or 1.0)) for y in windows for _ in tried]
+    starts = [(np.quantile(y, cuts), spread * (float(y.std()) or 1.0), move) for y in windows for cuts, spread, move in tried]  # fmt: skip
     size = len(rows)
     now, before, real = (np.zeros((size, longest - skip)) for _ in range(3))
     for i, (y, _) in enumerate(rows):
@@ -150,8 +159,11 @@ def fit_windows(windows: list[np.ndarray], states: int, *, ar: bool = False) -> 
                 return
 
     improve(np.arange(size), _FIRST_LOOK)
-    chosen = np.arange(0, size, each) + reached.reshape(-1, each).argmax(axis=1)
-    improve(chosen, _ITERATIONS)
+    leading = np.argsort(-reached.reshape(-1, each), axis=1, kind="stable")[:, :_FINISHED]
+    finished = (np.arange(0, size, each)[:, None] + leading).ravel()
+    improve(finished, _ITERATIONS)
+    ends = finished.reshape(len(windows), -1)
+    chosen = ends[np.arange(len(windows)), reached[ends].argmax(axis=1)]
     out = []
     for i, y in zip(chosen, windows, strict=True):
         best = Hmm(p["means"][i], p["sds"][i], p["transition"][i], p["start"][i], float(p["phi"][i]), ar, 0.0)  # fmt: skip

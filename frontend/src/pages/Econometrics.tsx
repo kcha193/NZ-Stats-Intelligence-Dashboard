@@ -33,7 +33,7 @@ function Standing({ page }: { page: EconometricsPage }) {
     <div className="space-y-2 text-sm text-muted-foreground">
       {run && <p>Worked out {formatAklDateTime(run.created_at)} from Stats NZ figures and the cash rate. No language model takes part.</p>}
       <div role="status">
-        {status.building && run && <p>Comparing the stored figures with the last run. New figures take a few minutes to work through.</p>}
+        {status.building && run && <p>Comparing the stored figures with the last run. New figures take about a minute to work through.</p>}
         {!status.building && status.outcome === "failed" && (
           <p className="max-w-[70ch] border-l-2 border-destructive pl-3 text-foreground">The last check failed, so these nowcasts may be behind the figures.</p>
         )}
@@ -62,7 +62,7 @@ function Body({ page, asking }: { page: EconometricsPage; asking: boolean }) {
   if (!run) {
     return (
       <Thin>
-        {status.building || (asking && status.outcome === null) ? "The first nowcasts are being worked out from the stored figures. This takes a few minutes, and the page updates by itself."
+        {status.building || (asking && status.outcome === null) ? "The first nowcasts are being worked out from the stored figures. This takes about a minute, and the page updates by itself."
           : status.outcome === "failed" ? "The nowcasts could not be worked out. The official figures on the other pages are not affected."
             : "Too few official figures are held to work out a nowcast."}
       </Thin>

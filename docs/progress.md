@@ -1,11 +1,24 @@
 # Progress and verification record
 
-Last updated 2026-12-28 (Phase 5A, then 4AV, 4AU and 4AT, below; see the repository health review entry below the next paragraph). **Phase 4Y is OFFLINE READY — LIVE ACCEPTANCE PENDING: October ECT rehearsal and independent reconciliation are tested; genuine publication and an owner-authorised bounded batch remain gated.** **Phase 4X (below) verified backup and restore, confirmed migration 014 and the ledger, and prepared the first new-report run. On 8 November the owner approved Treasury hosted processing for the bounded policy workflow; it is submitted for review in one PR with the generic `summarise` guard. No inference ran.** **Phase 4W (below) built the operator-run inference policy workflow and ran no inference.** **Phase 4U (below) records the one Treasury version 3 inference: executed, complete JSON, failed `verify-4` (13 errors); nothing is independently validated.** **Phase 4T made human gold and per-summary naming optional for internal drafts, and ran no inference.** **Phase 4S prepared, and did not run, the Treasury version 3 experiment.** **Phase 4R found and reconciled the first real on-open new-release ingestion, and ran no inference.** **Phase 4Q added prompt `outlook-v5` and `verify-4` without any inference, and imported the 29 October 2026 Treasury FEU as its own document. No pipeline or OpenRouter request has processed it,
+Last updated 2026-12-28 (Phase 5B, then 5A, 4AV, 4AU and 4AT, below; see the repository health review entry below the next paragraph). **Phase 4Y is OFFLINE READY — LIVE ACCEPTANCE PENDING: October ECT rehearsal and independent reconciliation are tested; genuine publication and an owner-authorised bounded batch remain gated.** **Phase 4X (below) verified backup and restore, confirmed migration 014 and the ledger, and prepared the first new-report run. On 8 November the owner approved Treasury hosted processing for the bounded policy workflow; it is submitted for review in one PR with the generic `summarise` guard. No inference ran.** **Phase 4W (below) built the operator-run inference policy workflow and ran no inference.** **Phase 4U (below) records the one Treasury version 3 inference: executed, complete JSON, failed `verify-4` (13 errors); nothing is independently validated.** **Phase 4T made human gold and per-summary naming optional for internal drafts, and ran no inference.** **Phase 4S prepared, and did not run, the Treasury version 3 experiment.** **Phase 4R found and reconciled the first real on-open new-release ingestion, and ran no inference.** **Phase 4Q added prompt `outlook-v5` and `verify-4` without any inference, and imported the 29 October 2026 Treasury FEU as its own document. No pipeline or OpenRouter request has processed it,
 and hosted processing stays refused. The Claude Code session doing the work read it.** Phase 4O started from main `26612a4`, after merged
 [PR #40](https://github.com/kcha193/NZ-Stats-Intelligence-Dashboard/pull/40).
 **One approved Treasury request ran: complete, schema-valid JSON, rejected by the verifier. RBNZ was not run. NO-GO for economic
 intelligence and private display.** Human review of the rejected output is pending. All earlier attempts and costs are
 preserved. Phase 4G live new-release acceptance still awaits the next supported release. Earlier entries are historical.
+
+## Phase 5B: econometrics and nowcasting, 28 December 2026
+
+Branch `feat/phase-5b-econometrics` from main `63a0b6e`. [Record](phase-5b-econometrics.md), [design](superpowers/specs/2026-12-28-phase-5b-experimental-design.md).
+**CONDITIONAL GO for local, internal use. No model beat a simple benchmark for GDP, CPI or unemployment.**
+
+- `/econometrics`, local server only, and a section in the briefing. Migration 020. Nowcasts are stored with their day and never rewritten.
+- 17 models at five points in the quarter, 44 development and 19 holdout quarters, under a design committed first. The holdout ran once and is spent.
+- Card data helped greatly in 2020 and 2021 and hurt in ordinary quarters. Fuel card spending is a lead for CPI, still experimental.
+- No backtest is real time: copies start in 2026. No regime model qualifies; the page shows a plain rule.
+- A separate implementation, statsmodels and a spoiled-future test agree with the results. They found one defect, in the regime search, now fixed.
+- Tests: 8,607 backend, 747 frontend, 246 dashboard browser tests with two workers (9 skipped), 18 synthetic research (3 skipped), 324 static (96 skipped).
+- Next: the owner reviews the pull request and takes a bundle backup before the first start (schema 17 to 20). Then selected price indexes (Phase 5C).
 
 ## Phase 5A: the economic briefing, 28 December 2026
 

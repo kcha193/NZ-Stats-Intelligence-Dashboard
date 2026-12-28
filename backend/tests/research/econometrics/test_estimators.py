@@ -52,13 +52,21 @@ def test_lasso_and_elastic_net_meet_their_optimality_conditions(mixing):
 
 def test_the_penalty_choice_ignores_rows_a_forecaster_did_not_have():
     """With two quarters between the last result and the target, a validation row may learn only from rows two before it."""
-    x, y = _data()
-    chosen = linear.choose_penalty(x, y, 0.0, gap=2)
-    errors = []
-    for lam in linear.grid(0.0):
-        e = [y[i] - linear.penalised(x[: i - 1], y[: i - 1], lam, 0.0).predict(x[i]) for i in range(len(y) - 12, len(y))]  # fmt: skip
-        errors.append(float(np.mean(np.square(e))))
-    assert chosen == pytest.approx(linear.grid(0.0)[int(np.argmin(errors))])
+    rng = np.random.default_rng(3)
+    x, y = (
+        rng.normal(size=(40, 6)),
+        rng.normal(size=40),
+    )  # noise: a row that saw its own result would ask for no penalty
+
+    def best(rows_held_back: int) -> float:
+        errors = []
+        for lam in linear.grid(0.0):
+            e = [y[i] - linear.penalised(x[: i - rows_held_back], y[: i - rows_held_back], lam, 0.0).predict(x[i]) for i in range(len(y) - 12, len(y))]  # fmt: skip
+            errors.append(float(np.mean(np.square(e))))
+        return float(linear.grid(0.0)[int(np.argmin(errors))])
+
+    assert linear.choose_penalty(x, y, 0.0, gap=2) == pytest.approx(best(1))
+    assert best(1) != pytest.approx(best(-1))  # else this test could not notice
 
 
 def test_outliers_are_far_from_the_training_median_only():
