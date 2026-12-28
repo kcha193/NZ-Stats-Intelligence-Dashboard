@@ -62,7 +62,9 @@ def analyse(
     now: datetime,
 ) -> Analysis:
     today = now.astimezone(AKL).date()
-    panel = build_panel(conn, registry, view, allowlist)
+    held = build_panel(conn, registry, view, allowlist)
+    # Asked about an earlier day (Phase 5A), nothing published since may be read.
+    panel = Panel(tuple(r for r in held.rows if r.published_on <= today), held.conflicts)
     outcomes = Outcomes(conn, now)
     measures = {r.measure for r in panel.rows}
     return Analysis(

@@ -37,6 +37,7 @@ __all__ = ["Conflict", "Panel", "PanelRow", "build_panel", "horizon", "horizon_b
 Bucket = Literal["backcast", "nowcast", "h1", "h2", "h3", "h4", "h5_8", "h9"]
 BUCKETS: tuple[Bucket, ...] = ("backcast", "nowcast", "h1", "h2", "h3", "h4", "h5_8", "h9")
 Basis = Literal["own_document", "restated"]
+ForecastKey = tuple[str, int, str, str]  # measure, document version, target quarter, figure
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,12 @@ class PanelRow:
     source_cell: str | None
     current: bool  # the institution's view now, under the freshness rules of the consensus
     in_history: bool  # may be used for revisions and accuracy
+
+    @property
+    def key(self) -> ForecastKey:
+        """What a statement built on this figure rests on. The figure is part of it: a document can be read again, and read
+        differently, after a wrong reading was withdrawn."""
+        return self.measure, self.version_id, self.target, f"{self.value.normalize():f}"
 
 
 @dataclass(frozen=True)
@@ -162,6 +169,16 @@ def _claim_rows(view: BankView, statement_versions: set[int]) -> list[PanelRow]:
             for r in found]  # fmt: skip
 
 
+def _rows(
+    conn: sqlite3.Connection,
+    registry: Mapping[str, Institution],
+    view: BankView,
+    allowlist: DraftAllowlist,
+) -> list[PanelRow]:
+    versions = {int(row["version_id"]) for row, _ in held_statements(conn, registry)}
+    return [*_statement_rows(conn, registry, allowlist), *_claim_rows(view, versions)]
+
+
 def build_panel(
     conn: sqlite3.Connection,
     registry: Mapping[str, Institution],
@@ -169,6 +186,10 @@ def build_panel(
     allowlist: DraftAllowlist,
 ) -> Panel:
     """Everything that may be compared, from what is stored now. Read-only."""
-    statements = _statement_rows(conn, registry, allowlist)
-    versions = {int(row["version_id"]) for row, _ in held_statements(conn, registry)}
-    return Panel(*settle([*statements, *_claim_rows(view, versions)]))
+    return Panel(*settle(_rows(conn, registry, view, allowlist)))
+
+
+def stated(conn: sqlite3.Connection, registry: Mapping[str, Institution], view: BankView,
+           allowlist: DraftAllowlist) -> frozenset[ForecastKey]:  # fmt: skip
+    """The key of every figure that may be shown now, before one is chosen for each quarter."""
+    return frozenset(r.key for r in _rows(conn, registry, view, allowlist))

@@ -8,13 +8,14 @@ import nzstats
 ROOT = Path(nzstats.__file__).parent
 STATS_NZ_PACKAGES = (
     "adapters", "pipeline", "validate", "stats", "insights", "scheduler", "api", "publish", "store",
-    "sources",
+    "sources", "signals",
 )  # fmt: skip
 # What research code may use from the rest of the backend.
 RESEARCH_MAY_IMPORT = (
     "nzstats.research", "nzstats.sources.fetcher", "nzstats.sources.artifacts", "nzstats.store.db",
     "nzstats.store.repo", "nzstats.domain", "nzstats.clock", "nzstats.config",
     "nzstats.ocr",  # Phase 4AU: the official cash rate the Reserve Bank's projections are proven against
+    "nzstats.signals",  # Phase 5A: movements in the official figures, which the briefing puts into words
     "nzstats.store.backup_bundle",  # Phase 4W: the verified backup that must precede any paid request
 )  # fmt: skip
 

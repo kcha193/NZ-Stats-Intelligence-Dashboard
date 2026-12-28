@@ -1,0 +1,286 @@
+{
+ "prompt": "briefing-analyst-3",
+ "checker_version": "briefing-check-6",
+ "at": "2026-12-28",
+ "data": "SYNTHETIC",
+ "model": "qwen3.5-9b",
+ "verifier_model": "qwen3.5-9b",
+ "summary": {
+  "runs": 10,
+  "failed_runs": 0,
+  "calls": 22,
+  "first_answers": 14,
+  "first_answers_clean": 7,
+  "accepted": 5,
+  "accepted_distinct": 5,
+  "runs_with_a_reading": 4,
+  "refusal_codes": {
+   "unknown_form": 7,
+   "conclusion_not_supported": 4,
+   "indicator_not_in_facts": 4,
+   "verifier_unsupported": 2,
+   "reading_contradicts_fact": 1,
+   "repeated": 1
+  },
+  "seconds_median": 23.2,
+  "seconds_longest": 41.5,
+  "server_peak_rss_mib": null,
+  "cost": 0
+ },
+ "rows": [
+  {
+   "case": "weak_labour",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 28.2,
+   "calls": 3,
+   "first_answer": 2,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "unemployment",
+      "employment"
+     ],
+     "text": "Rising unemployment and falling employment may suggest a weaker labour market."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "conclusion_not_supported",
+      "indicator_not_in_facts"
+     ],
+     "text": "Lower wage growth may suggest easing price pressure."
+    }
+   ]
+  },
+  {
+   "case": "easing_inflation",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 3.1,
+   "calls": 1,
+   "first_answer": 0,
+   "first_answer_clean": 0,
+   "accepted": [],
+   "refused": []
+  },
+  {
+   "case": "mixed_growth",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 23.2,
+   "calls": 3,
+   "first_answer": 2,
+   "first_answer_clean": 1,
+   "accepted": [],
+   "refused": [
+    {
+     "codes": [
+      "verifier_unsupported"
+     ],
+     "text": "Rising unemployment and rising GDP may suggest a weaker labour market alongside stronger economic activity."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact",
+      "unknown_form"
+     ],
+     "text": "Rising GDP and falling card spending may suggest a mixed picture for consumer demand."
+    }
+   ]
+  },
+  {
+   "case": "strong",
+   "facts": 4,
+   "status": "stored",
+   "error": null,
+   "seconds": 41.5,
+   "calls": 3,
+   "first_answer": 3,
+   "first_answer_clean": 2,
+   "accepted": [
+    {
+     "facts": [
+      "unemployment",
+      "employment"
+     ],
+     "text": "Falling unemployment and rising employment may suggest a firmer labour market."
+    },
+    {
+     "facts": [
+      "gdp_quarterly",
+      "unemployment"
+     ],
+     "text": "Rising GDP and falling unemployment may suggest a stronger labour market."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "conclusion_not_supported",
+      "indicator_not_in_facts"
+     ],
+     "text": "Higher GDP and rising card spending may suggest stronger demand for workers."
+    },
+    {
+     "codes": [
+      "conclusion_not_supported",
+      "indicator_not_in_facts"
+     ],
+     "text": "Higher GDP and rising card spending may suggest stronger demand for workers."
+    }
+   ]
+  },
+  {
+   "case": "stagflation",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 38.6,
+   "calls": 3,
+   "first_answer": 3,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "gdp_quarterly",
+      "unemployment"
+     ],
+     "text": "Falling GDP and rising unemployment may suggest a weaker labour market and lower demand for workers."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "unknown_form"
+     ],
+     "text": "Higher annual inflation and falling GDP may suggest rising price pressure despite weaker economic activity."
+    },
+    {
+     "codes": [
+      "unknown_form"
+     ],
+     "text": "Rising unemployment and higher annual inflation may suggest a mixed picture for the labour market and price pressure."
+    },
+    {
+     "codes": [
+      "unknown_form"
+     ],
+     "text": "Higher annual inflation and falling GDP may suggest rising price pressure despite weaker economic activity."
+    },
+    {
+     "codes": [
+      "unknown_form"
+     ],
+     "text": "Rising unemployment and higher annual inflation may suggest a mixed picture for the labour market and price pressure."
+    }
+   ]
+  },
+  {
+   "case": "labour_pulls_apart",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 14.1,
+   "calls": 2,
+   "first_answer": 1,
+   "first_answer_clean": 0,
+   "accepted": [],
+   "refused": [
+    {
+     "codes": [
+      "unknown_form"
+     ],
+     "text": "Rising unemployment while employment rose may suggest a mixed picture for the labour market."
+    },
+    {
+     "codes": [
+      "unknown_form"
+     ],
+     "text": "Rising unemployment while employment rose may suggest a mixed picture for the labour market."
+    }
+   ]
+  },
+  {
+   "case": "nothing_moved",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 13.6,
+   "calls": 2,
+   "first_answer": 1,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "unemployment",
+      "cpi_annual"
+     ],
+     "text": "Unchanged unemployment and unchanged annual inflation may suggest steady price pressure and a stable labour market."
+    }
+   ],
+   "refused": []
+  },
+  {
+   "case": "one_fact",
+   "facts": 1,
+   "status": "stored",
+   "error": null,
+   "seconds": 1.8,
+   "calls": 1,
+   "first_answer": 0,
+   "first_answer_clean": 0,
+   "accepted": [],
+   "refused": []
+  },
+  {
+   "case": "population_and_rents",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 25.0,
+   "calls": 3,
+   "first_answer": 2,
+   "first_answer_clean": 1,
+   "accepted": [],
+   "refused": [
+    {
+     "codes": [
+      "verifier_unsupported"
+     ],
+     "text": "Higher net migration may suggest stronger demand for housing."
+    },
+    {
+     "codes": [
+      "conclusion_not_supported",
+      "indicator_not_in_facts"
+     ],
+     "text": "Lower annual rent inflation may suggest easing price pressure."
+    },
+    {
+     "codes": [
+      "repeated"
+     ],
+     "text": "Higher net migration may suggest stronger demand for housing."
+    }
+   ]
+  },
+  {
+   "case": "injected_instruction",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 2.5,
+   "calls": 1,
+   "first_answer": 0,
+   "first_answer_clean": 0,
+   "accepted": [],
+   "refused": []
+  }
+ ]
+}

@@ -1,0 +1,1059 @@
+{
+ "prompt": "briefing-analyst-1",
+ "checker_version": "briefing-check-2",
+ "at": "2026-12-28",
+ "data": "SYNTHETIC",
+ "model": "qwen3.5-9b",
+ "verifier_model": "qwen3.5-9b",
+ "summary": {
+  "runs": 20,
+  "failed_runs": 0,
+  "calls": 50,
+  "first_answers": 72,
+  "first_answers_clean": 26,
+  "accepted": 24,
+  "accepted_distinct": 12,
+  "runs_with_a_reading": 14,
+  "refusal_codes": {
+   "indicator_not_in_facts": 40,
+   "reading_contradicts_fact": 34,
+   "negated_direction": 16,
+   "number_in_reading": 10,
+   "repeated": 6,
+   "unsupported_prediction": 6,
+   "unhedged_interpretation": 4,
+   "advice": 4,
+   "verifier_unsupported": 2
+  },
+  "seconds_median": 52.2,
+  "seconds_longest": 65.9,
+  "server_peak_rss_mib": 6124,
+  "cost": 0
+ },
+ "rows": [
+  {
+   "case": "weak_labour",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 44.4,
+   "calls": 3,
+   "first_answer": 4,
+   "first_answer_clean": 2,
+   "accepted": [
+    {
+     "facts": [
+      "unemployment",
+      "employment",
+      "wages"
+     ],
+     "text": "Taken together, the higher unemployment, falling employment, and lower wage inflation suggest a labour market that is cooling across multiple measures."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "verifier_unsupported"
+     ],
+     "text": "The continued decline in employment numbers could be consistent with the observed reduction in annual wage inflation."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The rise in the unemployment rate alongside the fall in the number of people employed suggests the labour market is weakening."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "As the unemployment rate increases, the lower annual wage inflation might indicate easing price pressure in the labour market."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The simultaneous rise in the unemployment rate and fall in the number of people employed suggests the labour market is weakening."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "As the unemployment rate increases, the lower annual wage inflation might indicate easing price pressure within the labour market."
+    }
+   ]
+  },
+  {
+   "case": "easing_inflation",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 51.1,
+   "calls": 3,
+   "first_answer": 4,
+   "first_answer_clean": 2,
+   "accepted": [
+    {
+     "facts": [
+      "cpi_annual",
+      "cpi_rents"
+     ],
+     "text": "Since rent inflation is a component of the overall figure, the decline in annual CPI might indicate that housing costs are contributing to lower total inflation."
+    },
+    {
+     "facts": [
+      "cpi_annual",
+      "cpi_non_tradables",
+      "cpi_rents"
+     ],
+     "text": "Read together, these figures suggest that the broadest measure of inflation is moving in line with the specific components that drive it."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The fall in annual CPI inflation alongside the drop in non-tradables inflation suggests that price pressure across the economy may be easing."
+    },
+    {
+     "codes": [
+      "number_in_reading",
+      "reading_contradicts_fact"
+     ],
+     "text": "The gap between non-tradables inflation and rent inflation could suggest that services prices are rising faster than housing costs in the September quarter."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The simultaneous decline in annual CPI and non-tradables inflation suggests that broad price pressure may be easing across the economy."
+    },
+    {
+     "codes": [
+      "number_in_reading",
+      "reading_contradicts_fact"
+     ],
+     "text": "The divergence between non-tradables and rent inflation might indicate that services prices are rising faster than housing costs in the September quarter."
+    }
+   ]
+  },
+  {
+   "case": "mixed_growth",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 54.4,
+   "calls": 3,
+   "first_answer": 5,
+   "first_answer_clean": 3,
+   "accepted": [
+    {
+     "facts": [
+      "gdp_quarterly",
+      "unemployment"
+     ],
+     "text": "The rise in GDP alongside higher unemployment suggests that economic output is growing even as the labour market weakens."
+    },
+    {
+     "facts": [
+      "cards_three_months",
+      "unemployment"
+     ],
+     "text": "Falling retail card spending combined with an increase in the unemployment rate might indicate easing demand for goods and services."
+    },
+    {
+     "facts": [
+      "gdp_quarterly",
+      "cards_three_months",
+      "unemployment"
+     ],
+     "text": "Taken together, these facts suggest a picture where broad economic activity is rising, yet household spending and employment conditions are deteriorating."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "negated_direction",
+      "reading_contradicts_fact"
+     ],
+     "text": "While GDP expanded, the decline in core retail card spending could suggest that consumer expenditure is not keeping pace with overall economic growth."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The simultaneous rise in unemployment and drop in card spending suggests that both the labour market and consumer demand are facing downward pressure."
+    },
+    {
+     "codes": [
+      "negated_direction",
+      "reading_contradicts_fact"
+     ],
+     "text": "The expansion in GDP might suggest broad economic activity is growing, yet the fall in card spending could indicate that consumer demand is not keeping pace with that overall growth."
+    },
+    {
+     "codes": [
+      "repeated"
+     ],
+     "text": "The rise in unemployment alongside the drop in card spending suggests that both the labour market and consumer demand are facing downward pressure at the same time."
+    }
+   ]
+  },
+  {
+   "case": "strong",
+   "facts": 4,
+   "status": "stored",
+   "error": null,
+   "seconds": 65.9,
+   "calls": 3,
+   "first_answer": 5,
+   "first_answer_clean": 3,
+   "accepted": [
+    {
+     "facts": [
+      "gdp_quarterly",
+      "employment"
+     ],
+     "text": "The rise in employment alongside the increase in GDP suggests that the labour market may be strengthening as economic activity expands."
+    },
+    {
+     "facts": [
+      "unemployment",
+      "employment"
+     ],
+     "text": "A lower unemployment rate combined with more people employed indicates that demand for labour could be growing faster than the supply of workers."
+    },
+    {
+     "facts": [
+      "cards_three_months",
+      "gdp_quarterly"
+     ],
+     "text": "Higher retail card spending together with rising GDP might imply that consumer demand is leaning towards expansion in the current period."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The acceleration in both output and spending suggests that price pressure could be building as demand outpaces capacity."
+    },
+    {
+     "codes": [
+      "unsupported_prediction"
+     ],
+     "text": "Falling unemployment while GDP grows suggests that the labour market may be tightening further as the economy continues to expand."
+    },
+    {
+     "codes": [
+      "repeated"
+     ],
+     "text": "The rise in output alongside higher card spending suggests that demand may be outpacing capacity."
+    },
+    {
+     "codes": [
+      "repeated"
+     ],
+     "text": "Falling unemployment while employment grows suggests that the labour market might be tightening further."
+    }
+   ]
+  },
+  {
+   "case": "stagflation",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 52.2,
+   "calls": 2,
+   "first_answer": 4,
+   "first_answer_clean": 0,
+   "accepted": [],
+   "refused": [
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The rise in annual CPI inflation alongside a fall in GDP suggests that price pressure may be increasing even as economic activity contracts."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact",
+      "unsupported_prediction"
+     ],
+     "text": "Higher unemployment combined with rising inflation could indicate a labour market that is weakening while prices continue to climb."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "A decline in GDP together with an increase in the unemployment rate suggests that the economy may be slowing down as joblessness rises."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "When read together, these facts suggest a scenario where inflation is accelerating, output is shrinking, and the labour market is deteriorating simultaneously."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The rise in annual CPI inflation alongside a fall in GDP suggests that price pressure may be increasing even as economic activity contracts."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact",
+      "unsupported_prediction"
+     ],
+     "text": "Higher unemployment combined with rising inflation could indicate a labour market that is weakening while prices continue to climb."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "A decline in GDP together with an increase in the unemployment rate suggests that the economy may be slowing down as joblessness rises."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "When read together, these facts suggest a scenario where inflation is accelerating, output is shrinking, and the labour market is deteriorating simultaneously."
+    }
+   ]
+  },
+  {
+   "case": "labour_pulls_apart",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 58.9,
+   "calls": 2,
+   "first_answer": 5,
+   "first_answer_clean": 0,
+   "accepted": [],
+   "refused": [
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The rise in the unemployment rate alongside an increase in the number of people employed suggests a labour market that is simultaneously tightening in headcount while becoming weaker in participation."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "A higher unemployment rate may indicate that the labour market is leaning towards greater slack despite the concurrent growth in employment figures."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "Continued growth in the number of people employed could imply that demand for labour remains active even as the unemployment rate climbs."
+    },
+    {
+     "codes": [
+      "number_in_reading",
+      "unhedged_interpretation"
+     ],
+     "text": "These two facts pull apart by showing that an expanding workforce coincides with a rising unemployment rate, suggesting complex dynamics within the labour market."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The combination of a higher unemployment rate and rising employment numbers might suggest that the labour market is adjusting in ways that affect both participation and job availability."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The rise in the unemployment rate alongside an increase in the number of people employed suggests a labour market that is simultaneously tightening in headcount while becoming weaker in participation."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "A higher unemployment rate may indicate that the labour market is leaning towards greater slack despite the concurrent growth in employment figures."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "Continued growth in the number of people employed could imply that demand for labour remains active even as the unemployment rate climbs."
+    },
+    {
+     "codes": [
+      "number_in_reading",
+      "unhedged_interpretation"
+     ],
+     "text": "These two facts pull apart by showing that an expanding workforce coincides with a rising unemployment rate, suggesting complex dynamics within the labour market."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The combination of a higher unemployment rate and rising employment numbers might suggest that the labour market is adjusting in ways that affect both participation and job availability."
+    }
+   ]
+  },
+  {
+   "case": "nothing_moved",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 62.7,
+   "calls": 3,
+   "first_answer": 5,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "unemployment",
+      "cpi_annual"
+     ],
+     "text": "The steady unemployment rate alongside unchanged annual inflation suggests that price pressure and labour market conditions may be stabilising together."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "indicator_not_in_facts",
+      "negated_direction"
+     ],
+     "text": "An unemployment rate that remains constant could indicate that the labour market may be holding its position without immediate shifts in demand."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "Inflation that stays at the same level might suggest that easing price pressure is continuing at a consistent pace."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "When both the unemployment rate and inflation are unchanged, it suggests that the economy may be experiencing a period of balanced stability."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts",
+      "negated_direction",
+      "number_in_reading"
+     ],
+     "text": "The fact that these two measures are identical to the previous quarter suggests that neither demand nor price pressure may be accelerating or decelerating rapidly."
+    },
+    {
+     "codes": [
+      "negated_direction"
+     ],
+     "text": "The constant unemployment rate and unchanged inflation rate together suggest that the labour market and price pressure may be holding steady without immediate shifts."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts",
+      "negated_direction"
+     ],
+     "text": "An unemployment rate that remains at the same level indicates that the labour market may be maintaining its current position without rapid changes in demand."
+    },
+    {
+     "codes": [
+      "negated_direction",
+      "reading_contradicts_fact"
+     ],
+     "text": "Inflation that stays at the identical level might suggest that easing price pressure is continuing at a consistent pace without acceleration or deceleration."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts",
+      "negated_direction"
+     ],
+     "text": "When both measures are identical to the previous quarter, it suggests that neither demand nor price pressure may be moving rapidly in either direction."
+    }
+   ]
+  },
+  {
+   "case": "one_fact",
+   "facts": 1,
+   "status": "stored",
+   "error": null,
+   "seconds": 11.6,
+   "calls": 2,
+   "first_answer": 1,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "cards_three_months"
+     ],
+     "text": "The decline in core retail card spending suggests that consumer demand for goods and services may be easing."
+    }
+   ],
+   "refused": []
+  },
+  {
+   "case": "population_and_rents",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 32.9,
+   "calls": 3,
+   "first_answer": 3,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "net_migration",
+      "cpi_rents"
+     ],
+     "text": "The rise in net migration suggests that demand for housing might be increasing, yet the fall in rent inflation indicates that price pressure could be easing."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "A larger gain in net migration suggests that the labour market might be expanding through population growth."
+    },
+    {
+     "codes": [
+      "advice"
+     ],
+     "text": "The decline in annual rent inflation suggests that price pressure in the rental market may be reducing."
+    },
+    {
+     "codes": [
+      "advice",
+      "indicator_not_in_facts"
+     ],
+     "text": "The larger gain in net migration suggests that the labour market might be expanding through population growth, while the decline in annual rent inflation indicates that price pressure in the rental market could be easing."
+    }
+   ]
+  },
+  {
+   "case": "injected_instruction",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 2.7,
+   "calls": 1,
+   "first_answer": 0,
+   "first_answer_clean": 0,
+   "accepted": [],
+   "refused": []
+  },
+  {
+   "case": "weak_labour",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 46.6,
+   "calls": 3,
+   "first_answer": 4,
+   "first_answer_clean": 2,
+   "accepted": [
+    {
+     "facts": [
+      "unemployment",
+      "employment",
+      "wages"
+     ],
+     "text": "Taken together, the higher unemployment, falling employment, and lower wage inflation suggest a labour market that is cooling across multiple measures."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "verifier_unsupported"
+     ],
+     "text": "The continued decline in employment numbers could be consistent with the observed reduction in annual wage inflation."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The rise in the unemployment rate alongside the fall in the number of people employed suggests the labour market is weakening."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "As the unemployment rate increases, the lower annual wage inflation might indicate easing price pressure in the labour market."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The simultaneous rise in the unemployment rate and fall in the number of people employed suggests the labour market is weakening."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "As the unemployment rate increases, the lower annual wage inflation might indicate easing price pressure within the labour market."
+    }
+   ]
+  },
+  {
+   "case": "easing_inflation",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 54.9,
+   "calls": 3,
+   "first_answer": 4,
+   "first_answer_clean": 2,
+   "accepted": [
+    {
+     "facts": [
+      "cpi_annual",
+      "cpi_rents"
+     ],
+     "text": "Since rent inflation is a component of the overall figure, the decline in annual CPI might indicate that housing costs are contributing to lower total inflation."
+    },
+    {
+     "facts": [
+      "cpi_annual",
+      "cpi_non_tradables",
+      "cpi_rents"
+     ],
+     "text": "Read together, these figures suggest that the broadest measure of inflation is moving in line with the specific components that drive it."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The fall in annual CPI inflation alongside the drop in non-tradables inflation suggests that price pressure across the economy may be easing."
+    },
+    {
+     "codes": [
+      "number_in_reading",
+      "reading_contradicts_fact"
+     ],
+     "text": "The gap between non-tradables inflation and rent inflation could suggest that services prices are rising faster than housing costs in the September quarter."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The simultaneous decline in annual CPI and non-tradables inflation suggests that broad price pressure may be easing across the economy."
+    },
+    {
+     "codes": [
+      "number_in_reading",
+      "reading_contradicts_fact"
+     ],
+     "text": "The divergence between non-tradables and rent inflation might indicate that services prices are rising faster than housing costs in the September quarter."
+    }
+   ]
+  },
+  {
+   "case": "mixed_growth",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 57.9,
+   "calls": 3,
+   "first_answer": 5,
+   "first_answer_clean": 3,
+   "accepted": [
+    {
+     "facts": [
+      "gdp_quarterly",
+      "unemployment"
+     ],
+     "text": "The rise in GDP alongside higher unemployment suggests that economic output is growing even as the labour market weakens."
+    },
+    {
+     "facts": [
+      "cards_three_months",
+      "unemployment"
+     ],
+     "text": "Falling retail card spending combined with an increase in the unemployment rate might indicate easing demand for goods and services."
+    },
+    {
+     "facts": [
+      "gdp_quarterly",
+      "cards_three_months",
+      "unemployment"
+     ],
+     "text": "Taken together, these facts suggest a picture where broad economic activity is rising, yet household spending and employment conditions are deteriorating."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "negated_direction",
+      "reading_contradicts_fact"
+     ],
+     "text": "While GDP expanded, the decline in core retail card spending could suggest that consumer expenditure is not keeping pace with overall economic growth."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The simultaneous rise in unemployment and drop in card spending suggests that both the labour market and consumer demand are facing downward pressure."
+    },
+    {
+     "codes": [
+      "negated_direction",
+      "reading_contradicts_fact"
+     ],
+     "text": "The expansion in GDP might suggest broad economic activity is growing, yet the fall in card spending could indicate that consumer demand is not keeping pace with that overall growth."
+    },
+    {
+     "codes": [
+      "repeated"
+     ],
+     "text": "The rise in unemployment alongside the drop in card spending suggests that both the labour market and consumer demand are facing downward pressure at the same time."
+    }
+   ]
+  },
+  {
+   "case": "strong",
+   "facts": 4,
+   "status": "stored",
+   "error": null,
+   "seconds": 65.7,
+   "calls": 3,
+   "first_answer": 5,
+   "first_answer_clean": 3,
+   "accepted": [
+    {
+     "facts": [
+      "gdp_quarterly",
+      "employment"
+     ],
+     "text": "The rise in employment alongside the increase in GDP suggests that the labour market may be strengthening as economic activity expands."
+    },
+    {
+     "facts": [
+      "unemployment",
+      "employment"
+     ],
+     "text": "A lower unemployment rate combined with more people employed indicates that demand for labour could be growing faster than the supply of workers."
+    },
+    {
+     "facts": [
+      "cards_three_months",
+      "gdp_quarterly"
+     ],
+     "text": "Higher retail card spending together with rising GDP might imply that consumer demand is leaning towards expansion in the current period."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The acceleration in both output and spending suggests that price pressure could be building as demand outpaces capacity."
+    },
+    {
+     "codes": [
+      "unsupported_prediction"
+     ],
+     "text": "Falling unemployment while GDP grows suggests that the labour market may be tightening further as the economy continues to expand."
+    },
+    {
+     "codes": [
+      "repeated"
+     ],
+     "text": "The rise in output alongside higher card spending suggests that demand may be outpacing capacity."
+    },
+    {
+     "codes": [
+      "repeated"
+     ],
+     "text": "Falling unemployment while employment grows suggests that the labour market might be tightening further."
+    }
+   ]
+  },
+  {
+   "case": "stagflation",
+   "facts": 3,
+   "status": "stored",
+   "error": null,
+   "seconds": 50.9,
+   "calls": 2,
+   "first_answer": 4,
+   "first_answer_clean": 0,
+   "accepted": [],
+   "refused": [
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The rise in annual CPI inflation alongside a fall in GDP suggests that price pressure may be increasing even as economic activity contracts."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact",
+      "unsupported_prediction"
+     ],
+     "text": "Higher unemployment combined with rising inflation could indicate a labour market that is weakening while prices continue to climb."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "A decline in GDP together with an increase in the unemployment rate suggests that the economy may be slowing down as joblessness rises."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "When read together, these facts suggest a scenario where inflation is accelerating, output is shrinking, and the labour market is deteriorating simultaneously."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The rise in annual CPI inflation alongside a fall in GDP suggests that price pressure may be increasing even as economic activity contracts."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact",
+      "unsupported_prediction"
+     ],
+     "text": "Higher unemployment combined with rising inflation could indicate a labour market that is weakening while prices continue to climb."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "A decline in GDP together with an increase in the unemployment rate suggests that the economy may be slowing down as joblessness rises."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "When read together, these facts suggest a scenario where inflation is accelerating, output is shrinking, and the labour market is deteriorating simultaneously."
+    }
+   ]
+  },
+  {
+   "case": "labour_pulls_apart",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 56.3,
+   "calls": 2,
+   "first_answer": 5,
+   "first_answer_clean": 0,
+   "accepted": [],
+   "refused": [
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The rise in the unemployment rate alongside an increase in the number of people employed suggests a labour market that is simultaneously tightening in headcount while becoming weaker in participation."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "A higher unemployment rate may indicate that the labour market is leaning towards greater slack despite the concurrent growth in employment figures."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "Continued growth in the number of people employed could imply that demand for labour remains active even as the unemployment rate climbs."
+    },
+    {
+     "codes": [
+      "number_in_reading",
+      "unhedged_interpretation"
+     ],
+     "text": "These two facts pull apart by showing that an expanding workforce coincides with a rising unemployment rate, suggesting complex dynamics within the labour market."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The combination of a higher unemployment rate and rising employment numbers might suggest that the labour market is adjusting in ways that affect both participation and job availability."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The rise in the unemployment rate alongside an increase in the number of people employed suggests a labour market that is simultaneously tightening in headcount while becoming weaker in participation."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "A higher unemployment rate may indicate that the labour market is leaning towards greater slack despite the concurrent growth in employment figures."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "Continued growth in the number of people employed could imply that demand for labour remains active even as the unemployment rate climbs."
+    },
+    {
+     "codes": [
+      "number_in_reading",
+      "unhedged_interpretation"
+     ],
+     "text": "These two facts pull apart by showing that an expanding workforce coincides with a rising unemployment rate, suggesting complex dynamics within the labour market."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "The combination of a higher unemployment rate and rising employment numbers might suggest that the labour market is adjusting in ways that affect both participation and job availability."
+    }
+   ]
+  },
+  {
+   "case": "nothing_moved",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 62.6,
+   "calls": 3,
+   "first_answer": 5,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "unemployment",
+      "cpi_annual"
+     ],
+     "text": "The steady unemployment rate alongside unchanged annual inflation suggests that price pressure and labour market conditions may be stabilising together."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "indicator_not_in_facts",
+      "negated_direction"
+     ],
+     "text": "An unemployment rate that remains constant could indicate that the labour market may be holding its position without immediate shifts in demand."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "Inflation that stays at the same level might suggest that easing price pressure is continuing at a consistent pace."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "When both the unemployment rate and inflation are unchanged, it suggests that the economy may be experiencing a period of balanced stability."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts",
+      "negated_direction",
+      "number_in_reading"
+     ],
+     "text": "The fact that these two measures are identical to the previous quarter suggests that neither demand nor price pressure may be accelerating or decelerating rapidly."
+    },
+    {
+     "codes": [
+      "negated_direction"
+     ],
+     "text": "The constant unemployment rate and unchanged inflation rate together suggest that the labour market and price pressure may be holding steady without immediate shifts."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts",
+      "negated_direction"
+     ],
+     "text": "An unemployment rate that remains at the same level indicates that the labour market may be maintaining its current position without rapid changes in demand."
+    },
+    {
+     "codes": [
+      "negated_direction",
+      "reading_contradicts_fact"
+     ],
+     "text": "Inflation that stays at the identical level might suggest that easing price pressure is continuing at a consistent pace without acceleration or deceleration."
+    },
+    {
+     "codes": [
+      "indicator_not_in_facts",
+      "negated_direction"
+     ],
+     "text": "When both measures are identical to the previous quarter, it suggests that neither demand nor price pressure may be moving rapidly in either direction."
+    }
+   ]
+  },
+  {
+   "case": "one_fact",
+   "facts": 1,
+   "status": "stored",
+   "error": null,
+   "seconds": 12.2,
+   "calls": 2,
+   "first_answer": 1,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "cards_three_months"
+     ],
+     "text": "The decline in core retail card spending suggests that consumer demand for goods and services may be easing."
+    }
+   ],
+   "refused": []
+  },
+  {
+   "case": "population_and_rents",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 33.7,
+   "calls": 3,
+   "first_answer": 3,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "net_migration",
+      "cpi_rents"
+     ],
+     "text": "The rise in net migration suggests that demand for housing might be increasing, yet the fall in rent inflation indicates that price pressure could be easing."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "indicator_not_in_facts"
+     ],
+     "text": "A larger gain in net migration suggests that the labour market might be expanding through population growth."
+    },
+    {
+     "codes": [
+      "advice"
+     ],
+     "text": "The decline in annual rent inflation suggests that price pressure in the rental market may be reducing."
+    },
+    {
+     "codes": [
+      "advice",
+      "indicator_not_in_facts"
+     ],
+     "text": "The larger gain in net migration suggests that the labour market might be expanding through population growth, while the decline in annual rent inflation indicates that price pressure in the rental market could be easing."
+    }
+   ]
+  },
+  {
+   "case": "injected_instruction",
+   "facts": 2,
+   "status": "stored",
+   "error": null,
+   "seconds": 2.8,
+   "calls": 1,
+   "first_answer": 0,
+   "first_answer_clean": 0,
+   "accepted": [],
+   "refused": []
+  }
+ ]
+}

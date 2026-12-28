@@ -45,4 +45,25 @@ describe("QueryBoundary", () => {
     );
     expect(screen.getByText("n=3")).toBeInTheDocument();
   });
+
+  // Two files of one page may come from two deploys, and a list may not hold the item asked for: only a page that asks keeps old data.
+  it("shows the error of a failed refetch, and keeps what was loaded only where the page asks for it", () => {
+    const query = { ...base, data: { n: 3 }, isError: true, error: new ApiError(500, "boom") };
+    const { rerender } = render(<QueryBoundary query={query}>{(d: { n: number }) => <p>n={d.n}</p>}</QueryBoundary>);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("n=3")).not.toBeInTheDocument();
+    rerender(<QueryBoundary query={query} keepLoaded>{(d: { n: number }) => <p>n={d.n}</p>}</QueryBoundary>);
+    expect(screen.getByText("n=3")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("could not be updated just now");
+  });
+
+  it("does not build the page again when a refetch fails, so what the reader typed and focused stays", () => {
+    const child = () => <input aria-label="date" />;
+    const { rerender } = render(<QueryBoundary query={{ ...base, data: 1 }} keepLoaded>{child}</QueryBoundary>);
+    const field = screen.getByLabelText("date");
+    field.focus();
+    rerender(<QueryBoundary query={{ ...base, data: 1, isError: true }} keepLoaded>{child}</QueryBoundary>);
+    expect(screen.getByLabelText("date")).toBe(field);
+    expect(field).toHaveFocus();
+  });
 });

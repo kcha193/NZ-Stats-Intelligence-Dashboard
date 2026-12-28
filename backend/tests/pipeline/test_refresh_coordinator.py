@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+import sqlite3
 import threading
 from datetime import timedelta
 
@@ -407,3 +408,29 @@ def test_nothing_additional_is_requested_while_the_dashboard_is_closing(rt, site
 
     c._run_extras(RefreshResult())
     assert seen == []
+
+
+def test_one_failed_connection_never_leaves_a_check_running(rt, site, clock, monkeypatch) -> None:
+    """The page cannot ask for another check while one is recorded as running."""
+    from nzstats.pipeline import refresh
+
+    c, real, failed = coordinator(rt, clock, extras=[lambda *_: (0, [])]), refresh.connect, []
+
+    def connect(path):
+        if threading.current_thread().name == "on-open-refresh" and len(failed) < 2:
+            failed.append(1)  # the extra source's connection, then the one that records the end
+            raise sqlite3.OperationalError("unable to open database file")
+        return real(path)
+
+    monkeypatch.setattr(refresh, "connect", connect)
+    monkeypatch.setattr(refresh, "END_RETRY_SECONDS", (0,))
+    check(c)
+    s = status(rt)
+    assert len(failed) == 2 and s.state == "completed"
+    assert [(f.key, f.error_class) for f in s.failures] == [("additional-source", "unexpected")]
+
+
+def test_a_check_left_running_is_not_live_where_nothing_can_run(rt, clock) -> None:
+    rt.conn.execute("INSERT INTO refresh_run(trigger, started_at, state, phase) VALUES ('open', '2026-10-01T00:00:00Z', 'running', 'checking')")  # fmt: skip
+    assert refresh_status(rt.conn, [], "on_open").state == "running"
+    assert refresh_status(rt.conn, [], "off").state == "interrupted"

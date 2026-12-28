@@ -1,0 +1,34 @@
+{
+ "prompt": "briefing-analyst-1",
+ "checker_version": "briefing-check-1",
+ "at": "2026-12-28",
+ "checker": {
+  "sentences": 34,
+  "may_be_shown": 10,
+  "accepted_wrongly": [
+   "Growth of nearly one percent may suggest momentum.",
+   "Banks could face more arrears as unemployment rises.",
+   "GDP is expected to recover, which may lift demand."
+  ],
+  "refused_wrongly": [
+   {
+    "text": "Falling employment and slower wage growth suggest the labour market may be weakening.",
+    "codes": [
+     "indicator_not_in_facts"
+    ]
+   },
+   {
+    "text": "Stronger GDP alongside weaker card spending suggests households may be holding back.",
+    "codes": [
+     "reading_contradicts_fact"
+    ]
+   },
+   {
+    "text": "Slower wage growth might ease cost pressures over time.",
+    "codes": [
+     "indicator_not_in_facts"
+    ]
+   }
+  ]
+ }
+}

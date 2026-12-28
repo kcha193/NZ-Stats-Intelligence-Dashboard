@@ -17,6 +17,7 @@ from nzstats.research.intelligence.interpret import (
     permitted_facts,
 )
 from nzstats.research.local_model import FakeJsonModel
+from nzstats.research.registry import load_registry
 from tests.research.llm_support import seed_version
 from tests.research.support import institution
 
@@ -330,3 +331,22 @@ def test_a_reading_holds_no_figure_and_names_only_the_quarter_it_is_about(interp
 def test_a_reading_that_turns_its_direction_round_is_refused(interpretation):
     assert "negated_direction" in codes(REVISION.text, interpretation, ("r1",))
     assert codes(REVISION.text, "This may suggest stronger growth.", ("r1",)) == ()
+
+
+def test_the_cash_rate_needs_the_reserve_banks_permission_though_it_is_an_outcome():
+    """Its figures come from the Bank's own files, not from Stats NZ."""
+    rate = Fact(
+        **(OFFICIAL.__dict__ | {"id": "o9", "indicator": "ocr", "measure": "ocr:quarterly_average"})
+    )
+    assert permitted_facts((OFFICIAL, rate), {}) == (OFFICIAL,)
+    assert permitted_facts((OFFICIAL, rate), load_registry()) == (OFFICIAL,)
+    assert permitted_facts((OFFICIAL, rate), {"rbnz": OPEN["ref_x"]}) == (OFFICIAL, rate)
+    # An error against the cash rate holds the Bank's figure too, whoever made the forecast.
+    miss = Fact(
+        **(
+            rate.__dict__
+            | {"id": "s9", "kind": "surprise", "institution": "ref_x", "acquisitions": ()}
+        )
+    )
+    assert permitted_facts((miss,), OPEN | {"rbnz": load_registry()["rbnz"]}) == ()
+    assert permitted_facts((miss,), OPEN | {"rbnz": OPEN["ref_x"]}) == (miss,)

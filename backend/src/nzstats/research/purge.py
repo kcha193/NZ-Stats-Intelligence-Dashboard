@@ -323,6 +323,11 @@ def _delete_content(conn, version_ids: Sequence[int]) -> None:
                  f" (SELECT id FROM research_vintage_read WHERE version_id IN ({marks}))", tuple(version_ids))  # fmt: skip
     conn.execute(f"DELETE FROM research_insight WHERE run_id IN"
                  f" (SELECT run_id FROM research_insight_source WHERE version_id IN ({marks}))", tuple(version_ids))  # fmt: skip
+    # Briefings that drew on it, and the readings of them (Phase 5A). The rows stay as tombstones.
+    briefings = f"SELECT briefing_id FROM research_briefing_source WHERE version_id IN ({marks})"
+    conn.execute(f"DELETE FROM research_briefing_reading WHERE run_id IN"
+                 f" (SELECT id FROM research_briefing_reading_run WHERE briefing_id IN ({briefings}))", tuple(version_ids))  # fmt: skip
+    conn.execute(f"UPDATE research_briefing SET snapshot = NULL, content = NULL WHERE id IN ({briefings})", tuple(version_ids))  # fmt: skip
 
 
 def pending_artifacts(conn: sqlite3.Connection) -> list[sqlite3.Row]:

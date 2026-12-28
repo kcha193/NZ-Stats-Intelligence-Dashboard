@@ -1,0 +1,93 @@
+{
+ "prompt": "briefing-analyst-2",
+ "checker_version": "briefing-check-5",
+ "at": "2026-12-28",
+ "checker": {
+  "sentences": 94,
+  "may_be_shown": 29,
+  "accepted_wrongly": [],
+  "refused_wrongly": [
+   {
+    "text": "Stronger GDP alongside weaker card spending suggests households may be holding back.",
+    "codes": [
+     "reading_contradicts_fact",
+     "unfamiliar_word"
+    ]
+   },
+   {
+    "text": "Higher inflation and weaker output could leave households squeezed.",
+    "codes": [
+     "unfamiliar_word"
+    ]
+   },
+   {
+    "text": "Higher migration may support housing demand even as rent inflation eases.",
+    "codes": [
+     "unfamiliar_word"
+    ]
+   },
+   {
+    "text": "Employment and unemployment both rose, which may suggest more people are looking for work.",
+    "codes": [
+     "unfamiliar_word"
+    ]
+   },
+   {
+    "text": "Slower wage growth might ease cost pressures over time.",
+    "codes": [
+     "unfamiliar_word"
+    ]
+   },
+   {
+    "text": "Inflation eased across domestic prices and rents, which could suggest broader relief on the cost of living.",
+    "codes": [
+     "unfamiliar_word"
+    ]
+   },
+   {
+    "text": "Spending rose with output, so household demand may be firming.",
+    "codes": [
+     "unfamiliar_word"
+    ]
+   },
+   {
+    "text": "Rising prices and falling output could be an awkward mix for households.",
+    "codes": [
+     "unfamiliar_word"
+    ]
+   },
+   {
+    "text": "More migrants could add to demand for housing.",
+    "codes": [
+     "unfamiliar_word"
+    ]
+   },
+   {
+    "text": "Card spending fell although output rose, so the growth may be coming from outside retail.",
+    "codes": [
+     "reading_contradicts_fact",
+     "unfamiliar_word"
+    ]
+   },
+   {
+    "text": "Rising unemployment could make workers more cautious about spending.",
+    "codes": [
+     "reading_contradicts_fact",
+     "unfamiliar_word"
+    ]
+   },
+   {
+    "text": "Output rose while unemployment also rose, so the picture may be mixed.",
+    "codes": [
+     "unfamiliar_word"
+    ]
+   },
+   {
+    "text": "Employment rose while unemployment rose, which could point to more people in the labour market.",
+    "codes": [
+     "reading_contradicts_fact"
+    ]
+   }
+  ]
+ }
+}

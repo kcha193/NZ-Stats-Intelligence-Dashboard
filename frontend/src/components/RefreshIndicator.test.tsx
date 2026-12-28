@@ -38,20 +38,21 @@ function server(posts: Reply[], gets: Reply[] = []) {
   return calls;
 }
 
-function Data({ onFetch, onCalendar, onOcr }: { onFetch: () => void; onCalendar: () => void; onOcr: () => void }) {
+function Data({ onFetch, onCalendar, onOcr, onBriefing }: { onFetch: () => void; onCalendar: () => void; onOcr: () => void; onBriefing: () => void }) {
   useQuery({ queryKey: ["cpi"], queryFn: async () => (onFetch(), 1) });
   useQuery({ queryKey: ["calendar", {}], queryFn: async () => (onCalendar(), 1) });
   useQuery({ queryKey: ["ocr"], queryFn: async () => (onOcr(), 1) });
+  useQuery({ queryKey: ["briefing", ""], queryFn: async () => (onBriefing(), 1) });
   return <p>stored data</p>;
 }
 
-function renderHeader({ strict = false, onFetch = () => {}, onCalendar = () => {}, onOcr = () => {} } = {}) {
+function renderHeader({ strict = false, onFetch = () => {}, onCalendar = () => {}, onOcr = () => {}, onBriefing = () => {} } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree = (
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <RefreshIndicator />
-        <Data onFetch={onFetch} onCalendar={onCalendar} onOcr={onOcr} />
+        <Data onFetch={onFetch} onCalendar={onCalendar} onOcr={onOcr} onBriefing={onBriefing} />
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -137,6 +138,61 @@ describe("RefreshIndicator", () => {
     renderHeader({ onOcr });
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Data is up to date"), { timeout: 5000 });
     await waitFor(() => expect(onOcr).toHaveBeenCalledTimes(2));
+  });
+
+  it("refetches the briefing too, whose coming and missing releases change without new figures", async () => {
+    server([s({ state: "running", phase: "checking" })], [s({})]);
+    const onBriefing = vi.fn();
+    const onFetch = vi.fn();
+    renderHeader({ onBriefing, onFetch });
+    await waitFor(() => expect(onBriefing).toHaveBeenCalledTimes(2), { timeout: 4_000 });
+    expect(onFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("refetches when another tab's check has finished before this one asks", async () => {
+    const later = s({ run_id: 2, finished_at: "2026-10-30T11:01:00+13:00" });
+    server([s({}), later], [s({}), later]);
+    const onBriefing = vi.fn(), onFetch = vi.fn();
+    renderHeader({ onBriefing, onFetch });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Data is up to date"));
+    expect(onBriefing).toHaveBeenCalledTimes(1);
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 6 * 60_000);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(onBriefing).toHaveBeenCalledTimes(2));
+    vi.restoreAllMocks();
+    expect(onFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([["completed", null], ["failed", "network"], ["interrupted", null]] as const)(
+    "refetches when the check asked for on opening is already %s", async (state, error_class) => {
+      server([s({ run_id: 2, started: true, state, error_class, finished_at: "2026-10-30T11:01:00+13:00" })], [s({})]);
+      const onBriefing = vi.fn(), onFetch = vi.fn();
+      renderHeader({ onBriefing, onFetch });
+      await waitFor(() => expect(onBriefing).toHaveBeenCalledTimes(2));
+      expect(onFetch).toHaveBeenCalledTimes(1);
+    });
+
+  it("refetches once for one check, and never for a check already seen", async () => {
+    const calls = server([s({ run_id: 1 }), s({ run_id: 2, state: "running", phase: "checking", finished_at: null })],
+      [s({ run_id: 1 }), s({ run_id: 2, finished_at: "2026-10-30T11:01:00+13:00" })]);
+    const onBriefing = vi.fn();
+    renderHeader({ onBriefing });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /data refresh/i }));
+    expect(onBriefing).toHaveBeenCalledTimes(1); // opening reused a check from before the page was loaded
+    await user.click(screen.getByRole("button", { name: "Check now" }));
+    await waitFor(() => expect(onBriefing).toHaveBeenCalledTimes(2), { timeout: 4_000 });
+    const asked = calls.length;
+    await act(async () => { await new Promise((r) => setTimeout(r, 2_000)); });
+    expect(onBriefing).toHaveBeenCalledTimes(2);
+    expect(calls).toHaveLength(asked); // nothing is polled once the check has ended
+  });
+
+  it("does not call the statistics unverified when only the briefing failed", () => {
+    const status = s({ failures: [{ key: "briefing", outcome: "failed", error_class: "internal" }] });
+    expect(describeRefresh(status, false).message).toBe("Data is up to date · the briefing could not be updated");
+    expect(describeRefresh({ ...status, ingested: 1 }, false).message).toBe("Updated with new data · the briefing could not be updated");
   });
 
   it("renders nothing in offline mode", async () => {
@@ -263,4 +319,71 @@ it("clears a failed visibility status check when a later poll succeeds", async (
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Refresh status unavailable"));
   vi.restoreAllMocks();
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Updated with new data"), { timeout: 5000 });
+});
+
+const back = (minutes: number) => {
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(now + minutes * 60_000);
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+};
+const ended2 = s({ run_id: 2, finished_at: "2026-10-30T10:01:00+13:00" });
+
+it("sees another tab's check on returning after a short while, with one read and no new check", async () => {
+  const calls = server([s({})], [s({}), ended2]);
+  const onBriefing = vi.fn();
+  renderHeader({ onBriefing });
+  await waitFor(() => expect(calls).toHaveLength(2));
+  back(2);
+  await waitFor(() => expect(onBriefing).toHaveBeenCalledTimes(2));
+  expect(calls.map((c) => c.method)).toEqual(["GET", "POST", "GET"]);
+  vi.restoreAllMocks();
+});
+
+it("reads everything again when the first status it gets comes after a failed one", async () => {
+  let up = false;
+  const calls = server([ended2], [() => { if (!up) throw new Error("down"); return ended2; }]);
+  const onBriefing = vi.fn(), onFetch = vi.fn();
+  renderHeader({ onBriefing, onFetch });
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Refresh status unavailable"));
+  expect(onBriefing).toHaveBeenCalledTimes(1);
+  up = true;
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: /data refresh/i }));
+  await user.click(screen.getByRole("button", { name: "Retry status" }));
+  await waitFor(() => expect(onBriefing).toHaveBeenCalledTimes(2));
+  expect(onFetch).toHaveBeenCalledTimes(2);
+  expect(calls.length).toBeLessThan(5);
+});
+
+it("keeps saying that a check could not start until another check has been seen", async () => {
+  server([new Response("{}", { status: 500 })], [s({}), s({}), ended2]);
+  renderHeader();
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(COULD_NOT_REFRESH));
+  back(1);
+  await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+  expect(screen.getByRole("status")).toHaveTextContent(COULD_NOT_REFRESH);
+  back(1);
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Data is up to date"));
+  vi.restoreAllMocks();
+});
+
+it("ignores a status read on returning that is older than a check started meanwhile", async () => {
+  server([s({}), s({ run_id: 2, state: "running", phase: "checking", finished_at: null, started: true })], [s({})]);
+  renderHeader();
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Data is up to date"));
+  const real = globalThis.fetch;
+  let free = () => {};
+  let late = true;
+  vi.stubGlobal("fetch", vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (late && String(url).includes("/status")) { late = false; await new Promise<void>((r) => { free = r; }); }
+    return real(url, init);
+  }));
+  back(1);
+  vi.restoreAllMocks();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: /data refresh/i }));
+  await user.click(screen.getByRole("button", { name: /check now/i }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Checking for updates"));
+  await act(async () => { free(); await new Promise((r) => setTimeout(r, 20)); });
+  expect(screen.getByRole("status")).toHaveTextContent("Checking for updates");
 });

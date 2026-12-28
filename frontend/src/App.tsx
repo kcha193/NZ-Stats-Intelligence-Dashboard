@@ -12,6 +12,7 @@ const OfficialCashRate = lazy(() => import("@/pages/OfficialCashRate"));
 const ElectronicCardTransactions = lazy(() => import('@/pages/ElectronicCardTransactions'));
 const EconomicOutlook = lazy(() => import("@/pages/EconomicOutlook"));
 const ForecastIntelligence = lazy(() => import("@/pages/ForecastIntelligence"));
+const EconomicBriefing = lazy(() => import("@/pages/EconomicBriefing"));
 const ResearchDetail = lazy(() => import("@/pages/ResearchDetail"));
 const DraftDetail = lazy(() => import("@/pages/DraftDetail"));
 const Stories = lazy(() => import("@/pages/Stories"));
@@ -38,6 +39,8 @@ export default function App() {
           <Route path="/electronic-card-transactions" element={<ElectronicCardTransactions />} />
           <Route path="/economic-outlook" element={<EconomicOutlook />} />
           {!isStaticMode() && <Route path="/forecasts" element={<ForecastIntelligence />} />}
+          {!isStaticMode() && <Route path="/briefing" element={<EconomicBriefing />} />}
+          {!isStaticMode() && <Route path="/briefing/:id" element={<EconomicBriefing />} />}
           <Route path="/economic-outlook/research/:id" element={<ResearchDetail />} />
           <Route path="/economic-outlook/draft/:id" element={<DraftDetail />} />
           <Route path="/stories" element={<Stories />} />

@@ -18,17 +18,22 @@ export function describeRefresh(s: RefreshStatus | undefined, failed: boolean): 
   if (s.state === "running") return { tone: "busy", message: PHASE[s.phase ?? "checking"] };
   if (s.state !== "completed") return { tone: "problem", message: COULD_NOT_REFRESH };
   const pending = s.pending.length;
+  // The briefing is written from the statistics after they are stored: its failure says nothing about them.
+  const unverified = s.failures.filter((f) => f.key !== "briefing").length;
+  const noBriefing = unverified < s.failures.length ? "the briefing could not be updated" : "";
   if (s.ingested > 0) {
     const notes = [
-      s.failures.length ? `${s.failures.length} could not be verified` : "",
+      unverified ? `${unverified} could not be verified` : "",
       pending ? `${releases(pending)} still pending` : "",
+      noBriefing,
     ].filter(Boolean);
     return {
       tone: s.failures.length ? "problem" : "updated",
       message: ["Updated with new data", ...notes].join(" · "),
     };
   }
-  if (s.failures.length > 0) return { tone: "problem", message: COULD_NOT_REFRESH };
+  if (unverified > 0) return { tone: "problem", message: COULD_NOT_REFRESH };
+  if (noBriefing) return { tone: "problem", message: `${pending ? `${releases(pending)} still pending` : "Data is up to date"} · ${noBriefing}` };
   if (pending) return { tone: "pending", message: `${releases(pending)} still pending` };
   return { tone: "current", message: "Data is up to date" };
 }

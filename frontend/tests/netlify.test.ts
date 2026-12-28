@@ -27,8 +27,8 @@ describe("netlify.toml routing", () => {
   });
 
   it("has no rewrite for a page that exists only on the local server", () => {
-    expect(localOnly).toEqual(["/forecasts"]);
-    for (const route of localOnly) expect(spaFrom).not.toContain(route);
+    expect(localOnly).toEqual(["/forecasts", "/briefing", "/briefing/:id"]);
+    for (const route of localOnly) for (const from of [route, route.replace("/:id", "/*")]) expect(spaFrom).not.toContain(from);
   });
 
   it("has a rewrite for every page the build prerenders", () => {

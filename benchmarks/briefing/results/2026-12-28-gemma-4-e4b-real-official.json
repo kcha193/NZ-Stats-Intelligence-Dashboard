@@ -1,0 +1,105 @@
+{
+ "prompt": "briefing-analyst-2",
+ "checker_version": "briefing-check-5",
+ "at": "2026-12-28",
+ "data": "REAL official Stats NZ figures",
+ "model": "gemma-4-e4b",
+ "verifier_model": "gemma-4-e4b",
+ "summary": {
+  "runs": 1,
+  "failed_runs": 0,
+  "calls": 3,
+  "first_answers": 5,
+  "first_answers_clean": 1,
+  "accepted": 1,
+  "accepted_distinct": 1,
+  "runs_with_a_reading": 1,
+  "refusal_codes": {
+   "unfamiliar_word": 6,
+   "reading_contradicts_fact": 4,
+   "unsupported_superlative": 2,
+   "unsupported_cause": 2
+  },
+  "seconds_median": 60.7,
+  "seconds_longest": 60.7,
+  "server_peak_rss_mib": 4519,
+  "cost": 0
+ },
+ "rows": [
+  {
+   "case": "stored_briefing",
+   "facts": 16,
+   "status": "stored",
+   "error": null,
+   "seconds": 60.7,
+   "calls": 3,
+   "first_answer": 5,
+   "first_answer_clean": 1,
+   "accepted": [
+    {
+     "facts": [
+      "employment",
+      "unemployment"
+     ],
+     "text": "The decline in the number of people employed alongside the rise in the unemployment rate suggests a softening in the labour market."
+    }
+   ],
+   "refused": [
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The movement in annual inflation suggests that while non-tradables inflation is easing, tradables inflation remains at a higher level."
+    },
+    {
+     "codes": [
+      "unfamiliar_word",
+      "unsupported_superlative"
+     ],
+     "text": "The annual average growth in GDP suggests a firmer pace of economic activity compared to the change observed in the most recent quarter."
+    },
+    {
+     "codes": [
+      "unfamiliar_word",
+      "unsupported_cause"
+     ],
+     "text": "The increase in annual wage inflation might be contributing to the upward movement seen in the weighted median price change."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact",
+      "unfamiliar_word"
+     ],
+     "text": "The fall in core retail card spending could suggest a weaker demand component relative to the movement in GDP per person."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact"
+     ],
+     "text": "The movement in annual tradables inflation suggests that while non-tradables inflation is easing, tradables inflation remains at a higher level."
+    },
+    {
+     "codes": [
+      "unfamiliar_word",
+      "unsupported_superlative"
+     ],
+     "text": "The annual average GDP growth suggests a firmer pace of economic activity compared to the change observed in the most recent quarter."
+    },
+    {
+     "codes": [
+      "unfamiliar_word",
+      "unsupported_cause"
+     ],
+     "text": "The increase in annual wage inflation might be contributing to the upward movement seen in the weighted median price change."
+    },
+    {
+     "codes": [
+      "reading_contradicts_fact",
+      "unfamiliar_word"
+     ],
+     "text": "The fall in core retail card spending could suggest a weaker demand component relative to the movement in GDP per person."
+    }
+   ]
+  }
+ ]
+}

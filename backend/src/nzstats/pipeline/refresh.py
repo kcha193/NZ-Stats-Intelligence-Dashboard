@@ -58,6 +58,7 @@ NowFn = Callable[[], datetime]
 DEFERRED_ERRORS = ("layout_changed", "validation_failed", "unexpected")
 # Stop the batch: the site is challenging us or is unreachable, so the remaining releases would fail the same way.
 STOP_ERRORS = (ErrorClass.BLOCKED, ErrorClass.NETWORK)
+END_RETRY_SECONDS = (1, 5)
 BACKUP_PREFIX = "pre-refresh-"
 # How far back a check reads the release-month feeds after a long absence (one request per month).
 MAX_LOOKBACK_MONTHS = 6
@@ -516,9 +517,7 @@ class RefreshCoordinator:
         finally:
             try:
                 self._run_extras(result)
-                self._finish(run_id, result)
-            except Exception:
-                log.exception("could not record the end of refresh %s", run_id)
+                self._end(run_id, result)
             finally:
                 handle.close()
         log.info(
@@ -537,8 +536,9 @@ class RefreshCoordinator:
         for extra in self._extras:
             if self._stop.is_set():
                 return
-            conn = connect(self._settings.db_path)
+            conn = None
             try:
+                conn = connect(self._settings.db_path)
                 requests, failures = extra(conn, self._now(), self._stop)
                 result.requests += requests
                 result.failures += failures
@@ -550,7 +550,18 @@ class RefreshCoordinator:
                     {"key": "additional-source", "outcome": "failed", "error_class": "unexpected"}
                 )
             finally:
-                conn.close()
+                if conn is not None:
+                    conn.close()
+
+    def _end(self, run_id: int, result: RefreshResult) -> None:
+        """Record the end, trying again after a passing fault: a check left `running` blocks every page until a restart."""
+        for wait in (0, *END_RETRY_SECONDS):
+            self._stop.wait(wait)
+            try:
+                self._finish(run_id, result)
+                return
+            except Exception:
+                log.exception("could not record the end of refresh %s", run_id)
 
     def _finish(self, run_id: int, result: RefreshResult) -> None:
         conn = connect(self._settings.db_path)
@@ -613,7 +624,8 @@ def refresh_status(conn: sqlite3.Connection, series: Iterable[str], mode: str) -
     # is the snapshot in use, not the newest: the Bank going back to earlier figures reuses a row and adds none.
     others = [
         conn.execute(f"SELECT MAX({column}) FROM {table}").fetchone()[0]
-        for table, column in (("ocr_check", "snapshot_id"), ("research_table_extraction", "id"))
+        for table, column in (("ocr_check", "snapshot_id"), ("research_table_extraction", "id"),
+                              ("research_briefing", "id"), ("research_briefing_reading_run", "id"))
         if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
     ]  # fmt: skip
     if any(others):
@@ -644,9 +656,11 @@ def refresh_status(conn: sqlite3.Connection, series: Iterable[str], mode: str) -
                 "published_at": to_akl_iso(rel["published_at"]) if rel else None,
             }
         )
+    # Only this mode runs checks. Elsewhere a row still `running` was left by a process that died, and would be waited for for ever.
+    state = "interrupted" if row["state"] == "running" and mode != "on_open" else row["state"]
     return RefreshStatusOut(
-        state=row["state"],
-        phase=row["phase"] if row["state"] == "running" else None,
+        state=state,
+        phase=row["phase"] if state == "running" else None,
         run_id=row["id"],
         trigger=row["trigger"],
         started_at=to_akl_iso(row["started_at"]),
