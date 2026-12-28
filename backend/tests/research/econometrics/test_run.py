@@ -27,7 +27,12 @@ def test_a_payload_survives_json_and_comes_back_the_same(small):
 def test_the_holdout_stays_closed_unless_asked():
     cells = run.evaluate_all(dataset(), ("unemployment",))
     assert all(c.holdout is None for c in cells.values())
-    assert all("no_holdout" in m.reasons for c in cells.values() for m in c.models.values() if m.status == "experimental")
+    assert all(
+        "no_holdout" in m.reasons
+        for c in cells.values()
+        for m in c.models.values()
+        if m.status == "experimental"
+    )
 
 
 def test_the_holdout_ends_with_the_last_result(small):
@@ -52,8 +57,16 @@ def test_readiness_counts_what_is_held(conn: sqlite3.Connection):
 def test_readiness_measures_revisions_between_two_releases(conn: sqlite3.Connection):
     from nzstats.research.econometrics.data import Copy, Dataset
 
-    a = Copy(1, "a", "2026-06-17T22:45:00Z", "2026-06-17T23:00:00Z", {"2025-12": 0.2, "2026-03": 0.5})
-    b = Copy(2, "b", "2026-09-16T22:45:00Z", "2026-09-16T23:00:00Z", {"2025-12": 0.2, "2026-03": 0.8, "2026-06": 0.1})
+    a = Copy(
+        1, "a", "2026-06-17T22:45:00Z", "2026-06-17T23:00:00Z", {"2025-12": 0.2, "2026-03": 0.5}
+    )
+    b = Copy(
+        2,
+        "b",
+        "2026-09-16T22:45:00Z",
+        "2026-09-16T23:00:00Z",
+        {"2025-12": 0.2, "2026-03": 0.8, "2026-06": 0.1},
+    )
     revised, size = readiness.revisions(Dataset({design.GDP: (a, b)}).copies[design.GDP])
     assert (revised, size) == (1, pytest.approx(0.3))
 

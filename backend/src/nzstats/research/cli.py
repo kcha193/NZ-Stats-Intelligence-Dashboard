@@ -310,7 +310,9 @@ def add_research_parser(sub: argparse._SubParsersAction) -> None:
         help="run the nowcasting backtest on official figures, read-only and offline (5B); prints errors and states",
     )
     p_econ.add_argument("--target", action="append", choices=["gdp", "cpi", "unemployment"])
-    p_econ.add_argument("--holdout", action="store_true", help="include the quarters from March 2022")
+    p_econ.add_argument(
+        "--holdout", action="store_true", help="include the quarters from March 2022"
+    )
     p_econ.add_argument("--readiness", action="store_true", help="also print the data audit")
     p_econ.add_argument("--json", metavar="FILE", help="write the full result")
     p_diag = rsub.add_parser(
