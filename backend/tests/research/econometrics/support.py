@@ -73,7 +73,7 @@ def published(slug: str, period: str) -> datetime:
 
 def seed(conn: sqlite3.Connection, points: Economy | None = None, *, cuts: Mapping[str, tuple[str, ...]] | None = None) -> None:  # fmt: skip
     """Stores each series as its newest release, or as one release for each period in `cuts[slug]`."""
-    points = points or economy()
+    points = economy() if points is None else points
     for slug, keys in design.SLUGS.items():
         for key in keys:
             if key not in points:

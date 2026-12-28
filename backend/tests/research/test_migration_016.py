@@ -111,8 +111,8 @@ def _research_tables(conn: sqlite3.Connection) -> list[str]:
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'research_%'"
         )
         if not r[0].startswith(
-            ("research_vintage_", "research_insight", "research_briefing")
-        )  # migration 018 adds these
+            ("research_vintage_", "research_insight", "research_briefing", "research_econ")
+        )  # migrations 018 to 020 add these
     ]
 
 
@@ -127,9 +127,9 @@ def _objects(conn: sqlite3.Connection) -> dict[str, tuple[str, str, str | None]]
     return {
         r[1]: (r[0], r[2], r[3])
         for r in conn.execute("SELECT type, name, tbl_name, sql FROM sqlite_master")
-        # migrations 017 and 018 only add these
+        # migrations 017 to 020 only add these
         if not r[2].startswith(
-            ("ocr_", "research_vintage_", "research_insight", "research_briefing")
+            ("ocr_", "research_vintage_", "research_insight", "research_briefing", "research_econ")
         )
     }
 

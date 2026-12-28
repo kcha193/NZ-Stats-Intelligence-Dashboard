@@ -16,6 +16,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from nzstats.research.briefing.facts import BriefFact
+from nzstats.research.briefing.nowcasts import confirmed
 from nzstats.research.briefing.words import month_words
 from nzstats.research.intelligence.facts import day_words
 from nzstats.signals.indicators import BY_KEY
@@ -247,6 +248,8 @@ def _forecast(conn: sqlite3.Connection, f: BriefFact) -> bool:
 
 
 def reconcile(conn: sqlite3.Connection, f: BriefFact) -> bool:
+    if f.domain == "nowcasts":
+        return confirmed(conn, f)
     if f.domain == "forecasts":
         return _forecast(conn, f)
     return _cash_rate(conn, f) if f.domain == "policy" else _official(conn, f)

@@ -131,12 +131,25 @@ def test_a_weighted_ensemble_must_beat_the_plain_one_clearly():
     assert cell(base(ens_mean=0.300, ens_weighted=0.290), wobble=0).headline == "ens_weighted"
 
 
+def stored(n: int, size: float) -> dict:
+    """Errors of `n` stored nowcasts by quarter; the reference was 0.2 wrong each time."""
+    quarters = design.quarter_range("2026-12", "2028-09")[:n]
+    return {("gdp", "h2", m): dict.fromkeys(quarters, e) for m, e in (("bridge_cards", size), ("mean", 0.2))}  # fmt: skip
+
+
+def test_stored_nowcasts_are_compared_on_the_same_quarters():
+    held = stored(8, 0.1)
+    held["gdp", "h2", "mean"].popitem()  # the reference has seven
+    got = ev.evaluate(records(base(bridge_cards=0.3)), prospective=held)
+    assert got["gdp", "h2"].models["bridge_cards"].status == "candidate"
+
+
 def test_proven_needs_eight_stored_nowcasts_that_beat_the_reference():
     errors = records(base(bridge_cards=0.3))
     for n, status in ((7, "candidate"), (8, "proven")):
-        got = ev.evaluate(errors, prospective={("gdp", "h2", "bridge_cards"): [(0.1, 0.2)] * n})
+        got = ev.evaluate(errors, prospective=stored(n, 0.1))
         assert got["gdp", "h2"].models["bridge_cards"].status == status
-    worse = ev.evaluate(errors, prospective={("gdp", "h2", "bridge_cards"): [(0.3, 0.2)] * 8})
+    worse = ev.evaluate(errors, prospective=stored(8, 0.3))
     assert worse["gdp", "h2"].models["bridge_cards"].status == "candidate"
 
 

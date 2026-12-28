@@ -20,6 +20,7 @@ from typing import Any, Literal
 from nzstats.clock import AKL, from_utc_iso
 from nzstats.ocr.source import SnapshotDecision
 from nzstats.ocr.store import current_ocr
+from nzstats.research.briefing.nowcasts import nowcast_facts
 from nzstats.research.briefing.words import first_up, month_words, people
 from nzstats.research.intelligence.facts import _NOUN as FORECAST_NOUN
 from nzstats.research.intelligence.facts import (
@@ -409,7 +410,7 @@ def collect_facts(conn: sqlite3.Connection, as_of: datetime, analysis: Analysis 
     out += _rate_facts(conn, as_of.astimezone(AKL).date())
     if analysis is not None:
         out += _forecast_facts(analysis) + _projection_facts(analysis)
-    return tuple(out)
+    return tuple(out + nowcast_facts(conn, as_of))
 
 
 def developments(conn: sqlite3.Connection, start: datetime, end: datetime) -> tuple[BriefFact, ...]:

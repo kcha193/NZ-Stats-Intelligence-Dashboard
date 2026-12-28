@@ -33,6 +33,8 @@ from nzstats.stats.periods import add_months
 score = error_summary
 Status = Literal["benchmark", "experimental", "candidate", "proven"]
 Key = tuple[design.Target, design.Horizon]
+# For (target, origin, model): the error of each quarter's stored nowcast, made before its result came out.
+Prospective = Mapping[tuple[str, str, str], Mapping[str, float]]
 _SEED = 20261228
 _NESTS_THE_MEAN = ("bridge", "midas", "factor", "regularised")
 
@@ -87,6 +89,10 @@ class Cell:
     development: tuple[str, str]
     holdout: tuple[str, str] | None
     steps: int
+    actual: Mapping[str, float]  # the results, by quarter
+    errors: Mapping[
+        str, Mapping[str, float]
+    ]  # by model and quarter; also for a model that is incomplete
 
 
 # --- statistics -----------------------------------------------------------------------------------------------------
@@ -195,7 +201,7 @@ def _headline(models: Mapping[str, ModelResult], reference: str) -> str:
 
 
 def _cell(target: design.Target, horizon: design.Horizon, held: Mapping[str, dict[str, Record]],
-          prospective: Mapping[tuple[str, str, str], Sequence[tuple[float, float]]], labels: Mapping[str, frozenset[str]]) -> Cell:  # fmt: skip
+          prospective: Prospective, labels: Mapping[str, frozenset[str]]) -> Cell:  # fmt: skip
     quarters = sorted({q for r in held.values() for q in r})
     complete = {m: r for m, r in held.items() if len(r) == len(quarters)}
     errors = {m: np.array([r[q].error for q in quarters]) for m, r in complete.items()}
@@ -225,10 +231,11 @@ def _cell(target: design.Target, horizon: design.Horizon, held: Mapping[str, dic
         ratios = tuple(_ratio(s, r) for s, r in zip(summaries[m], summaries[reference], strict=True))  # fmt: skip
         reasons = () if family == "benchmark" else _reasons(family, dev, late, ratios)
         status: Status = "benchmark" if family == "benchmark" else "experimental" if reasons else "candidate"  # fmt: skip
-        stored = list(prospective.get((target, horizon, m), ()))
-        if status == "candidate" and len(stored) >= design.MIN_PROSPECTIVE:
-            own, other = (sum(x[i] ** 2 for x in stored) for i in (0, 1))
-            status = "proven" if own < other else status
+        if status == "candidate":
+            own, other = (prospective.get((target, horizon, x), {}) for x in (m, reference))
+            both = own.keys() & other.keys()
+            if len(both) >= design.MIN_PROSPECTIVE and sum(own[q] ** 2 for q in both) < sum(other[q] ** 2 for q in both):  # fmt: skip
+                status = "proven"
         r2 = [None, None]
         if "mean" in errors:
             for i, part in enumerate((early, ~early)):
@@ -260,7 +267,9 @@ def _cell(target: design.Target, horizon: design.Horizon, held: Mapping[str, dic
     dev_quarters = [q for q in quarters if q < design.HOLDOUT_FROM]
     late_quarters = [q for q in quarters if q >= design.HOLDOUT_FROM]
     return Cell(reference, _headline(out, reference), out, splits, rolling, (dev_quarters[0], dev_quarters[-1]),
-                (late_quarters[0], late_quarters[-1]) if late_quarters else None, steps)  # fmt: skip
+                (late_quarters[0], late_quarters[-1]) if late_quarters else None, steps,
+                {q: next(r[q].actual for r in held.values() if q in r) for q in quarters},
+                {m: {q: x.error for q, x in sorted(r.items())} for m, r in held.items()})  # fmt: skip
 
 
 def period_labels() -> dict[str, frozenset[str]]:
@@ -280,9 +289,9 @@ def condition_labels(data: Dataset) -> dict[str, frozenset[str]]:
     }  # fmt: skip
 
 
-def evaluate(records: Iterable[Record], *, prospective: Mapping[tuple[str, str, str], Sequence[tuple[float, float]]] | None = None,
+def evaluate(records: Iterable[Record], *, prospective: Prospective | None = None,
              labels: Mapping[str, frozenset[str]] | None = None) -> dict[Key, Cell]:  # fmt: skip
-    """`prospective`: for (target, origin, model), the (own, reference) errors of nowcasts stored before their result."""
+    """Every cell of the records: one target at one origin."""
     held: dict[Key, dict[str, dict[str, Record]]] = defaultdict(lambda: defaultdict(dict))
     for r in records:
         held[r.target, r.horizon][r.model][r.quarter] = r

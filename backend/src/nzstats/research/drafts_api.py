@@ -43,6 +43,8 @@ from nzstats.research.drafts import (
     load_allowlist,
     stored_reports,
 )
+from nzstats.research.econometrics.api import econometrics_router
+from nzstats.research.econometrics.builder import EconometricsBuilder
 from nzstats.research.private import PrivateSummary
 from nzstats.research.private_api import (
     _HEADERS,
@@ -284,9 +286,10 @@ def internal_drafts_router(
     registry: RegistryLoader | None = None,
     bank_adapters: Mapping[str, BankAdapter] = ADAPTERS,
     briefing: BriefingBuilder | None = None,
+    econometrics: EconometricsBuilder | None = None,
 ) -> APIRouter:
     """The draft routes; off unless `enabled` (the CLI passes `--internal-drafts`). The bank-intelligence routes
-    (Phase 4AE) and the economic briefing (Phase 5A) are mounted here and nowhere else, behind this same gate."""
+    (Phase 4AE), the economic briefing (Phase 5A) and the nowcasts (Phase 5B) are mounted here and nowhere else, behind this same gate."""
     load = registry or load_registry
     router = APIRouter(route_class=PrivateRoute)
 
@@ -297,6 +300,7 @@ def internal_drafts_router(
 
     router.include_router(bank_router(gate=gate, load=load, adapters=bank_adapters))
     router.include_router(briefing_router(gate=gate, load=load, builder=briefing))
+    router.include_router(econometrics_router(gate=gate, load=load, builder=econometrics))
 
     def read(request: Request, c: sqlite3.Connection) -> DraftFeedOut:
         path = request.app.state.settings.db_path.parent / ALLOWLIST_FILE

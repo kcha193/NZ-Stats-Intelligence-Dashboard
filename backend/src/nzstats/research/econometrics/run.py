@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict
 
 from nzstats.research.econometrics import backtest, design, evaluate
 from nzstats.research.econometrics.data import Dataset
-from nzstats.research.econometrics.evaluate import Cell, Coverage, Key, ModelResult
+from nzstats.research.econometrics.evaluate import Cell, Coverage, Key, ModelResult, Prospective
 from nzstats.research.intelligence.metrics import ErrorSummary
-
-Prospective = Mapping[tuple[str, str, str], Sequence[tuple[float, float]]]
 
 
 def evaluate_all(data: Dataset, targets: Iterable[design.Target] = tuple(design.TARGETS), *, holdout: bool = False,

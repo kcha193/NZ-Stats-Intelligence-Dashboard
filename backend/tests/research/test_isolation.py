@@ -16,6 +16,7 @@ RESEARCH_MAY_IMPORT = (
     "nzstats.store.repo", "nzstats.domain", "nzstats.clock", "nzstats.config",
     "nzstats.ocr",  # Phase 4AU: the official cash rate the Reserve Bank's projections are proven against
     "nzstats.signals",  # Phase 5A: movements in the official figures, which the briefing puts into words
+    "nzstats.stats.periods",  # Phase 5B: arithmetic on period names, pure
     "nzstats.store.backup_bundle",  # Phase 4W: the verified backup that must precede any paid request
 )  # fmt: skip
 
