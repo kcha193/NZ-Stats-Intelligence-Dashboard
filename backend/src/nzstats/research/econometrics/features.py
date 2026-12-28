@@ -238,7 +238,7 @@ class Frame:
     def _factor(self, q: str) -> float:
         """The quarter's factor from what a row may know: filtered months, then the model's own path for missing ones."""
         fit, months = self.factor
-        first, known = months[0], self._at(design.FACTOR_PANEL[0], q)
+        first, known = months[0], min(self._at(k, q) for k in design.FACTOR_PANEL)
         last = float(fit.states[months_between(first, known)])
         out = []
         for k in range(5):

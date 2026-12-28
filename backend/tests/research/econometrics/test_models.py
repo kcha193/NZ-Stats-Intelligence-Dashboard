@@ -210,3 +210,15 @@ def test_the_holdout_is_not_run_unless_asked():
 
 def test_an_error_is_positive_when_the_forecast_was_too_high():
     assert backtest.Record("gdp", "2020-06", "h0", "2020-04-01", "mean", 1.5, 1.0, 1).error == 0.5
+
+
+@pytest.mark.parametrize("behind", [design.FACTOR_PANEL[0], design.FACTOR_PANEL[-1]])
+def test_an_industry_that_lags_the_others_does_not_stop_the_factor_model(behind):
+    """The factor then ends with the slowest industry, as if the last month were not out for any."""
+    points = economy()
+    del points[behind]["2026-11"]
+    got = backtest.forecasts_at(dataset(points).known(design.origin_day("gdp", "2026-12", "h2")), "gdp", "2026-12", ("dfm", "mean"))  # fmt: skip
+    for key in design.FACTOR_PANEL:
+        points[key].pop("2026-11", None)
+    even = backtest.forecasts_at(dataset(points).known(design.origin_day("gdp", "2026-12", "h2")), "gdp", "2026-12", ("dfm",))  # fmt: skip
+    assert "mean" in got and got["dfm"] == pytest.approx(even["dfm"])
