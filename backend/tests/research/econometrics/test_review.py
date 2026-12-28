@@ -228,11 +228,11 @@ def test_a_first_figure_stays_the_first_after_a_correction_is_taken_back(conn):
     assert not [e for e in events if set(e["releases"]) & set(e["corrected"])]
 
 
-def test_a_nowcast_made_after_a_longer_gap_is_no_evidence_for_the_origin(conn):
-    row = Nowcast("gdp", "2026-12", "h2", "mean", "benchmark", True, 0.5, None, None, {"usual_gap": False})  # fmt: skip
+def test_a_nowcast_not_made_as_tested_is_no_evidence_for_the_origin(conn):
+    row = Nowcast("gdp", "2026-12", "h2", "mean", "benchmark", True, 0.5, None, None, {"as_tested": False})  # fmt: skip
     seed(conn, cuts=CUTS)
     data = load(conn, NOW)
-    store.save_run(conn, data.fingerprint, once(), NO_REGIMES, {}, 1.0, NOW, [row, replace(row, model="last", detail={"usual_gap": True})])  # fmt: skip
+    store.save_run(conn, data.fingerprint, once(), NO_REGIMES, {}, 1.0, NOW, [row, replace(row, model="last", detail={"as_tested": True})])  # fmt: skip
     out = _copy(9, "march", "2027-03-20T01:00:00Z", economy()[design.GDP] | {"2026-12": 1.5})
     later = Dataset({**data.copies, design.GDP: (*data.copies[design.GDP], out)})
     assert set(store.prospective(conn, later)) == {("gdp", "h2", "last")}
@@ -286,3 +286,69 @@ def test_only_prices_may_lack_the_quarter_of_the_tax_rise():
     f = features.Frame(dataset(points | {design.UNEMPLOYMENT: last}).known(NOW.date()), "unemployment", "2011-06")  # fmt: skip
     with pytest.raises(NotEnoughData):
         f.column("last")
+
+
+# --- third round: neither older nor newer than the tests ------------------------------------------------------------
+
+
+def _cut_to(**last):
+    """The synthetic economy with some series ending earlier."""
+    points = economy()
+    for name, end in last.items():
+        key = getattr(design, name)
+        points[key] = {p: v for p, v in points[key].items() if p <= end}
+    return dataset(points)
+
+
+@pytest.mark.parametrize(
+    ("target", "model", "series", "full", "short"),
+    [
+        ("cpi", "bridge_fuel", "FUEL", "2026-11", "2026-10"),
+        ("gdp", "ridge", "EMPLOYED", "2026-09", "2026-06"),
+        ("cpi", "bridge_multi", "FOOD", "2026-09", "2026-06"),
+        ("cpi", "ridge", "WAGES", "2026-09", "2026-06"),
+        ("gdp", "ridge_wide", "CASH_RATE", "2026-09", "2026-06"),
+        ("gdp", "ridge_wide", "MIGRATION", "2026-10", "2026-09"),
+    ],
+)
+def test_one_period_short_is_already_older_than_the_tests(target, model, series, full, short):
+    assert nowcast.up_to_date(_cut_to(**{series: full}), target, "2026-12", "h2", model)
+    assert not nowcast.up_to_date(_cut_to(**{series: short}), target, "2026-12", "h2", model)
+
+
+def _rows(data, now, target):
+    return {(n.quarter, n.model): n for n in nowcast.nowcasts(data, once(), now) if n.target == target}  # fmt: skip
+
+
+def test_a_nowcast_with_more_cards_than_its_origin_had_is_not_its_evidence():
+    """Judged at one month of cards because September GDP is not out, but it read two."""
+    ahead = _rows(_cut_to(GDP="2026-06"), datetime(2026, 12, 14, tzinfo=UTC), "gdp")
+    bridge, rule = ahead["2026-12", "bridge_cards"], ahead["2026-12", "mean"]
+    assert (bridge.horizon, bridge.detail["usual_gap"], bridge.detail["as_tested"]) == ("h1", True, False)  # fmt: skip
+    assert rule.detail["as_tested"]  # it reads GDP alone
+    exact = _rows(_cut_to(GDP="2026-06", CARDS="2026-10"), datetime(2026, 12, 1, tzinfo=UTC), "gdp")
+    assert exact["2026-12", "bridge_cards"].detail["as_tested"]
+
+
+def test_a_nowcast_with_a_newer_result_than_its_origin_had_is_not_its_evidence():
+    """The tests at the start of a quarter are two quarters from the last unemployment rate. In November it is one."""
+    start = _rows(_cut_to(UNEMPLOYMENT="2026-06", CARDS="2026-08"), datetime(2026, 10, 5, tzinfo=UTC), "unemployment")  # fmt: skip
+    later = _rows(_cut_to(CARDS="2026-09"), datetime(2026, 11, 6, tzinfo=UTC), "unemployment")
+    assert start["2026-12", "last"].horizon == later["2026-12", "last"].horizon == "h0"
+    assert start["2026-12", "last"].detail["as_tested"]
+    assert not later["2026-12", "last"].detail["as_tested"]
+
+
+@pytest.mark.parametrize(("gdp", "origin"), [("2026-09", "h2"), ("2026-06", "h1"), ("2020-03", "h2")])  # fmt: skip
+def test_unemployment_waits_for_the_gdp_its_tests_knew(gdp, origin):
+    """GDP is an input here. A week without it costs one origin; GDP missing for years costs only the models that read it."""
+    data = _cut_to(GDP=gdp)
+    assert nowcast.live_quarters(data, "unemployment", NOW) == [("2026-12", origin)]
+    assert nowcast.up_to_date(data, "unemployment", "2026-12", origin, "ridge") is (gdp > "2026")
+
+
+def test_a_run_number_the_database_cannot_hold_is_refused(went_back):
+    settings, _, _ = went_back
+    page = TestClient(create_app(settings, routers=[internal_drafts_router(enabled=True, registry=dict)]))  # fmt: skip
+    got = page.get(BASE + "/backtest/gdp/h2", headers=LOCAL, params={"run": 2**63})
+    assert got.status_code == 422

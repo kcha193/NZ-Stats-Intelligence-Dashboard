@@ -144,10 +144,10 @@ The design is unchanged. Defects fixed after the holdout was run:
   and could end at another figure than the nowcast. It is now a step of its own. The stored figures hold no correction yet, so nothing shown has changed.
 - **28 December 2026, `econ-4`: look-ahead in the rebuilt revision path** (second Codex review of PR #76). Earlier steps of `ens_weighted` and `ens_shrunk` weighed the models by errors of results
   published later in the quarter. The backtest never did this. Neither ensemble was shown. Those path values move by less than 0.001 points; no nowcast or result changes.
-- **28 December 2026, `econ-5`: thin, damaged and late figures** (fifth Codex review of PR #76, a systematic audit and two independent reviews). No model, feature, bar or
+- **28 December 2026, `econ-5`: thin, damaged and late figures** (fifth Codex review of PR #76, a systematic audit and three independent reviews). No model, feature, bar or
   sample changed, and on the held figures every forecast, error, test and nowcast is identical to the last digit. What a model may claim is stricter in three cases:
   a nowcast is judged at an earlier origin while a result that origin knew is not out; a model that reads a series older than its tests had is not shown as passed and has no range;
-  and a stored nowcast counts as evidence only if it was made as tested and the quarter's own release was stored.
+  and a stored nowcast counts as evidence only if every input ended exactly where it did in the tests and the quarter's own release was stored.
 
 Details the text above left open, and what the code does:
 

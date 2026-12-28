@@ -21,7 +21,7 @@ export function Momentum({ run }: { run: EconRun }) {
   const verdict = alone.length > 0 && !alone.some((m) => passed(m.status)) ? " On its own it has not passed the tests against a simple rule for GDP." : "";
   return (
     <Section id="momentum-title" title="Economic momentum" lead="What monthly card spending says about the pace of the economy, months before GDP.">
-      {run.failed.includes("factor") ? <Thin>The common movement of card spending could not be worked out. The nowcasts do not use it.</Thin> : run.factor.length < MIN_MONTHS || !last ? <Thin>Too few months of card spending are held without a gap to measure what the industries have in common.</Thin> : (
+      {run.failed.includes("factor") ? <Thin>The common movement of card spending could not be worked out. The nowcasts do not use this chart.</Thin> : run.factor.length < MIN_MONTHS || !last ? <Thin>Too few months of card spending are held without a gap to measure what the industries have in common.</Thin> : (
         <>
           <p className="max-w-[70ch] text-sm">
             In {monthLabel(last.month)} the factor was {formatNumber(last.value, { decimals: 1 })}: spending growth was {last.value < 0 ? "weaker" : "stronger"} than usual across the industries together.

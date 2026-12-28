@@ -174,7 +174,7 @@ Experimental models differ: the factor model gives 0.0% for GDP, and `bridge_fue
 ## 11. The dashboard
 
 - `/econometrics`, "Nowcasts" in the menu, on the local server only: overview, momentum, regimes, laboratory, revisions. It is behind the same loopback gate as `/briefing`, and in no snapshot or public route.
-- `/briefing` gains a "Nowcasts" section. It states a nowcast only from a candidate or proven model; otherwise it says that no model passed. The local language model never reads a nowcast. (The design allowed proven ones; the code is stricter.)
+- `/briefing` gains a "Nowcasts" section. It states a nowcast only from a candidate or proven model; otherwise it says that no model passed, or that one passed and could not be used. The local language model never reads a nowcast. (The design allowed proven ones; the code is stricter.)
 - Screenshots (light, dark, phone) are in `data/phase-5b/`, which git ignores. They were made on a copy with every institution's documents removed.
 
 ## 12. Independent verification
@@ -202,7 +202,7 @@ Two of the last ones were of that same kind (a gap or a short history in one ser
 ## 13. Robustness audit
 
 Five review rounds in a row had found one kind of fault: a gap, a short history or a missing value in one optional series stopped everything. So the whole chain was audited, from the
-figures read to the page, with 13 kinds of damage to each of 20 series, whole runs on 14 damaged or thin datasets, and two independent reviews by a separate agent without the author's context.
+figures read to the page, with 13 kinds of damage to each of 20 series, whole runs on 14 damaged or thin datasets, and three independent reviews, each by a separate agent without the author's context.
 
 **Causes, and what changed**
 
@@ -217,11 +217,11 @@ figures read to the page, with 13 kinds of damage to each of 20 series, whole ru
 
 **Faults that could have made a false statement**, all found on synthetic data, none in the stored results:
 
-- For about a week each quarter, two months of cards are out and the last GDP is not. A model that passed would have vanished, with a wrong reason.
+- For about a week each quarter, two months of cards are out and the last GDP is not. A model of GDP or unemployment that passed would have vanished, with a wrong reason for GDP.
 - A passed model kept its standing and its range on inputs months older than any test had.
 - When the leading candidate could not be worked out, the page and the briefing said that no model had passed.
 - The page counted days with all copies held as "forecasts made from the figures as they stood". The backtest never reads those copies.
-- A nowcast stored after its result was out could count as evidence if that release had been missed.
+- A nowcast stored after its result was out could count as evidence if that release had been missed. So could one that read more, or less, than its origin's tests had.
 - Fixed sentences ("nothing here is proven") would have stayed after a model was proven.
 
 **Evidence**
@@ -229,8 +229,8 @@ figures read to the page, with 13 kinds of damage to each of 20 series, whole ru
 | Check | Result |
 |---|---|
 | Complete figures, old code against new: 28,448 numbers on synthetic data and 29,522 on a copy of the held figures | All identical. One diagnostic model, never shown, loses its range in a January test case whose data lacks the December cash rate |
-| Old faults put back one at a time | 36 of 36 backend and the page fault caught. The first round showed two tests that proved nothing (the empty holdout on the page, the run a new quarter is added to); both were rewritten |
-| `reproduce.py`, `estimators.py`, `leakage.py` on a run of the final code | Same results as in section 12 |
+| Old faults put back one at a time | 42 of 42 backend and both page faults caught. On the way, tests that proved nothing were found and rewritten: the empty holdout, the run a new quarter is added to, inputs one period late, and the run the page asks for |
+| `reproduce.py`, `estimators.py`, `leakage.py` on a run of the audited code | Same results as in section 12. The third review then changed only standings, ranges and evidence, not a forecast |
 | Model selection | The holdout was not used to choose or tune anything |
 
 **Known limits**: an ensemble disappears while one member cannot be worked out; the order in which copies were last put in use has no timestamp, so a path cannot show the day a correction was taken back.
@@ -250,7 +250,7 @@ The checks are listed in the [benchmark's README](../benchmarks/econometrics/REA
 
 | Suite | Result |
 |---|---|
-| Backend | 8,982 passed (8,330 before this phase); lint and format clean |
+| Backend | 8,994 passed (8,330 before this phase); lint and format clean |
 | Frontend unit | 763 passed (727 before); types, lint and build clean; API types unchanged on regeneration |
 | Dashboard in a browser, two workers | 246 passed, 9 skipped |
 | Synthetic research page | 18 passed, 3 skipped |

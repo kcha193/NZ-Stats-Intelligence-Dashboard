@@ -240,7 +240,7 @@ it("changes target from the keyboard and asks only for that test", async () => {
   const fetch = show(PAGE);
   const lab = await region("Model laboratory");
   await userEvent.setup().click(within(lab).getByRole("radio", { name: "CPI" }));
-  await waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u).includes("/backtest/cpi/h2"))).toBe(true));
+  await waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u).includes(`/backtest/cpi/h2?run=${PAGE.run!.id}`))).toBe(true));
   expect(fetch.mock.calls.some(([u]) => String(u).includes("/backtest/cpi/h1"))).toBe(false);
 });
 

@@ -10,8 +10,9 @@ from __future__ import annotations
 import logging
 import sqlite3
 from collections.abc import Callable, Mapping
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from nzstats.clock import to_akl_iso, utc_now
 from nzstats.research.bank_view import bank_view
@@ -92,7 +93,7 @@ def econometrics_router(*, gate: Callable[[Request], None], load: Callable[[], M
             )  # fmt: skip
 
     @router.get(f"{_BASE}/backtest/{{target}}/{{horizon}}", response_model=m.EconBacktestOut, dependencies=deps)  # fmt: skip
-    def backtest(c: Conn, response: Response, target: m.TargetKey, horizon: m.HorizonKey, run: int | None = None) -> m.EconBacktestOut:  # fmt: skip
+    def backtest(c: Conn, response: Response, target: m.TargetKey, horizon: m.HorizonKey, run: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None) -> m.EconBacktestOut:  # fmt: skip
         """Each model's forecast against the result, quarter by quarter, from the run the page shows."""
         held = store.current(c, utc_now()) if run is None else store.read(c, run)
         cell = held.cells.get((target, horizon)) if held else None

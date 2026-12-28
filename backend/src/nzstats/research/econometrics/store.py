@@ -170,9 +170,8 @@ def prospective(conn: sqlite3.Connection, data: Dataset) -> dict[tuple[str, str,
         )  # fmt: skip
         for r in rows:
             result = first.get(r["quarter"])
-            as_tested = json.loads(r["detail"]).get(
-                "usual_gap", True
-            )  # else it was not made at this origin
+            # With older or newer inputs than the tests had, an error says nothing about this origin.
+            as_tested = json.loads(r["detail"]).get("as_tested", False)
             if result is not None and result[2] and as_tested and r["created_at"] < result[0]:
                 out.setdefault((target, r["horizon"], r["model"]), {})[r["quarter"]] = r["value"] - result[1]  # fmt: skip
     return out

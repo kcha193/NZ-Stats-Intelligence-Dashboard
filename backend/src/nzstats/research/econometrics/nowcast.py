@@ -65,31 +65,49 @@ def _horizon(data: Dataset, target: design.Target, quarter: str) -> design.Horiz
         n = sum(add_months(quarter, -k) in data.newest(design.CARDS) for k in range(3))
     while n and not _as_tested(data, target, quarter, _ORIGINS[n]):
         n -= 1
+    # GDP is an input of the unemployment models, and late in the same week. Missing for longer, it costs those models only.
+    if target == "unemployment":
+        held = max(data.newest(design.GDP), default="")
+        n = next((k for k in range(n, -1, -1) if held >= _tested_to(design.GDP, quarter, design.origin_day(target, quarter, _ORIGINS[k]))), n)  # fmt: skip
     return _ORIGINS[n]
+
+
+def _tested_to(key: str, quarter: str, day: date) -> str:
+    """The last period of a series that the tests of `quarter` knew on that day, none after the quarter itself."""
+    step = 1 if key in design.CARD_SERIES or key == design.MIGRATION else 3
+    period = quarter
+    while design.available_on(key, period) > day:
+        period = add_months(period, -step)
+    return period
 
 
 def _as_tested(data: Dataset, target: design.Target, quarter: str, horizon: design.Horizon) -> bool:  # fmt: skip
     """Whether the last result the tests at this origin knew is held."""
-    key, day = design.TARGETS[target], design.origin_day(target, quarter, horizon)
-    assumed = add_months(quarter, -3)
-    while design.available_on(key, assumed) > day:
-        assumed = add_months(assumed, -3)
-    return max(target_values(target, data.newest(key))) >= assumed
+    return _result_held(data, target) >= _tested_to(design.TARGETS[target], quarter, design.origin_day(target, quarter, horizon))  # fmt: skip
+
+
+def _result_held(data: Dataset, target: design.Target) -> str:
+    return max(target_values(target, data.newest(design.TARGETS[target])))
+
+
+def _ends(data: Dataset, target: design.Target, quarter: str, horizon: design.Horizon, model: str) -> list[tuple[str, str]]:  # fmt: skip
+    """(last period held, last period in the tests) of the target and of every series the model reads.
+
+    An average reads what its members read."""
+    day, parts = design.origin_day(target, quarter, horizon), MEMBERS[target] if model in ENSEMBLES else (model,)  # fmt: skip
+    keys = {k for m in parts for c in MODELS[target][m].columns for k in series_of(target, c)}
+    own = (_result_held(data, target), _tested_to(design.TARGETS[target], quarter, day))
+    return [own, *((max(data.newest(k), default=""), _tested_to(k, quarter, day)) for k in sorted(keys))]  # fmt: skip
 
 
 def up_to_date(data: Dataset, target: design.Target, quarter: str, horizon: design.Horizon, model: str) -> bool:  # fmt: skip
-    """Whether every series the model reads goes as far as it did in the tests at this origin.
+    """Nothing the model reads is older than in the tests at this origin: their errors may be quoted for it."""
+    return all(held >= tested for held, tested in _ends(data, target, quarter, horizon, model))
 
-    An average is as old as its oldest member. A simple rule reads the target alone, which `_as_tested` looks at."""
-    day, parts = design.origin_day(target, quarter, horizon), MEMBERS[target] if model in ENSEMBLES else (model,)  # fmt: skip
-    for key in {k for m in parts for c in MODELS[target][m].columns for k in series_of(target, c)}:
-        step = 1 if key in design.CARD_SERIES or key == design.MIGRATION else 3
-        tested = quarter
-        while design.available_on(key, tested) > day:
-            tested = add_months(tested, -step)
-        if max(data.newest(key), default="") < tested:
-            return False
-    return True
+
+def as_tested(data: Dataset, target: design.Target, quarter: str, horizon: design.Horizon, model: str) -> bool:  # fmt: skip
+    """Nothing it reads is older or newer: only then is its own error evidence about this origin."""
+    return all(min(held, quarter) == tested for held, tested in _ends(data, target, quarter, horizon, model))  # fmt: skip
 
 
 def live_quarters(data: Dataset, target: design.Target, now: datetime) -> list[tuple[str, design.Horizon]]:  # fmt: skip
@@ -212,21 +230,21 @@ def nowcasts(data: Dataset, cells: Mapping[Key, Cell], now: datetime) -> list[No
             if not values:
                 continue
             usual = _as_tested(data, target, quarter, horizon)
-            as_tested = {m: usual and up_to_date(data, target, quarter, horizon, m) for m in values}
-            usable = {m: cell.models[m] for m in values if as_tested[m]}  # fmt: skip
+            fresh = {m: up_to_date(data, target, quarter, horizon, m) for m in values}
+            usable = {m: cell.models[m] for m in values if fresh[m]}  # fmt: skip
             shown = headline(usable, cell.reference) if usual else cell.reference
             if shown not in values:
                 shown = next((m for m in BENCHMARKS[target] if m in values), None)
             path = _path(data, target, quarter, cell, now)
             for model, value in values.items():
                 result = cell.models[model]
-                status = result.status if as_tested[model] or result.status == "benchmark" else "experimental"  # fmt: skip
+                status = result.status if fresh[model] or result.status == "benchmark" else "experimental"  # fmt: skip
                 annual = None
                 if target == "cpi":
                     changes = chain.setdefault(model, {})
                     changes[quarter] = value
                     annual = _annual(data.newest(design.CPI), quarter, changes)
                 steps_seen = [{**{k: e[k] for k in ("day", "releases", "corrected", "real_time")}, "value": e["values"][model]} for e in path if model in e["values"]]  # fmt: skip
-                out.append(Nowcast(target, quarter, horizon, model, status, model == shown, value, result.half_width if as_tested[model] else None,
-                                   annual, {**detail[model], "usual_gap": as_tested[model], "path": steps_seen}))  # fmt: skip
+                out.append(Nowcast(target, quarter, horizon, model, status, model == shown, value, result.half_width if fresh[model] else None,
+                                   annual, {**detail[model], "usual_gap": fresh[model], "as_tested": as_tested(data, target, quarter, horizon, model), "path": steps_seen}))  # fmt: skip
     return out
