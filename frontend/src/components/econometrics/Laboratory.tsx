@@ -66,16 +66,17 @@ function Past({ run, cell, picked }: { run: EconRun; cell: Cell; picked: ModelRo
     <QueryBoundary query={query}>
       {(data) => {
         if (!data || data.points.length === 0) return <Thin>The quarter by quarter results are not available.</Thin>;
-        const points = years === "all" ? data.points : data.points.filter((p) => p.quarter >= data.holdout_from);
+        const untouched = data.points.filter((p) => p.quarter >= data.holdout_from);
+        const points = years === "recent" && untouched.length > 0 ? untouched : data.points;
         return (
           <ChartCard title={`${TARGETS[cell.target].title}: forecast against result`} question={`How close was each, ${HORIZONS[cell.horizon].long}?`} unit="percent" height={320}
             source={{ label: "Stats NZ, own calculation", calculated: run.created_at }}
-            caveat="Shaded: the untouched years, used once, after every choice was made. Each forecast used only figures released by its day, but in their latest revised form."
+            caveat={`${untouched.length > 0 ? "Shaded: the untouched years, used once, after every choice was made. " : ""}Each forecast used only figures released by its day, but in their latest revised form.`}
             option={backtestOption({ ...data, points }, drawn, theme)} csvFilename={`backtest-${cell.target}-${cell.horizon}.csv`}
             ariaLabel={`${drawn.map((m) => m.title).join(" and ")} against the published result, ${monthLabel(points[0].quarter)} to ${monthLabel(points.at(-1)!.quarter)}`}
             csvRows={points.map((p) => ({ period: p.quarter, published: p.actual, ...Object.fromEntries(drawn.map((m) => [m.model, p.values[m.model] === undefined ? null : Number(p.values[m.model].toFixed(3))])) }))}
             tableColumns={[{ key: "period", label: "Quarter" }, { key: "published", label: "Published", numeric: true }, ...drawn.map((m) => ({ key: m.model, label: m.title, numeric: true }))]}
-            controls={<Segmented<Years> label="Years shown" value={years} onChange={setYears} options={YEARS} />} />
+            controls={untouched.length > 0 && <Segmented<Years> label="Years shown" value={years} onChange={setYears} options={YEARS} />} />
         );
       }}
     </QueryBoundary>

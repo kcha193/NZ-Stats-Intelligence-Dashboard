@@ -17,7 +17,7 @@ Branch `feat/phase-5b-econometrics` from main `63a0b6e`. [Record](phase-5b-econo
 - Card data helped greatly in 2020 and 2021 and hurt in ordinary quarters. Fuel card spending is a lead for CPI, still experimental.
 - No backtest is real time: copies start in 2026. No regime model qualifies; the page shows a plain rule.
 - A separate implementation, statsmodels and a spoiled-future test agree with the results. They found one defect, in the regime search, now fixed.
-- Tests: 8,607 backend, 747 frontend, 246 dashboard browser tests with two workers (9 skipped), 18 synthetic research (3 skipped), 324 static (96 skipped).
+- Tests: 8,609 backend, 749 frontend, 246 dashboard browser tests with two workers (9 skipped), 18 synthetic research (3 skipped), 324 static (96 skipped).
 - Next: the owner reviews the pull request and takes a bundle backup before the first start (schema 17 to 20). Then selected price indexes (Phase 5C).
 
 ## Phase 5A: the economic briefing, 28 December 2026

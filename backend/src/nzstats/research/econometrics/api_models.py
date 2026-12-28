@@ -46,6 +46,7 @@ class EconPartOut(_Out):
 class EconStepOut(_Out):
     day: str
     releases: list[str]
+    corrected: list[str] = []  # releases whose figures were replaced that day
     value: float
     change: float | None  # against the step before
     real_time: bool

@@ -4,7 +4,8 @@ import { formatAklDateTime, formatCivilDate } from "@/lib/format";
 import { RELEASES, STATUS, TARGETS, nowcastName, pct, signed } from "./words";
 
 const SMALLEST = 0.005; // below this the printed figure is the same
-const names = (s: Step) => (s.releases.length ? s.releases.map((r) => RELEASES[r] ?? r).join(", ") : "Quarter began");
+const names = (s: Step) =>
+  [...s.releases.map((r) => RELEASES[r] ?? r), ...(s.corrected ?? []).map((r) => `${RELEASES[r] ?? r} (corrected)`)].join(", ") || "Quarter began";
 
 function Path({ n }: { n: Nowcast }) {
   const title = TARGETS[n.target].title;

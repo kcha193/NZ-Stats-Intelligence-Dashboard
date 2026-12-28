@@ -140,6 +140,8 @@ The design is unchanged. Defects fixed after the holdout was run:
 - **28 December 2026, `econ-2`: search for the regime models.** The check against statsmodels found that the two-state growth model had stopped at a lower
   peak of its likelihood (-199.52; the best is -198.43). The search now also starts from 30 fixed random points. No growth model then agrees with its own later
   view in 80% of quarters, so none is used, where the first run had used `hmm2`. Regimes enter no forecast, so no GDP, CPI or unemployment result changed.
+- **28 December 2026, `econ-3`: corrected releases in the revision path** (found by the Codex review of PR #76). A correction keeps its release's date, so the path left it out
+  and could end at another figure than the nowcast. It is now a step of its own. The stored figures hold no correction yet, so nothing shown has changed.
 
 Details the text above left open, and what the code does:
 

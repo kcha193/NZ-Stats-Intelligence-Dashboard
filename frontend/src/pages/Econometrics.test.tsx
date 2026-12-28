@@ -18,8 +18,8 @@ const routes = (body: unknown, on = true) => ({
   "/api/capabilities": { internal_drafts: on }, [ROUTE]: body, [`${ROUTE}/backtest/gdp/h2`]: BACKTEST, [`${ROUTE}/backtest/cpi/h2`]: { ...BACKTEST, target: "cpi" },
   [`${ROUTE}/refresh`]: { ...PAGE.status }, "/api/refresh/status": REFRESH,
 });
-const show = (body: unknown, on = true) => {
-  const fetch = mockApi(routes(body, on));
+const show = (body: unknown, on = true, over: Record<string, unknown> = {}) => {
+  const fetch = mockApi({ ...routes(body, on), ...over });
   renderWithProviders(<Econometrics />);
   return fetch;
 };
@@ -93,6 +93,22 @@ it("gives no chance of a state when no growth model earned a place, and says why
   expect(within(regimes).queryByRole("img")).not.toBeInTheDocument();
   expect(within(regimes).queryByRole("columnheader", { name: /Slower state/ })).not.toBeInTheDocument();
   expect(regimes).toHaveTextContent("Slowdown"); // the rule still stands
+});
+
+it("names a correction of a release, not only new releases", async () => {
+  const path = [...NOWCAST.path, { day: "2026-12-22", releases: [], corrected: ["gross-domestic-product"], value: 0.7, change: 0.12, real_time: true }];
+  show(withRun({ nowcasts: [{ ...NOWCAST, path }] }));
+  expect(await region("Nowcast revisions")).toHaveTextContent(/22 Dec 2026\s*GDP \(corrected\)/);
+});
+
+it("offers the untouched years only when there are any", async () => {
+  const points = BACKTEST.points.filter((p) => p.quarter < BACKTEST.holdout_from);
+  expect(points.length).toBeGreaterThan(0);
+  show(PAGE, true, { [`${ROUTE}/backtest/gdp/h2`]: { ...BACKTEST, points } });
+  const lab = await region("Model laboratory");
+  expect(await within(lab).findByRole("img", { name: /against the published result/ })).toBeInTheDocument();
+  expect(within(lab).queryByLabelText("Years shown")).not.toBeInTheDocument();
+  expect(lab).not.toHaveTextContent("Shaded:");
 });
 
 it("shows the test results with the reason each model failed", async () => {

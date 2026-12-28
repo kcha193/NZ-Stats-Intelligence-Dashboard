@@ -19,7 +19,7 @@ from nzstats.research.econometrics.nowcast import Nowcast
 from nzstats.store.db import transaction
 
 log = logging.getLogger(__name__)
-CODE_VERSION = "econ-2"  # raise it when a change to the code can change a figure
+CODE_VERSION = "econ-3"  # raise it when a change to the code can change a figure
 Outcome = Literal["stored", "unchanged", "no_data", "failed"]
 
 

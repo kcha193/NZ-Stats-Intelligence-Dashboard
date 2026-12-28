@@ -13,7 +13,7 @@ export type ModelStatus = "benchmark" | "experimental" | "candidate" | "proven";
 export type Reason =
   | "diagnostic" | "too_few" | "worse_development" | "worse_without_exceptional" | "no_holdout" | "worse_holdout" | "incomplete";
 export type Part = { key: string; title: string; value: number };
-export type Step = { day: string; releases: string[]; value: number; change: number | null; real_time: boolean };
+export type Step = { day: string; releases: string[]; corrected?: string[]; value: number; change: number | null; real_time: boolean };
 export type Alternative = { model: string; title: string; family: string; status: ModelStatus; value: number };
 export type Nowcast = {
   target: Target; quarter: string; horizon: Horizon; model: string; title: string; family: string; status: ModelStatus; usual_gap: boolean;

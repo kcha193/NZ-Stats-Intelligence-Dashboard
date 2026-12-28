@@ -194,7 +194,8 @@ Separate environment and scripts: [benchmarks/econometrics](../benchmarks/econom
 starts from a fixed seed. For two states it reaches the best known peak in every sample tried. **For three states it can still fall short by up to 0.9 in a few shorter samples.** That model is rejected by a wide margin, so no conclusion rests on it.
 Regimes enter no forecast: the GDP, CPI and unemployment results are identical before and after. The page also used to show an unqualified model's probability in one place; it now gives none.
 
-What was not checked by anybody else: no person or other model has reviewed this phase. The second implementation has the same author as the first.
+**Review.** An automatic Codex review of PR #76 found two more faults, both fixed with tests: a corrected release was missing from the revision path, and choosing "Untouched years" with no such results would
+have stopped the page. No person has reviewed the phase. The second implementation has the same author as the first.
 
 ## 13. Commands
 
@@ -211,8 +212,8 @@ The checks are listed in the [benchmark's README](../benchmarks/econometrics/REA
 
 | Suite | Result |
 |---|---|
-| Backend | 8,607 passed (8,330 before this phase); lint and format clean |
-| Frontend unit | 747 passed (727 before); types, lint and build clean; API types unchanged on regeneration |
+| Backend | 8,609 (8,607 in the full run, then two added and run with their own suites; 8,330 before this phase); lint and format clean |
+| Frontend unit | 749 passed (727 before); types, lint and build clean; API types unchanged on regeneration |
 | Dashboard in a browser, two workers | 246 passed, 9 skipped |
 | Synthetic research page | 18 passed, 3 skipped |
 | Public static site | 324 passed, 96 skipped |

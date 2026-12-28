@@ -120,6 +120,47 @@ def test_the_path_ends_at_the_nowcast_and_each_step_names_its_release(conn: sqli
     assert days == sorted(set(days))
 
 
+def test_a_corrected_release_is_a_step_of_its_own(conn: sqlite3.Connection, cells):
+    """A correction keeps the release's date, so it is dated by the day this project stored it."""
+    seed(conn, cuts=CUTS)
+    slug, key = "gross-domestic-product", design.GDP
+    points = economy()[key]
+    fixed = points | {"2026-09": points["2026-09"] + 2.0}
+    store_series(
+        conn,
+        slug,
+        key,
+        fixed,
+        published(slug, "2026-09"),
+        captured=datetime(2026, 12, 22, tzinfo=UTC),
+        name="2026-09",
+    )
+    data = load(conn, NOW)
+    events = next(p for p in nowcast.paths(data, NOW) if p["target"] == "gdp" and p["quarter"] == "2026-12")["events"]  # fmt: skip
+    live = {n.model: n.value for n in nowcast.nowcasts(data, cells, NOW) if n.target == "gdp"}
+    at = [e["day"] for e in events].index("2026-12-22")
+    assert (events[at]["releases"], events[at]["corrected"]) == ([], [slug])
+    assert events[at]["values"]["last"] == pytest.approx(events[at - 1]["values"]["last"] + 2.0)
+    assert events[-1]["values"]["last"] == pytest.approx(live["last"])
+    assert [e["day"] for e in events if e["corrected"]] == ["2026-12-22"]
+
+
+def test_the_same_figures_stored_again_are_not_a_correction(conn: sqlite3.Connection):
+    seed(conn, cuts=CUTS)
+    slug, key = "gross-domestic-product", design.GDP
+    store_series(
+        conn,
+        slug,
+        key,
+        economy()[key],
+        published(slug, "2026-09"),
+        captured=datetime(2026, 12, 22, tzinfo=UTC),
+        name="2026-09",
+    )
+    path = next(p for p in nowcast.paths(load(conn, NOW), NOW) if p["target"] == "gdp" and p["quarter"] == "2026-12")  # fmt: skip
+    assert not any(e["corrected"] for e in path["events"])
+
+
 # --- storing --------------------------------------------------------------------------------------------------------
 
 

@@ -15,7 +15,7 @@ import numpy as np
 
 from nzstats.clock import AKL, from_utc_iso
 from nzstats.research.econometrics import design
-from nzstats.research.econometrics.data import Dataset, Info
+from nzstats.research.econometrics.data import Copy, Dataset, Info
 from nzstats.research.econometrics.ensemble import combine
 from nzstats.research.econometrics.evaluate import Cell, Key, Status
 from nzstats.research.econometrics.features import Frame, NotEnoughData, target_values
@@ -95,21 +95,30 @@ def _all_values(info: Info, target: design.Target, quarter: str, cell: Cell) -> 
 
 
 def _path(data: Dataset, target: design.Target, quarter: str, cell: Cell, now: datetime) -> list[dict]:  # fmt: skip
-    """The same models at the start of the quarter and after each release since, from the copies that were out on each day."""
+    """The same models at the start of the quarter and after each release since, from the copies that were out on each day.
+
+    A correction keeps the date of its release, so it is a step on the day it was stored here."""
     start, today = design.origin_day(target, quarter, "h0"), _today(now)
     slug_of = {k: slug for slug, keys in design.SLUGS.items() for k in keys}
     released: dict[date, set[str]] = {}
+    corrected: dict[date, set[str]] = {}
     for key, copies in data.copies.items():
+        if key not in slug_of:
+            continue
+        before: dict[str, Copy] = {}
         for c in copies:
-            day = from_utc_iso(c.published_at).astimezone(AKL).date()
-            if key in slug_of and start < day <= today:
-                released.setdefault(day, set()).add(slug_of[key])
+            first = before.get(c.release_key)
+            before[c.release_key] = c
+            stamp, steps = (c.published_at, released) if first is None else (c.captured_at, corrected)  # fmt: skip
+            day = from_utc_iso(stamp).astimezone(AKL).date()
+            if start < day <= today and (first is None or first.points != c.points):
+                steps.setdefault(day, set()).add(slug_of[key])
     out = []
-    for day in [start, *sorted(released)]:
+    for day in [start, *sorted({*released, *corrected})]:
         held = data.held(day)
         values, _ = _all_values(held.info, target, quarter, cell)
         if values:
-            out.append({"day": day.isoformat(), "releases": sorted(released.get(day, ())), "real_time": held.authentic, "values": values})  # fmt: skip
+            out.append({"day": day.isoformat(), "releases": sorted(released.get(day, ())), "corrected": sorted(corrected.get(day, ())), "real_time": held.authentic, "values": values})  # fmt: skip
     return out
 
 
@@ -165,7 +174,7 @@ def nowcasts(data: Dataset, cells: Mapping[Key, Cell], now: datetime) -> list[No
                     changes = chain.setdefault(model, {})
                     changes[quarter] = value
                     annual = _annual(data.newest(design.CPI), quarter, changes)
-                steps_seen = [{**{k: e[k] for k in ("day", "releases", "real_time")}, "value": e["values"][model]} for e in path if model in e["values"]]  # fmt: skip
+                steps_seen = [{**{k: e[k] for k in ("day", "releases", "corrected", "real_time")}, "value": e["values"][model]} for e in path if model in e["values"]]  # fmt: skip
                 out.append(Nowcast(target, quarter, horizon, model, status, model == shown, value, result.half_width if usual else None,
                                    annual, {**detail[model], "usual_gap": usual, "path": steps_seen}))  # fmt: skip
     return out
