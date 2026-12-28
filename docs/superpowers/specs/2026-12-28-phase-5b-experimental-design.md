@@ -142,6 +142,8 @@ The design is unchanged. Defects fixed after the holdout was run:
   view in 80% of quarters, so none is used, where the first run had used `hmm2`. Regimes enter no forecast, so no GDP, CPI or unemployment result changed.
 - **28 December 2026, `econ-3`: corrected releases in the revision path** (found by the Codex review of PR #76). A correction keeps its release's date, so the path left it out
   and could end at another figure than the nowcast. It is now a step of its own. The stored figures hold no correction yet, so nothing shown has changed.
+- **28 December 2026, `econ-4`: look-ahead in the rebuilt revision path** (second Codex review of PR #76). Earlier steps of `ens_weighted` and `ens_shrunk` weighed the models by errors of results
+  published later in the quarter. The backtest never did this. Neither ensemble was shown. Those path values move by less than 0.001 points; no nowcast or result changes.
 
 Details the text above left open, and what the code does:
 

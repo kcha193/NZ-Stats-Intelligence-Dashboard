@@ -57,7 +57,7 @@ const months = Array.from({ length: 30 }, (_, i) => `${2024 + Math.floor((i + 5)
 
 export const PAGE: EconometricsPage = {
   run: {
-    id: 3, created_at: "2026-12-28T10:00:00+13:00", design_version: "econ-design-1", code_version: "econ-3", fingerprint: "abc123abc123", seconds: 40,
+    id: 3, created_at: "2026-12-28T10:00:00+13:00", design_version: "econ-design-1", code_version: "econ-4", fingerprint: "abc123abc123", seconds: 40,
     nowcasts: [NOWCAST, CPI, JOBS], cells: [CELL, { ...CELL, horizon: "h1" }, { ...CELL, target: "cpi" }], growth: GROWTH, inflation: INFLATION,
     factor: months.map((month, i) => ({ month, value: 1 - i * 0.1 })),
     series: [{ key: "gdp", name: "Quarterly GDP growth", frequency: "quarterly", unit: "percent", adjusted: true, first: "1986-09", last: "2026-09", observations: 161, missing: 0, lag: 79, copies: 3, revised: 53, mean_revision: 0.11 }],

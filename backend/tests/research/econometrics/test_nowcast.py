@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import cache
 
@@ -143,6 +144,21 @@ def test_a_corrected_release_is_a_step_of_its_own(conn: sqlite3.Connection, cell
     assert events[at]["values"]["last"] == pytest.approx(events[at - 1]["values"]["last"] + 2.0)
     assert events[-1]["values"]["last"] == pytest.approx(live["last"])
     assert [e["day"] for e in events if e["corrected"]] == ["2026-12-22"]
+
+
+def test_an_earlier_step_does_not_weigh_models_by_a_result_that_came_later(conn: sqlite3.Connection):  # fmt: skip
+    """The September result comes out during the December quarter. Before that day its error is unknown."""
+    slug = "labour-market-statistics"
+    seed(conn, cuts=CUTS | {slug: ("2026-06", "2026-09")})
+    data = load(conn, NOW)
+    cell = evaluate.evaluate(backtest.run(data, ("unemployment",), last="2026-09"))["unemployment", "h2"]  # fmt: skip
+    spoiled = {**cell.errors, "ar": {**cell.errors["ar"], "2026-09": 1000.0}}
+    a, b = (nowcast._path(data, "unemployment", "2026-12", c, NOW) for c in (cell, replace(cell, errors=spoiled)))  # fmt: skip
+    out = next(i for i, e in enumerate(a) if slug in e["releases"])
+    for kind in ("ens_weighted", "ens_shrunk"):
+        before, after = ([e["values"][kind] for e in p] for p in (a, b))
+        assert out > 0 and before[:out] == after[:out]
+        assert before[out] != after[out]  # from its own day on, it counts
 
 
 def test_the_same_figures_stored_again_are_not_a_correction(conn: sqlite3.Connection):

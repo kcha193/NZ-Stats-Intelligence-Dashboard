@@ -86,7 +86,10 @@ def _all_values(info: Info, target: design.Target, quarter: str, cell: Cell) -> 
             detail[model] = {"base": f.base, "contributions": dict(f.contributions), **f.detail, "steps": frame.steps}  # fmt: skip
     members = {m: values[m] for m in MEMBERS[target] if m in values}
     if len(members) == len(MEMBERS[target]):
-        past = {m: list(cell.errors.get(m, {}).values()) for m in members}
+        known = target_values(
+            target, info.values(design.TARGETS[target])
+        )  # an error counts from the day its result was out
+        past = {m: [e for q, e in cell.errors.get(m, {}).items() if q in known] for m in members}
         for kind in ENSEMBLES:
             if kind in cell.models:
                 values[kind], weights = combine(kind, members, past)
