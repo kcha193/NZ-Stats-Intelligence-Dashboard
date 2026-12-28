@@ -194,9 +194,10 @@ Separate environment and scripts: [benchmarks/econometrics](../benchmarks/econom
 starts from a fixed seed. For two states it reaches the best known peak in every sample tried. **For three states it can still fall short by up to 0.9 in a few shorter samples.** That model is rejected by a wide margin, so no conclusion rests on it.
 Regimes enter no forecast: the GDP, CPI and unemployment results are identical before and after. The page also used to show an unqualified model's probability in one place; it now gives none.
 
-**Review.** Three automatic Codex reviews of PR #76 found four more faults, all fixed with tests. One was look-ahead: in the rebuilt revision path, two weighted ensembles used errors of results published later in the quarter. The backtests did not, and
+**Review.** Four automatic Codex reviews of PR #76 found six more faults, all fixed with tests. One was look-ahead: in the rebuilt revision path, two weighted ensembles used errors of results published later in the quarter. The backtests did not, and
 neither ensemble was shown; the path values moved by less than 0.001 points. `leakage.py` had missed it because it tests the backtests, not that path. The others: a corrected release was missing from the revision path, and choosing "Untouched years" with no such results would
-have stopped the page; and one card industry published a month behind the others would have stopped every new nowcast, leaving the last ones in place. No person has reviewed the phase. The second implementation has the same author as the first.
+have stopped the page; and one card industry published a month behind the others would have stopped every new nowcast, leaving the last ones in place.
+Two of the last ones were of that same kind (a gap or a short history in one series), so 77 damaged copies of the synthetic data were run: that found two more, now fixed, and all 77 finish. The held figures have no such damage, and the results are identical. No person has reviewed the phase. The second implementation has the same author as the first.
 
 ## 13. Commands
 
@@ -213,7 +214,7 @@ The checks are listed in the [benchmark's README](../benchmarks/econometrics/REA
 
 | Suite | Result |
 |---|---|
-| Backend | 8,612 (8,607 in the full run, then five added and run with their own suites; 8,330 before this phase); lint and format clean |
+| Backend | 8,617 (8,607 in the full run, then ten added and run with their own suites; 8,330 before this phase); lint and format clean |
 | Frontend unit | 749 passed (727 before); types, lint and build clean; API types unchanged on regeneration |
 | Dashboard in a browser, two workers | 246 passed, 9 skipped |
 | Synthetic research page | 18 passed, 3 skipped |

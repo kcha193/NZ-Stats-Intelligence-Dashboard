@@ -9,7 +9,7 @@ import sqlite3
 import pytest
 
 from nzstats.research import cli
-from nzstats.research.econometrics import design, readiness, run
+from nzstats.research.econometrics import backtest, design, evaluate, readiness, regimes, run
 from nzstats.research.econometrics.data import load
 from tests.research.econometrics.support import NOW, dataset, economy, seed
 
@@ -102,3 +102,39 @@ def test_the_command_explains_an_empty_database(conn, tmp_path, capsys, monkeypa
     args = argparse.Namespace(holdout=False, json=None, readiness=False, target=None)
     assert cli._econometrics(args, argparse.Namespace(db_path=path), {}) == 3
     assert "no official figures" in capsys.readouterr().out
+
+
+# --- one damaged series never stops the rest (none is damaged in the figures held on 28 December 2026) ---------------
+
+
+def later(points: dict[str, float], first: str) -> dict[str, float]:
+    return {p: v for p, v in points.items() if p >= first}
+
+
+@pytest.mark.parametrize("first", ["2012-03", "2024-03"])
+def test_a_target_with_only_recent_results_is_left_out(first):
+    """No development quarter means nothing to choose a model by, so there is no cell and the other targets go on."""
+    points = economy()
+    points[design.UNEMPLOYMENT] = later(points[design.UNEMPLOYMENT], first)
+    cells = run.evaluate_all(dataset(points), ("unemployment",), holdout=True)
+    assert all(c.development[0] < design.HOLDOUT_FROM for c in cells.values())
+    assert bool(cells) == (first < "2020")
+
+
+def test_a_comparison_of_very_few_forecasts_gives_no_p_value():
+    assert evaluate.clark_west([1.0], [0.5], lags=1) is None
+    assert evaluate.clark_west([], [], lags=1) is None
+
+
+def test_card_history_shorter_than_a_training_row_leaves_out_the_factor_model_only():
+    points = economy()
+    points[design.FACTOR_PANEL[0]] = later(points[design.FACTOR_PANEL[0]], "2012-01")
+    info = dataset(points).known(design.origin_day("gdp", "2014-06", "h2"))
+    assert set(backtest.forecasts_at(info, "gdp", "2014-06", ("dfm", "mean"))) == {"mean"}
+
+
+def test_a_missing_month_in_one_industry_leaves_out_the_momentum_chart_only():
+    points = economy()
+    del points[design.FACTOR_PANEL[2]]["2015-06"]
+    assert regimes._factor(dataset(points)) == []
+    assert regimes._factor(dataset()) != []

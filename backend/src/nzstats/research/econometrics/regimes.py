@@ -192,7 +192,7 @@ def _factor(data: Dataset) -> list[dict]:
         return []
     first, last = max(min(p) for p in held), min(max(p) for p in held)
     months = month_range(add_months(first, 1), last)
-    if len(months) < 60:
+    if len(months) < 60 or any(m not in p for p in held for m in months):
         return []
     panel = np.array([[100 * np.log(p[m] / p[add_months(m, -1)]) for p in held] for m in months])
     states = factor.fit(panel).states

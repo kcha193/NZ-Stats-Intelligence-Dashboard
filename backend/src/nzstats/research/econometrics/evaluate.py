@@ -113,8 +113,10 @@ def clark_west(small: Sequence[float], large: Sequence[float], *, lags: int) -> 
     It asks another question than a lower RMSE: a larger model can carry information and still forecast worse in a sample."""
     s, g = np.asarray(small, dtype=float), np.asarray(large, dtype=float)
     adjusted = s**2 - (g**2 - (s - g) ** 2)
+    if len(adjusted) < design.MIN_DEVELOPMENT:
+        return None
     variance = long_run_variance(adjusted, lags)
-    if len(adjusted) < design.MIN_DEVELOPMENT or variance <= 1e-12:
+    if variance <= 1e-12:
         return None
     return 0.5 * math.erfc(float(adjusted.mean()) / math.sqrt(variance / len(adjusted)) / math.sqrt(2))  # fmt: skip
 
@@ -291,11 +293,13 @@ def condition_labels(data: Dataset) -> dict[str, frozenset[str]]:
 
 def evaluate(records: Iterable[Record], *, prospective: Prospective | None = None,
              labels: Mapping[str, frozenset[str]] | None = None) -> dict[Key, Cell]:  # fmt: skip
-    """Every cell of the records: one target at one origin."""
+    """Every cell of the records: one target at one origin. Without a development quarter there is nothing to choose by, so no cell."""
     held: dict[Key, dict[str, dict[str, Record]]] = defaultdict(lambda: defaultdict(dict))
     for r in records:
         held[r.target, r.horizon][r.model][r.quarter] = r
     marks = labels if labels is not None else period_labels()
     return {
-        (t, h): _cell(t, h, models, prospective or {}, marks) for (t, h), models in held.items()
+        (t, h): _cell(t, h, models, prospective or {}, marks)
+        for (t, h), models in held.items()
+        if any(q < design.HOLDOUT_FROM for r in models.values() for q in r)
     }
