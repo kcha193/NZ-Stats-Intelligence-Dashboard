@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import calendar
 from datetime import date, timedelta
+from functools import lru_cache
 from typing import Literal
 
 from nzstats.stats.periods import add_months
@@ -71,11 +72,13 @@ INTERVAL_LEVEL, MIN_INTERVAL_ERRORS, MIN_COVERAGE_TARGETS = 0.8, 20, 20
 ROLLING_EVALUATION = 12
 
 
+@lru_cache(maxsize=4096)
 def period_end(period: str) -> date:
     year, month = int(period[:4]), int(period[5:])
     return date(year, month, calendar.monthrange(year, month)[1])
 
 
+@lru_cache(maxsize=65536)
 def available_on(key: str, period: str) -> date:
     """The day a figure counts as known in a backtest."""
     return period_end(period) + timedelta(days=_LAG[key])

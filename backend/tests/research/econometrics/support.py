@@ -31,13 +31,15 @@ def economy(rng_seed: int = 1, *, signal: float = 1.0) -> Economy:
         f[i] = 0.5 * f[i - 1] + rng.normal(0, 0.6)
     out: Economy = {}
     for n, key in enumerate(design.CARD_SERIES):
-        g = 0.4 + (0.5 + 0.05 * n) * f + rng.normal(0, 0.8, len(f))
+        g = 0.4 + (0.5 + 0.05 * n) * f + rng.normal(0, 0.25, len(f))
         level = 1000 * np.exp(np.cumsum(g) / 100)
         out[key] = {m: float(v) for m, v in zip(months, level, strict=True) if m >= "2002-10"}
     quarters = [
         m for m in month_range("2000-03", LAST_QUARTER) if m[5:] in ("03", "06", "09", "12")
     ]
-    activity = {q: float(np.mean([f[months.index(add_months(q, -k))] for k in range(3)])) if q >= "2002-03" else 0.0 for q in quarters}  # fmt: skip
+    # Growth between quarterly averages weighs the growth of five months one, two, three, two, one.
+    path = {q: [f[months.index(add_months(q, -k))] for k in range(5)] for q in quarters if q >= "2002-06"}  # fmt: skip
+    activity = {q: float(np.dot(path[q], [1, 2, 3, 2, 1]) / 6) if q in path else 0.0 for q in quarters}  # fmt: skip
 
     def growing(start: float, drift: float, load: float, noise: float) -> dict[str, float]:
         x, points = start, {}
