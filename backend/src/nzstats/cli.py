@@ -497,6 +497,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             internal_drafts_router,
             owner_opted_in,
         )
+        from nzstats.research.econometrics.builder import EconometricsBuilder
         from nzstats.research.on_open import reserve_bank_source
         from nzstats.research.private_api import private_bind_refusal, private_research_router
 
@@ -519,9 +520,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if refusal is not None:  # before the app, the database or the scheduler exist
             print(refusal, file=sys.stderr)
             return 2
-        # The briefing is written last, from whatever the check has just stored, and only where it can be read.
+        # The nowcasts come after the new releases and the briefing last, from whatever the check has just stored, and
+        # only where they can be read.
         briefing = BriefingBuilder(settings) if args.internal_drafts else None
-        extras = [reserve_bank_source(settings), *([briefing.source] if briefing else [])]
+        econometrics = EconometricsBuilder(settings) if args.internal_drafts else None
+        extras = [reserve_bank_source(settings), *(b.source for b in (econometrics, briefing) if b)]
         uvicorn.run(
             create_app(
                 settings,
@@ -530,7 +533,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 routers=[research_router()]
                 + ([private_research_router(enabled=True)] if args.private_research else [])
                 + (
-                    [internal_drafts_router(enabled=True, briefing=briefing)]
+                    [
+                        internal_drafts_router(
+                            enabled=True, briefing=briefing, econometrics=econometrics
+                        )
+                    ]
                     if args.internal_drafts
                     else []
                 ),

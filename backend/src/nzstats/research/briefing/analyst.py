@@ -254,7 +254,7 @@ def permitted(facts: Sequence[BriefFact], registry: Mapping[str, Institution]) -
     """The facts a loopback model may read: official Stats NZ figures and nothing else, whatever the registry allows for other uses."""
     return tuple(
         f for f in facts
-        if f.institution is None and not f.versions and f.domain != "forecasts" and f.subject != "ocr" and f.relevance <= 2
+        if f.institution is None and not f.versions and f.domain not in ("forecasts", "nowcasts") and f.subject != "ocr" and f.relevance <= 2
         and f.id != "cpi_top_group"  # it is a share of the total, always "up", whichever way inflation went
     )  # fmt: skip
 

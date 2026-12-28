@@ -305,6 +305,16 @@ def add_research_parser(sub: argparse._SubParsersAction) -> None:
     p_insights.add_argument(
         "--again", action="store_true", help="run even when the facts have not changed"
     )
+    p_econ = rsub.add_parser(
+        "econometrics",
+        help="run the nowcasting backtest on official figures, read-only and offline (5B); prints errors and states",
+    )
+    p_econ.add_argument("--target", action="append", choices=["gdp", "cpi", "unemployment"])
+    p_econ.add_argument(
+        "--holdout", action="store_true", help="include the quarters from March 2022"
+    )
+    p_econ.add_argument("--readiness", action="store_true", help="also print the data audit")
+    p_econ.add_argument("--json", metavar="FILE", help="write the full result")
     p_diag = rsub.add_parser(
         "diagnose",
         help="replay one stored summary under two verifier versions, read-only; prints codes and counts only (4V; calls no model)",
@@ -1582,6 +1592,64 @@ def _cpi_reconcile(
     return 0 if result.ok else 1
 
 
+def _econometrics(
+    args: argparse.Namespace, settings: Settings, registry: dict[str, Institution]
+) -> int:
+    """The database is opened `mode=ro`, never created or migrated. Official figures only: no institution's forecast is read."""
+    from nzstats.research.econometrics import design, readiness, run
+    from nzstats.research.econometrics.data import load
+
+    if not settings.db_path.exists():
+        _emit("cannot run: there is no database")
+        return 3
+    conn = sqlite3.connect(f"{settings.db_path.resolve().as_uri()}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        data = load(conn, utc_now())
+        if not any(data.newest(k) for k in design.TARGETS.values()):
+            _emit("cannot run: no official figures are stored yet")
+            return 3
+        if args.readiness:
+            for r in readiness.audit(conn, data):
+                size = "" if r.mean_revision is None else f" by {r.mean_revision:.3g} on average"
+                _emit(f"{r.key}: {r.frequency}, {r.first} to {r.last}, {r.observations} figures, {r.missing} missing,"
+                      f" out after {r.lag} days, {r.copies} copies, {r.revised} revised{size}")  # fmt: skip
+            for target, (real, every) in readiness.real_time_origins(data).items():
+                _emit(
+                    f"{target}: at {real} of {every} backtest origins every figure had already been copied; the backtest reads the newest figures"
+                )
+    except sqlite3.OperationalError as exc:
+        log.warning("econometrics could not read the database: %s", exc)
+        _emit("cannot run: the database is older than this command; start the dashboard once to update it")  # fmt: skip
+        return 3
+    finally:
+        conn.close()
+    cells = run.evaluate_all(data, args.target or tuple(design.TARGETS), holdout=args.holdout)
+    _emit(f"design {design.DESIGN_VERSION}, figures {data.fingerprint[:12]}, holdout: {'included' if args.holdout else 'not run'}")  # fmt: skip
+    if not cells:
+        _emit("no target has enough past results to judge a model by")
+
+    def ratio(value: float | None) -> str:
+        """Too few quarters, or a reference without error, leave no ratio. Zero is a ratio."""
+        return "n/a" if value is None else f"{value:.2f}"
+
+    for (target, horizon), cell in cells.items():
+        _emit(f"{target} {horizon}: reference {cell.reference}, shown {cell.headline}")
+        for name, m in cell.models.items():
+            if "incomplete" in m.reasons:
+                _emit(f"  {name}: {m.status}, incomplete")
+                continue
+            d, h = m.development, m.holdout
+            seen = "fewer than 8 development forecasts" if d is None else (
+                f"RMSE {d.rmse:.3f} (ratio {ratio(m.ratio)}, {ratio(m.calm_ratio)} without exceptional quarters, n {d.n})")  # fmt: skip
+            held = f", holdout {h.rmse:.3f} (ratio {ratio(m.holdout_ratio)}, n {h.n})" if h else ""
+            _emit(f"  {name}: {m.status}, {seen}{held}")
+    if args.json:
+        body = {"design": design.DESIGN_VERSION, "fingerprint": data.fingerprint, "cells": run.to_payload(cells)}  # fmt: skip
+        Path(args.json).write_text(json.dumps(body, indent=1, allow_nan=False))
+    return 0
+
+
 def _policy_command(name: str):
     """A Phase 4W handler, imported only when its command runs: `serve`, the scheduler and the API never load it."""
 
@@ -1598,4 +1666,4 @@ _SUMMARY_COMMANDS = {"run-policy": _policy_command("run_policy"), "policy-init":
                      "cpi-reconcile": _cpi_reconcile, "purge": _purge, "orphans": _orphans, "summarise": _summarise, "import": _import, "health": _health, "bank-status": _bank_status, "tables": _tables, "cpi-vintages": _cpi_vintages, "summaries": _list, "summary": _show,
                      "approve": _review, "reject": _review, "publish": _publication,
                      "withdraw": _publication, "readiness": _readiness,
-                     "quality": _quality, "evaluate": _evaluate, "check-gold": _check_gold, "gold-worksheet": _gold_worksheet, "owner-review-package": _owner_review_package, "score-gold": _score_gold, "diagnose": _diagnose, "insights": _insights}  # fmt: skip
+                     "quality": _quality, "evaluate": _evaluate, "check-gold": _check_gold, "gold-worksheet": _gold_worksheet, "owner-review-package": _owner_review_package, "score-gold": _score_gold, "diagnose": _diagnose, "insights": _insights, "econometrics": _econometrics}  # fmt: skip

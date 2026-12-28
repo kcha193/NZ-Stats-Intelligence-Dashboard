@@ -22,7 +22,7 @@ type Props = {
   title: string;
   question: string;
   unit: string;
-  source: { label: string; url?: string | null; updated?: string | null; captured?: string | null };
+  source: { label: string; url?: string | null; updated?: string | null; captured?: string | null; calculated?: string };
   caveat?: string;
   option: EChartsCoreOption;
   ariaLabel: string;
@@ -41,7 +41,8 @@ export function ChartCard({
   const theme = useChartTheme();
   const [exporting, setExporting] = useState(false);
   const [exportStatus, setExportStatus] = useState("");
-  const publication = source.updated
+  // `calculated`: our own figures, which nobody published.
+  const publication = source.calculated ? `calculated ${formatAklDate(source.calculated)}` : source.updated
     ? `published ${formatAklDate(source.updated)}`
     : "publication date unavailable";
   const captured = source.captured ? formatAklDateTime(source.captured) : null;

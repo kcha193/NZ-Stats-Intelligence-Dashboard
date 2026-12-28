@@ -625,7 +625,8 @@ def refresh_status(conn: sqlite3.Connection, series: Iterable[str], mode: str) -
     others = [
         conn.execute(f"SELECT MAX({column}) FROM {table}").fetchone()[0]
         for table, column in (("ocr_check", "snapshot_id"), ("research_table_extraction", "id"),
-                              ("research_briefing", "id"), ("research_briefing_reading_run", "id"))
+                              ("research_briefing", "id"), ("research_briefing_reading_run", "id"),
+                              ("research_econ_nowcast", "id"))
         if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
     ]  # fmt: skip
     if any(others):

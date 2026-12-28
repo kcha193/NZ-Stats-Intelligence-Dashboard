@@ -47,7 +47,7 @@ WHY = {
 }
 _TITLES = (("growth", "Economic growth"), ("inflation", "Inflation"), ("labour", "Labour market"),
            ("consumption", "Household spending"), ("population", "Population and housing"),
-           ("policy", "Monetary policy"), ("forecasts", "Forecast developments"))  # fmt: skip
+           ("policy", "Monetary policy"), ("nowcasts", "Nowcasts"), ("forecasts", "Forecast developments"))  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -241,7 +241,7 @@ def _sections(facts: Mapping[str, BriefFact]) -> list[Section]:
         "labour": [*said("unemployment", "employment"), _jobs_story(facts), *about("unemployment"), *said("participation", "underutilisation", "wages"), _real_pay(facts)],
         "consumption": said("cards_three_months", "cards_monthly"),  # type: ignore[dict-item]
         "population": said("net_migration", "cpi_rents", "cpi_new_housing"),  # type: ignore[dict-item]
-        "policy": policy, "forecasts": forecasts,  # type: ignore[dict-item]
+        "policy": policy, "nowcasts": matching(lambda f: f.domain == "nowcasts"), "forecasts": forecasts,  # type: ignore[dict-item]
     }  # fmt: skip
     return [Section(k, t, kept) for k, t in _TITLES if (kept := tuple(s for s in body[k] if s is not None))]  # fmt: skip
 

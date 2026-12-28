@@ -267,6 +267,9 @@ def test_an_older_schema_set_restores_and_asks_for_a_migrate(tmp_path) -> None:
         "ops_alert",
         "ops_notification",
         "research_policy_event",
+        "research_econ_check",
+        "research_econ_nowcast",
+        "research_econ_run",
         "research_table_rejection",
         "research_table_forecast",
         "research_table_extraction",
@@ -297,7 +300,7 @@ def test_an_older_schema_set_restores_and_asks_for_a_migrate(tmp_path) -> None:
         ).fetchone()
         is not None
     )
-    assert migrate(copy) == 19
+    assert migrate(copy) == 20
     copy.close()
     assert verify_backup(tmp_path / "restored" / "nzstats.db").ok
 
