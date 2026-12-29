@@ -137,7 +137,10 @@ def create_app(
     app.state.ops_status_enabled = (
         ops_status_enabled  # `serve` turns it off for a non-loopback bind
     )
-    app.state.analysable_slugs = set(build_adapters(settings))
+    adapters = build_adapters(settings)
+    app.state.collected_slugs = set(adapters)
+    # A release may be read only for its figures: it then has no analysis to link to.
+    app.state.analysable_slugs = {s for s, a in adapters.items() if getattr(a, "explained", True)}
     for extra in routers:
         app.include_router(extra, prefix="/api")
     app.include_router(refresh_router, prefix="/api")

@@ -40,7 +40,7 @@ def _refuse_unless_local_dashboard(request: Request) -> None:
 
 def _status(request: Request, conn) -> RefreshStatusOut:
     return refresh_status(
-        conn, request.app.state.analysable_slugs, request.app.state.collection_mode
+        conn, request.app.state.collected_slugs, request.app.state.collection_mode
     )
 
 

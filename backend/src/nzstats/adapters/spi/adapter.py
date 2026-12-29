@@ -157,6 +157,7 @@ class SpiAdapter:
     optional_series_prefixes = (WEIGHT_PREFIX,)
     previous_keys = KEYS
     preserve_publication_coverage = True
+    explained = False  # read for the inflation page; no story of its own
 
     def parse(self, page: ReleasePage, files: Mapping[str, bytes]) -> ParsedBundle:
         title = parse_title(page.title)
