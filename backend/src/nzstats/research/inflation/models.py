@@ -185,7 +185,7 @@ def forecasts(info: Info, prices: Prices, quarter: str, *, weights_ok: bool = Tr
         try:
             found = rule(f)
         except (NotEnoughData, np.linalg.LinAlgError) as exc:
-            log.info("%s has no forecast for %s: %s", model, quarter, exc)
+            log.debug("%s has no forecast for %s: %s", model, quarter, exc)
             continue
         if np.isfinite(found.value):
             out[model] = found
