@@ -131,3 +131,15 @@ def test_a_quarter_with_a_result_is_not_forecast():
 def test_the_design_covers_each_part_of_the_basket_once():
     assert sum(c.printed for c in design.COMPONENTS) == pytest.approx(design.PRINTED_TOTAL, abs=0.06)  # fmt: skip
     assert add_months(design.BASES[-1], 3) == design.FIRST_USED[-1]
+
+
+@pytest.mark.parametrize(("slug", "moves"), [("petrol", False), ("diesel", False), ("food", True)])
+def test_fuel_stays_where_it_is_and_other_prices_follow_their_season(slug, moves):
+    """Prices that rose two percent every December, known to November."""
+    levels, level = {}, 1000.0
+    for month in month_range("2015-01", "2026-11"):
+        level *= 1.02 if month[5:] == "12" else 1.0
+        levels[month] = level
+    assert project(slug, levels, "2026-12")["2026-12"] == pytest.approx(
+        level * (1.02 if moves else 1.0)
+    )

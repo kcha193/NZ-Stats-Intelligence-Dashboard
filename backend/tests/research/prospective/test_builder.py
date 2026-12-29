@@ -193,3 +193,17 @@ def test_the_payload_has_no_figure_that_is_not_a_number(built):
 
 def test_the_support_world_is_the_same_each_time():
     assert points()[econ.CPI] == points()[econ.CPI] and exploratory().records
+
+
+def test_a_late_price_series_holds_up_only_the_models_that_read_it(conn, tmp_path):
+    """Rents end in October, everything else in November, as in two official releases."""
+    store_figures(conn, prices=False)
+    levels = visible(monthly())
+    levels["rents_stock"] = {m: v for m, v in levels["rents_stock"].items() if m <= "2026-10"}
+    seed_prices(conn, levels)
+    assert nowcasts(tmp_path).build(conn) == "stored" and forecasts().build(conn) == "stored"
+    cpi = {r.model: r for r in archive.rows(conn) if r.target == "cpi"}
+    readers = {*design.SINGLE, *design.COMBINED} - {"bayes_ar", "dlm_level"}
+    assert {m for m, r in cpi.items() if r.reason == "inputs_differ"} >= readers & cpi.keys()
+    assert all(cpi[m].counts for m in ("bayes_ar", "dlm_level"))
+    assert {r.target for r in archive.rows(conn) if r.shown} == {"gdp", "cpi", "unemployment"}

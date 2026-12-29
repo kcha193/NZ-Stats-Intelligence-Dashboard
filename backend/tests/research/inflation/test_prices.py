@@ -68,6 +68,14 @@ def test_a_missing_month_leaves_its_quarter_out():
     assert "2020-06" not in quarterly and {"2020-03", "2020-09"} <= quarterly.keys()
 
 
+def test_a_quarterly_figure_repeated_by_month_waits_for_the_end_of_its_quarter():
+    """Before October 2024 the file gives electricity one figure for all three months, so its first month holds the whole quarter."""
+    levels = visible(monthly())
+    levels["electricity"] = {m: v for m, v in levels["electricity"].items() if m <= "2024-07"}
+    held = price_data(levels).held().levels["electricity"]
+    assert "2024-07" not in held and max(held) == "2024-06"
+
+
 def test_new_basket_weights_are_noticed():
     levels = visible(monthly())
     assert price_data(levels).weights_changed == []

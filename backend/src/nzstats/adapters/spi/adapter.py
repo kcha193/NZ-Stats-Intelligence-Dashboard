@@ -43,7 +43,7 @@ HEADER = ["Series_reference", "Period", "Data_value", "STATUS", "UNITS", "Subjec
 MAX_FILE, MAX_ROWS = 40_000_000, 300_000  # November 2026: 10.9 MB and about 70,000 rows
 PERIOD = re.compile(r"[1-9][0-9]{3}\.(0[1-9]|1[0-2])")
 SHORT_OCTOBER = re.compile(r"[1-9][0-9]{3}\.1")
-STATUS = {"FINAL": ObsStatus.FINAL, "REVISED": ObsStatus.UNKNOWN}
+STATUS = {"FINAL": ObsStatus.FINAL, "P": ObsStatus.PROVISIONAL, "REVISED": ObsStatus.UNKNOWN}
 PCT_TOLERANCE = (
     0.05 + 1e-6
 )  # the percentages are printed to one decimal; measured maximum 0.05000000005
@@ -221,7 +221,8 @@ class SpiAdapter:
             if d.key != _expected(d.key).key or d.definition_id != d.key:
                 add("metadata", "error", "Unexpected price series")
             if max(now) != reference_period:
-                add("reference", "error", f"{d.key} does not end at the release's reference month")
+                # Rents were "NA" in the newest month of two releases. What reads them waits; food and the others do not.
+                add("reference", "error" if d.key == FOOD else "warning", f"{d.key} does not end at the release's reference month")  # fmt: skip
             before = previous.get(d.key) or {}
             if lost := set(before) - set(now):
                 # Only food blocks the release; a shorter history elsewhere takes away only what needs it.

@@ -1,6 +1,7 @@
 import io
 import re
 import zipfile
+from dataclasses import replace
 from datetime import datetime
 
 import pytest
@@ -226,3 +227,31 @@ def test_a_short_october_never_stands_in_for_a_missing_january():
     source["spi_csv"] = source["spi_csv"].replace(b'"2020.01"', b'"2020.1"')
     with pytest.raises(IngestError, match="repeats a month"):
         parse(source)
+
+
+RENTS = "spi.index.nsa.rents_stock"
+
+
+def test_a_late_series_is_kept_short_and_does_not_hold_up_the_rest(rt, site):
+    """December 2024 and February 2025: Stats NZ published the release with "NA" for the newest rents."""
+    _, key, urls = seed_spi(rt, site)
+    late = edited('"CPIM.SE9041S","2026.11",1812', '"CPIM.SE9041S","2026.11",NA')
+    site.routes[urls["spi_csv"]] = (200, late["spi_csv"], "text/csv")
+    out = ingest_release(rt, key, now_fn=lambda: NOW)
+    assert out.outcome == "ingested" and any(f"{RENTS} does not end" in w for w in out.warnings)
+    assert max(repo.latest_points(rt.conn, RENTS)) == "2026-10"
+    assert max(repo.latest_points(rt.conn, "spi.index.nsa.food")) == "2026-11"
+
+
+def test_food_must_reach_the_reference_month():
+    bundle = parse(edited('"CPIM.SE9041S","2026.11",1812', '"CPIM.SE9041S","2026.11",NA'))
+    short = [replace(s, observations=s.observations[:-1]) if s.definition.key == "spi.index.nsa.food" else s for s in bundle.series]  # fmt: skip
+    found = SpiAdapter().validate(replace(bundle, series=tuple(short)), reference_period="2026-11", previous={})  # fmt: skip
+    assert {(f.message.split()[0], f.severity) for f in found if f.rule == "reference"} == {("spi.index.nsa.food", "error"), (RENTS, "warning")}  # fmt: skip
+
+
+def test_a_provisional_rent_is_read_and_marked():
+    """April and May 2026 gave the newest rents the status "P"; in June the same months were final."""
+    source = edited('"CPIM.SE9041S","2026.11",1812,"FINAL"', '"CPIM.SE9041S","2026.11",1812,"P"')
+    rents = next(s for s in parse(source).series if s.definition.key == RENTS)
+    assert rents.observations[-1].status == "provisional" and rents.observations[-1].value == 1812

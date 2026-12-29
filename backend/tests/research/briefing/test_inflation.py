@@ -123,6 +123,9 @@ def test_no_model_reads_them_and_none_leads(held):
     snapshot = build_snapshot(held, LATER, None)
     mine = [f for f in snapshot.facts if f.domain == "prices" or f.id.startswith("prospective.")]
     assert mine and analyst.permitted(mine, {}) == ()
+    assert (
+        analyst.permitted([replace(f, relevance=1) for f in mine], {}) == ()
+    )  # by what they are, not how much they matter
     content = compose(snapshot, None)
     assert not {x.fact_id for x in content.leads} & {f.id for f in mine}
     by_key = {s.key: [i for x in s.statements for i in x.fact_ids] for s in content.sections}
