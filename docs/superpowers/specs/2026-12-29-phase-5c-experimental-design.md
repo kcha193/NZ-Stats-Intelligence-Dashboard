@@ -173,6 +173,7 @@ Each copy has a time of publication and of capture. Evidence for a past day is *
 3. In the regressions a month not yet known takes the last known level, in training rows too. Only `components` projects a seasonal change.
 4. Changes in food, rents, alcohol and tobacco and `covered` have their seasonal mean removed, from the training window. Fuel prices do not.
 5. A component enters `components` when its first month after the last known CPI quarter is measured monthly and its last 8 quarters are complete.
-   A quarter with a missing month (domestic air transport, June 2020) therefore keeps it out for two years.
+   A quarter with a missing month keeps it out for two years. Domestic air transport has no prices for June 2020, the base of the 2020 weights,
+   so its share is unknown until the December 2024 base: it stays in the rest (0.5% of the basket) until eight quarters on that base are out, in January 2027.
 6. The Bayesian prior variances are stated at the prior mean of the error variance; the conjugate form scales them with it.
 7. At `h0` the last CPI known is two quarters back. The shares of that quarter are used.
