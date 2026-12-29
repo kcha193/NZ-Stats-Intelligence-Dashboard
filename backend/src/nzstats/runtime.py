@@ -13,6 +13,7 @@ from nzstats.adapters.ect.adapter import EctAdapter
 from nzstats.adapters.gdp.adapter import GdpAdapter
 from nzstats.adapters.labour.adapter import LabourAdapter
 from nzstats.adapters.migration.adapter import MigrationAdapter
+from nzstats.adapters.spi.adapter import SpiAdapter
 from nzstats.config import Settings
 from nzstats.publish.provenance import mark_fixture_data
 from nzstats.sources.artifacts import ArtifactStore
@@ -26,12 +27,14 @@ def build_adapters(settings: Settings) -> dict[str, Adapter]:
     cpi = CpiAdapter()
     gdp = GdpAdapter()
     labour = LabourAdapter()
+    spi = SpiAdapter()
     return {
         migration.series_slug: migration,
         ect.series_slug: ect,
         cpi.series_slug: cpi,
         gdp.series_slug: gdp,
         labour.series_slug: labour,
+        spi.series_slug: spi,
     }
 
 

@@ -165,4 +165,14 @@ Each copy has a time of publication and of capture. Evidence for a past day is *
 
 ## Changes
 
-None.
+**Clarifications, 29 December 2026, before any model was run.** The text above left these open; no result had been seen.
+
+1. The eight series that begin in June 2011 have their first complete quarter in September 2011, so their first change, and the first training row of a model that reads them, is December 2011.
+   With the minimum of 20 rows the regressions start at `h0` one quarter later (March 2017).
+2. Quarters before the first weight base (June 2014) use that base, price-updated backwards. Every origin tested is after it was public.
+3. In the regressions a month not yet known takes the last known level, in training rows too. Only `components` projects a seasonal change.
+4. Changes in food, rents, alcohol and tobacco and `covered` have their seasonal mean removed, from the training window. Fuel prices do not.
+5. A component enters `components` when its first month after the last known CPI quarter is measured monthly and its last 8 quarters are complete.
+   A quarter with a missing month (domestic air transport, June 2020) therefore keeps it out for two years.
+6. The Bayesian prior variances are stated at the prior mean of the error variance; the conjugate form scales them with it.
+7. At `h0` the last CPI known is two quarters back. The shares of that quarter are used.

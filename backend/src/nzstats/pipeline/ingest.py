@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from nzstats.adapters.base import Adapter, ParsedBundle
+from nzstats.adapters.cpi.releases import READ_SQL
 from nzstats.clock import AKL, from_utc_iso, utc_now
 from nzstats.domain import (
     ErrorClass,
@@ -425,10 +426,10 @@ def backfill(
     keys = [
         r["release_key"]
         for r in rt.conn.execute(
-            f"SELECT release_key FROM release WHERE series_slug IN ({marks})"
-            f" AND reference_period >= ? AND reference_period <= ?"
-            f" AND status IN ('published', 'corrected')"
-            f" ORDER BY published_at",
+            f"SELECT r.release_key FROM release r WHERE r.series_slug IN ({marks}) AND {READ_SQL}"
+            f" AND r.reference_period >= ? AND r.reference_period <= ?"
+            f" AND r.status IN ('published', 'corrected')"
+            f" ORDER BY r.published_at",
             (*slugs, since, until),
         )
     ]

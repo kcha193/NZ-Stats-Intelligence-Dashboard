@@ -10,8 +10,9 @@ import io
 import re
 import xml.etree.ElementTree as ET
 import zipfile
+from collections.abc import Callable
 from pathlib import PurePosixPath
-from typing import NoReturn
+from typing import NoReturn, TypeVar
 
 from nzstats.adapters.cpi.series import UNDERLYING
 from nzstats.domain import ErrorClass, IngestError
@@ -23,6 +24,7 @@ MAX_RATIO = 250
 M = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 PKG = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+T = TypeVar("T")
 MONTH = {"Mar": "03", "Jun": "06", "Sep": "09", "Sept": "09", "Dec": "12"}
 CELL = re.compile(r"([A-Z]+)([0-9]+)")
 TABLES = ("10", "11")
@@ -33,7 +35,7 @@ def _bad(message: str) -> NoReturn:
     raise IngestError(ErrorClass.LAYOUT_CHANGED, message)
 
 
-def _xml(z: zipfile.ZipFile, name: str) -> ET.Element:
+def xml_part(z: zipfile.ZipFile, name: str) -> ET.Element:
     data = z.read(name)
     if b"<!DOCTYPE" in data[:2048] or b"<!ENTITY" in data:
         _bad("CPI workbook contains unsupported XML declarations")
@@ -42,6 +44,11 @@ def _xml(z: zipfile.ZipFile, name: str) -> ET.Element:
 
 def read_quarterly_tables(raw: bytes) -> dict[str, dict[str, float]]:
     """`{series reference: {YYYY-MM: quarterly % change}}` for tables 10 and 11, incl. `SE9A`."""
+    return checked_workbook(raw, _tables)
+
+
+def checked_workbook(raw: bytes, read: Callable[[zipfile.ZipFile], T]) -> T:
+    """What `read` makes of an official workbook whose size, members and names are safe. Also used for the monthly indexes."""
     if len(raw) > MAX_ARCHIVE:
         _bad("CPI workbook exceeds size limit")
     try:
@@ -62,33 +69,36 @@ def read_quarterly_tables(raw: bytes) -> dict[str, dict[str, float]]:
                     or m.file_size / max(m.compress_size, 1) > MAX_RATIO
                 ):
                     _bad("CPI workbook contains unsafe members")
-            return _tables(z)
+            return read(z)
     except IngestError:
         raise
     except Exception as exc:  # untrusted optional input: whatever goes wrong is a layout change
         raise IngestError(ErrorClass.LAYOUT_CHANGED, "CPI workbook cannot be read") from exc
 
 
-def _tables(z: zipfile.ZipFile) -> dict[str, dict[str, float]]:
-    rels = {
-        r.get("Id"): r.get("Target", "")
-        for r in _xml(z, "xl/_rels/workbook.xml.rels").iter(PKG + "Relationship")
+def rels_of(z: zipfile.ZipFile) -> dict[str | None, str]:
+    """The part each relationship of the workbook points to."""
+    return {
+        r.get("Id"): "xl/" + r.get("Target", "").lstrip("/").removeprefix("xl/")
+        for r in xml_part(z, "xl/_rels/workbook.xml.rels").iter(PKG + "Relationship")
     }
-    sheets = _xml(z, "xl/workbook.xml").find(M + "sheets")
+
+
+def _tables(z: zipfile.ZipFile) -> dict[str, dict[str, float]]:
+    rels = rels_of(z)
+    sheets = xml_part(z, "xl/workbook.xml").find(M + "sheets")
     if sheets is None:
         _bad("CPI workbook has no sheets")
-    targets = {
-        s.get("name"): "xl/" + rels[s.get(R + "id")].lstrip("/").removeprefix("xl/") for s in sheets
-    }
+    targets = {s.get("name"): rels[s.get(R + "id")] for s in sheets}
     if not set(TABLES) <= set(targets):
         _bad("CPI workbook tables 10 and 11 are missing")
     strings = [
         "".join(t.text or "" for t in si.iter(M + "t"))
-        for si in _xml(z, "xl/sharedStrings.xml").findall(M + "si")
+        for si in xml_part(z, "xl/sharedStrings.xml").findall(M + "si")
     ]
     merged: dict[str, dict[str, float]] = {}
     for name in TABLES:
-        for ref, series in _sheet(_xml(z, targets[name]), strings).items():
+        for ref, series in _sheet(xml_part(z, targets[name]), strings).items():
             if ref in merged and ref != "SE9A":
                 _bad("CPI workbook repeats a series")
             if ref == "SE9A" and merged.get(ref, series) != series:
