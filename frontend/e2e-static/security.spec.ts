@@ -37,7 +37,7 @@ test("the Content-Security-Policy blocks nothing the pages, charts and exports n
   }
   // Interactions: tooltips, a variant switch, a CSV download and a PNG export.
   await page.goto("/stories/inflation-drivers-2026-06");
-  await page.getByRole("radio", { name: "Annual" }).check({ force: true });
+  await page.locator("label").filter({ hasText: /^Annual$/ }).click();
   const canvas = page.getByRole("figure").locator("canvas");
   const box = (await canvas.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
