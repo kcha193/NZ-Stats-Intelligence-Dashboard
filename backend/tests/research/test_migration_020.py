@@ -19,8 +19,13 @@ def test_it_adds_only_its_own_tables_and_rolls_back_cleanly(tmp_path):
     assert migrate(conn) >= 20
     after = _objects(conn)
     assert {k: after[k] for k in before} == before
-    added = set(after) - set(before)
+    added = {
+        n for n in set(after) - set(before) if "research_prospective" not in n
+    }  # migration 021
     assert added and all("research_econ" in n for n in added)
+    conn.executescript(
+        ROLLBACK.with_name("021_prospective_forecasts_down.sql").read_text(encoding="utf-8")
+    )
     conn.executescript(ROLLBACK.read_text(encoding="utf-8"))
     assert _objects(conn) == before
     assert migrate(conn) >= 20  # and it can be applied again

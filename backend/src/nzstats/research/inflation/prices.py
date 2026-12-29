@@ -11,7 +11,7 @@ import json
 import math
 import sqlite3
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from nzstats.clock import AKL, from_utc_iso, to_utc_iso
@@ -44,6 +44,7 @@ class Prices:
     """Monthly index levels by component, as known on one day."""
 
     levels: Mapping[str, Mapping[str, float]]
+    _means: dict[str, dict[str, float]] = field(default_factory=dict, compare=False, repr=False)
 
     def of(self, slug: str) -> Mapping[str, float]:
         if not self.levels.get(slug):
@@ -53,14 +54,17 @@ class Prices:
     def last(self, slug: str) -> str:
         return max(self.of(slug))
 
-    def quarterly(self, slug: str) -> dict[str, float]:
+    def quarterly(self, slug: str) -> Mapping[str, float]:
         """The mean of the three months, for quarters with all three."""
+        if slug in self._means:
+            return self._means[slug]
         levels, out = self.of(slug), {}
         for month in levels:
             if month[5:] in ("03", "06", "09", "12"):
                 held = [levels.get(m) for m in months_of(month)]
                 if None not in held:
                     out[month] = sum(held) / 3
+        self._means[slug] = out
         return out
 
 

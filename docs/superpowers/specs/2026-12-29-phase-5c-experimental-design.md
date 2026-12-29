@@ -177,3 +177,6 @@ Each copy has a time of publication and of capture. Evidence for a past day is *
    so its share is unknown until the December 2024 base: it stays in the rest (0.5% of the basket) until eight quarters on that base are out, in January 2027.
 6. The Bayesian prior variances are stated at the prior mean of the error variance; the conjugate form scales them with it.
 7. At `h0` the last CPI known is two quarters back. The shares of that quarter are used.
+
+**Change 1, 29 December 2026, after the first exploratory run.** A probability must also beat the event's past frequency by more than one standard error of the difference in Brier score.
+Seen before the change: under the first rule all four events would have been shown, one of them (`unemployment_rises`) on a gain of 0.007 with a score of 0.255. The change can only withhold more.
