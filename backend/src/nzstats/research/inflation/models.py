@@ -176,16 +176,16 @@ def forecasts(info: Info, prices: Prices, quarter: str, *, weights_ok: bool = Tr
     try:
         f = PriceFrame(info, prices, quarter)
     except NotEnoughData as exc:
-        log.warning("no price model for %s: %s", quarter, exc)
+        log.info("no price model for %s: %s", quarter, exc)
         return out
     for model, rule in _RULES.items():
         if model in _WEIGHTED and not weights_ok:
-            log.warning("%s needs the new weights of the basket", model)
+            log.info("%s needs the new weights of the basket", model)
             continue
         try:
             found = rule(f)
         except (NotEnoughData, np.linalg.LinAlgError) as exc:
-            log.warning("%s has no forecast for %s: %s", model, quarter, exc)
+            log.info("%s has no forecast for %s: %s", model, quarter, exc)
             continue
         if np.isfinite(found.value):
             out[model] = found
