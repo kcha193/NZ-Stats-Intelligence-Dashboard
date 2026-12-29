@@ -119,6 +119,30 @@ def test_the_record_counts_results_inside_the_range_given_in_advance(held, monke
     assert not reconcile(held, replace(f, text=f.text.replace(", 1 fell", ", 0 fell")))
 
 
+def without_range(conn, row_id):
+    """The stored row as the archive writes it when no range was supported."""
+    conn.execute("DROP TRIGGER IF EXISTS research_prospective_forecast_immutable")
+    conn.execute("UPDATE research_prospective_forecast SET family = NULL, detail = json_set(detail, '$.levels', json('[]')) WHERE id = ?", (row_id,))  # fmt: skip
+
+
+@pytest.mark.parametrize(("ranged", "words"), [
+    (0, "Of 2 results for the forecasts this project relied on, none had an 80% range given in advance."),
+    (1, "Of 2 results for the forecasts this project relied on, 1 had an 80% range given in advance, and 1 of those fell inside it."),
+])  # fmt: skip
+def test_a_result_without_a_range_is_still_a_result(held, monkeypatch, ranged, words):
+    from nzstats.research.prospective import archive
+
+    one, two = [r for r in archive.rows(held) if r.shown and 0.8 in r.levels][:2]
+    for r in (one, two)[ranged:]:
+        without_range(held, r.id)
+    rows = {r.id: r for r in archive.rows(held)}
+    found = tuple(Judged(rows[r.id], Outcome("2027-01-26T21:45:00Z", r.value, None, r.value)) for r in (one, two))  # fmt: skip
+    monkeypatch.setattr(inflation, "track", lambda c, d: Track((Record("cpi", "h2", "mean4", "too_few", found, 2),), (), {}))  # fmt: skip
+    f = facts(held)["prospective.record"]
+    assert f.text == words and reconcile(held, f) and check_text(f.text, [f]) == ()
+    assert not reconcile(held, replace(f, text=inflation.NO_RESULT))
+
+
 def test_no_model_reads_them_and_none_leads(held):
     snapshot = build_snapshot(held, LATER, None)
     mine = [f for f in snapshot.facts if f.domain == "prices" or f.id.startswith("prospective.")]

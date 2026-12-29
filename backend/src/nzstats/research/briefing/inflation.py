@@ -7,6 +7,7 @@ is stated from the archive, and until one has a result the briefing says that no
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from collections.abc import Mapping
@@ -29,7 +30,7 @@ if TYPE_CHECKING:
 
 LEVEL = 0.8
 EXPERIMENT = "components"  # the one model for which the design states a hypothesis (H1)
-NO_RESULT = "None of the forecasts this project stored in advance has a result yet, so nothing shows that they work."  # fmt: skip
+NO_RESULT = "No forecast this project relied on has been tested against a result yet, so nothing shows that they work."  # fmt: skip
 _PAGE = "/econometrics?view=inflation"
 
 
@@ -121,11 +122,18 @@ def _forecast_words(r: archive.Stored) -> tuple[str, str, tuple[Figure, ...]]:
     return headline, text, tuple(figures)
 
 
-def _record_words(inside: int, results: int) -> str:
+def _record_words(inside: int, ranged: int, results: int) -> str:
+    """A forecast without a stated range has a result all the same."""
     if not results:
         return NO_RESULT
-    noun = "result" if results == 1 else "results"
-    return f"Of {results} {noun} for the forecasts this project relied on, {inside} fell inside the 80% range given in advance."
+    start = f"Of {results} {'result' if results == 1 else 'results'} for the forecasts this project relied on, "
+    if not ranged:
+        return start + "none had an 80% range given in advance."
+    if ranged == results:
+        return start + f"{inside} fell inside the 80% range given in advance."
+    return (
+        start + f"{ranged} had an 80% range given in advance, and {inside} of those fell inside it."
+    )
 
 
 def _stored_facts(conn: sqlite3.Connection, as_of: datetime) -> list[BriefFact]:
@@ -148,17 +156,18 @@ def _stored_facts(conn: sqlite3.Connection, as_of: datetime) -> list[BriefFact]:
             Source("This project", "Forecasts stored in advance", r.created_at, _PAGE, f"forecast {r.id}"), signal={"kind": "stored_forecast"},
         ))  # fmt: skip
     judged = [
-        (j.row, j.outcome, inside)
+        (j.row, j.outcome, j.inside(LEVEL))
         for record in track(conn, data).records
         for j in record.judged
-        if j.row.shown and (inside := j.inside(LEVEL)) is not None
+        if j.row.shown
     ]
-    inside, results = sum(i for *_, i in judged), len(judged)
+    held = [i for *_, i in judged if i is not None]
+    counts = [len(judged), *([len(held)] if 0 < len(held) < len(judged) else []), *([sum(held)] if held else [])] if judged else []  # fmt: skip
     newest = max((o.published_at for _, o, _ in judged), default=None)
     first = conn.execute("SELECT MIN(created_at) FROM research_prospective_forecast").fetchone()[0]
     out.append(BriefFact(
-        "prospective.record", "nowcasts", "track_record", "comparison", "How the forecasts made in advance have done", _record_words(inside, results),
-        (Figure(str(results), "count"), Figure(str(inside), "count")) if results else (), (str(results), str(inside), "80%") if results else (), (),
+        "prospective.record", "nowcasts", "track_record", "comparison", "How the forecasts made in advance have done", _record_words(sum(held), len(held), len(judged)),
+        tuple(Figure(str(n), "count") for n in counts), (*dict.fromkeys(map(str, counts)), "80%") if counts else (), (),
         None, 3, False, 0.0, None, Source("This project", "Forecasts stored in advance", newest or first, "/econometrics?view=track", "forecast archive"),
         signal={"kind": "record", "judged": [[r.id, o.first] for r, o, _ in judged]},
     ))  # fmt: skip
@@ -216,17 +225,20 @@ def _prices_confirmed(conn: sqlite3.Connection, f: BriefFact) -> bool:
 
 def _record_confirmed(conn: sqlite3.Connection, f: BriefFact) -> bool:
     low, high = (str(x) for x in bounds(LEVEL))
-    hits = 0
+    hits = ranged = 0
     for row_id, first in f.signal["judged"]:
         r = conn.execute(
-            "SELECT json_extract(quantiles, '$.' || family) AS q, shown FROM research_prospective_forecast WHERE id = ?",
+            "SELECT json_extract(quantiles, '$.' || family) AS q, shown, detail FROM research_prospective_forecast WHERE id = ?",
             (row_id,),
         ).fetchone()
-        ends = dict(re.findall(r'"([\d.]+)":(-?[\d.eE+-]+)', r["q"] or "")) if r else {}
-        if not ends or not r["shown"] or low not in ends or high not in ends:
+        if r is None or not r["shown"]:
             return False
+        ends = dict(re.findall(r'"([\d.]+)":(-?[\d.eE+-]+)', r["q"] or ""))
+        if LEVEL not in json.loads(r["detail"])["levels"] or low not in ends or high not in ends:
+            continue
+        ranged += 1
         hits += float(ends[low]) <= first <= float(ends[high])
-    return f.text == _record_words(hits, len(f.signal["judged"]))
+    return f.text == _record_words(hits, ranged, len(f.signal["judged"]))
 
 
 def confirmed(conn: sqlite3.Connection, f: BriefFact) -> bool:
