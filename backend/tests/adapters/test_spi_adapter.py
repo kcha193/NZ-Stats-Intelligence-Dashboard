@@ -204,3 +204,25 @@ def test_the_release_is_stored_once_and_a_late_workbook_only_adds_shares(rt, sit
     assert len(repo.list_vintages(rt.conn, "spi.index.nsa.food")) == 1
     assert repo.get_release(rt.conn, key)["status"] == "published"
     assert ingest_release(rt, key, now_fn=lambda: NOW).outcome == "unchanged"
+
+
+def as_numbers(source, *, drop=None):
+    """The file as Stats NZ wrote it for November 2025 and February 2026: 1960.10 became 1960.1 on its way through a spreadsheet."""
+    lines = source["spi_csv"].decode().splitlines(keepends=True)
+    kept = [re.sub(r'"([0-9]{4})\.10"', r'"\1.1"', x, count=1) for x in lines if not drop or f'"{drop}"' not in x]  # fmt: skip
+    return source | {"spi_csv": "".join(kept).encode()}
+
+
+def test_october_written_without_its_zero_is_still_october():
+    source = as_numbers(files())
+    assert b'"2025.1"' in source["spi_csv"] and b'"2025.10"' not in source["spi_csv"]
+    assert [(s.definition.key, s.observations) for s in parse(source).series] == [(s.definition.key, s.observations) for s in parse(files()).series]  # fmt: skip
+
+
+def test_a_short_october_never_stands_in_for_a_missing_january():
+    with pytest.raises(IngestError, match="gap"):
+        parse(as_numbers(files(), drop="2020.01"))
+    source = files()
+    source["spi_csv"] = source["spi_csv"].replace(b'"2020.01"', b'"2020.1"')
+    with pytest.raises(IngestError, match="repeats a month"):
+        parse(source)

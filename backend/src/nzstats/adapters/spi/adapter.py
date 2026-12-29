@@ -42,6 +42,7 @@ LAYOUT_VERSION = "spi-1"
 HEADER = ["Series_reference", "Period", "Data_value", "STATUS", "UNITS", "Subject", "Group", "Series_title_1", "Series_title_2", "Series_title_3"]  # fmt: skip
 MAX_FILE, MAX_ROWS = 40_000_000, 300_000  # November 2026: 10.9 MB and about 70,000 rows
 PERIOD = re.compile(r"[1-9][0-9]{3}\.(0[1-9]|1[0-2])")
+SHORT_OCTOBER = re.compile(r"[1-9][0-9]{3}\.1")
 STATUS = {"FINAL": ObsStatus.FINAL, "REVISED": ObsStatus.UNKNOWN}
 PCT_TOLERANCE = (
     0.05 + 1e-6
@@ -86,9 +87,12 @@ def _points(rows: list[list[str]], reference: str) -> dict[str, tuple[float, Obs
     out: dict[str, tuple[float, ObsStatus]] = {}
     seen: set[str] = set()
     for row in rows:
-        if not PERIOD.fullmatch(row[1]):
+        # Two of twelve releases wrote October as "1960.1", a number that lost its zero. January is always ".01", and a file where it
+        # is not has a gap or a repeated month below.
+        month = f"{row[1]}0" if SHORT_OCTOBER.fullmatch(row[1]) else row[1]
+        if not PERIOD.fullmatch(month):
             raise _Bad("has a malformed period")
-        period = row[1].replace(".", "-")
+        period = month.replace(".", "-")
         if period in seen:
             raise _Bad("repeats a month")
         if period > reference:
