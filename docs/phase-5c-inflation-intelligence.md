@@ -228,8 +228,8 @@ This is a second implementation by the same author, not an outside review.
 
 | Suite, 29 December 2026 | Result |
 |---|---|
-| Backend tests | 9,196 passed, 0 failed (8,993 before this phase) |
-| Frontend tests, type check, build | 777 passed (763 before); clean |
+| Backend tests | 9,197 passed, 0 failed (8,993 before this phase) |
+| Frontend tests, type check, build | 778 passed (763 before); clean |
 | Dashboard browser tests, two workers | 255 passed, 9 skipped |
 | Synthetic research browser tests | 18 passed, 3 skipped |
 | Public static site browser tests, with visual parity | 324 passed, 105 skipped |
@@ -243,11 +243,14 @@ Defects found by these checks and fixed before this report:
 - Collecting a price release blocked every export of the public site, because the release was announced as having an analysis. Collected and explained releases are now two sets.
 - The full research rollback script left the new tables behind.
 
-The Codex review of PR #77 found three more, all fixed test-first (`prosp-2`). None of the 40 forecasts on the test copy changed:
+The Codex review of PR #77 found four more, all fixed test-first (`prosp-3`). None of the 40 forecasts on the test copy changed:
 
 - A forecast made from late prices was marked as not counting, but still stated a range with the record of the tests.
 - Only the five always-monthly groups were checked. A late electricity price, say, left `components` and its two averages counting.
 - The briefing would have said that no forecast had a result yet when results existed for forecasts without a stated range. Results and ranges are now counted apart.
+- If Phase 5B ever chooses a CPI model that this phase does not make again, such as `ridge`, its forecast would have been missing from the archive. It is now stored as Phase 5B made it, and the page names it.
+
+One browser test failed once on GitHub: a forced click on a hidden input missed when the page moved. Three tests now click the visible label.
 
 ## 13. Delivery
 

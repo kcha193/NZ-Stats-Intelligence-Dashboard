@@ -20,7 +20,7 @@ from nzstats.research.inflation.prices import PriceData, available_on, months_of
 from nzstats.research.prospective.calibration import Calibration, Past, calibrate, distributions
 from nzstats.stats.periods import add_months
 
-CODE_VERSION = "prosp-2"  # raise it when a change to the code can change a figure
+CODE_VERSION = "prosp-3"  # raise it when a change to the code can change a figure
 REFERENCE = {"gdp": "mean", "unemployment": "last"}
 ALREADY_PUBLISHED, INPUTS_DIFFER = "already_published", "inputs_differ"
 _SLUG = {t: next(s for s, keys in econ.SLUGS.items() if key in keys) for t, key in econ.TARGETS.items()}  # fmt: skip
@@ -204,7 +204,7 @@ def forecast_now(conn: sqlite3.Connection, data: Dataset, prices: PriceData, eco
     changes: dict[str, dict[str, float]] = {}
     for quarter, _ in econ_nowcast.live_quarters(data, "cpi", now):
         horizon = price_horizon(prices, quarter)
-        headline = next((n.model for n in econ_run.nowcasts if n.target == "cpi" and n.quarter == quarter and n.headline), None)  # fmt: skip
+        chosen = next((n for n in econ_run.nowcasts if n.target == "cpi" and n.quarter == quarter and n.headline), None)  # fmt: skip
         found = forecasts(info, held, quarter, weights_ok=not prices.weights_changed)
         late, same_prices = closed("cpi", quarter), prices_as_tested(prices, quarter, horizon)
         index = data.newest(econ.CPI)
@@ -217,9 +217,16 @@ def forecast_now(conn: sqlite3.Connection, data: Dataset, prices: PriceData, eco
                 tested = tested and (same_groups if model in _EVERY_GROUP else same_prices)
             changes.setdefault(model, {})[quarter] = f.value
             key = "cpi", horizon, model
-            out.made.append(_made("cpi", quarter, horizon, model, frozen_version() if frozen else own_version(), model == headline,
+            out.made.append(_made("cpi", quarter, horizon, model, frozen_version() if frozen else own_version(), chosen is not None and model == chosen.model,
                                   f.value, annual_change(data.newest(econ.CPI), changes[model], quarter), history.get(key, ()),
                                   calibration(*key), f.posterior, tested, late, _workings(f)))  # fmt: skip
+        if (
+            chosen is not None and chosen.model not in found
+        ):  # Phase 5B has more models than are made again here
+            key = "cpi", chosen.horizon, chosen.model
+            tested = econ_nowcast.as_tested(data, "cpi", quarter, chosen.horizon, chosen.model)
+            out.made.append(_made("cpi", quarter, chosen.horizon, chosen.model, frozen_version(), True, chosen.value, chosen.annual,
+                                  history.get(key, ()), calibration(*key), None, tested, late))  # fmt: skip
     return out
 
 

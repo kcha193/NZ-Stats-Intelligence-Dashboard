@@ -251,3 +251,33 @@ def test_a_forecast_from_other_inputs_states_no_range_but_keeps_its_quantiles(co
     assert other and all(r.family is None and r.levels == () for r in other)
     assert any(r.quantiles for r in other)
     assert any(r.levels for r in rows.values() if r.counts)
+
+
+def test_a_chosen_phase_5b_model_that_is_not_made_again_is_still_archived(conn, tmp_path, monkeypatch):  # fmt: skip
+    """Phase 5B may one day show `ridge` for the CPI. Its stored nowcast is then the forecast shown, with its record and events."""
+    from dataclasses import replace
+
+    from nzstats.research.econometrics import store as econ_store
+
+    store_figures(conn)
+    assert nowcasts(tmp_path).build(conn) == "stored"
+    read = econ_store.read
+
+    def chosen(c, run_id):
+        """The run as if `ridge` had been evaluated, with the figures of `bridge_fuel`, and chosen."""
+        run = read(c, run_id)
+        fuel = next(n for n in run.nowcasts if (n.target, n.model) == ("cpi", "bridge_fuel"))
+        others = [replace(n, headline=False) if n.target == "cpi" else n for n in run.nowcasts]
+        cells = {
+            k: replace(x, errors={**x.errors, "ridge": x.errors["bridge_fuel"]}) if "bridge_fuel" in x.errors else x
+            for k, x in run.cells.items()
+        }  # fmt: skip
+        return replace(run, cells=cells, nowcasts=[*others, replace(fuel, model="ridge", headline=True)])  # fmt: skip
+
+    monkeypatch.setattr(econ_store, "read", chosen)
+    assert forecasts().build(conn) == "stored"
+    want = next(n for n in chosen(conn, 1).nowcasts if n.target == "cpi" and n.headline)
+    (row,) = [r for r in archive.rows(conn) if r.target == "cpi" and r.shown]
+    assert (row.model, row.horizon, row.value, row.annual) == ("ridge", want.horizon, want.value, want.annual)  # fmt: skip
+    assert row.counts and row.model_version == "econ-design-1/" + econ_store.CODE_VERSION
+    assert row.quantiles and len(row.extra["events"]) == 2

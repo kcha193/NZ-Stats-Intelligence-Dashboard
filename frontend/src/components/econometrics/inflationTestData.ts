@@ -24,7 +24,7 @@ const row = (model: string, title: string, ratio: number, over: Partial<Comparis
 });
 export const INFLATION_PAGE: InflationPage = {
   status: { checked_at: MADE, outcome: "stored" },
-  state: { id: 1, created_at: MADE, cutoff: "2026-12-18T10:45:00+13:00", design_version: "infl-design-1", code_version: "prosp-2", fingerprint: "abc123", weights_changed: [] },
+  state: { id: 1, created_at: MADE, cutoff: "2026-12-18T10:45:00+13:00", design_version: "infl-design-1", code_version: "prosp-3", fingerprint: "abc123", weights_changed: [] },
   monthly: {
     month: "2026-11", published_at: "2026-12-18T10:45:00+13:00", captured_at: MADE, share: 46.5, missing: [], together_monthly: -0.9, together_annual: 5.4, together: { "2026-10": 1.2, "2026-11": -0.9 },
     groups: [{ slug: "food", name: "Food", month: "2026-11", share: 18.45, monthly: 0.5, annual: 3.2, points: 0.2, history: {} }, { slug: "petrol", name: "Petrol", month: "2026-11", share: 3.5, monthly: -7.8, annual: 25, points: -1.1, history: {} }],

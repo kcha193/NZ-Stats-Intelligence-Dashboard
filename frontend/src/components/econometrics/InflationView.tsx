@@ -67,12 +67,12 @@ function Open({ q, made }: { q: OpenQuarter; made: string }) {
     <Section id={`open-${q.quarter}`} title={`Consumer prices, ${quarter(q.quarter)}`}
       lead={`Forecasts of the change over the quarter, made ${PRICE_HORIZONS[q.horizon].long}.${q.due ? ` The result is due ${formatAklDate(q.due)}.` : ""}`}>
       <div className="grid gap-x-10 gap-y-10 md:grid-cols-2">
-        {shown && <Figure f={shown} name="This page's figure: the simple rule" />}
+        {shown && <Figure f={shown} name={shown.benchmark ? "This page's figure: the simple rule" : `This page's figure: ${shown.title}`} />}
         {prices && prices !== shown && <Figure f={prices} name="What monthly prices suggest: an experiment" />}
       </div>
       {shown && prices && prices !== shown && (
         <p className="max-w-[70ch] text-sm">
-          Monthly prices point to a figure {compared(prices.value - shown.value)}. On past quarters they were the better guide, but those quarters were already known when the method was built. The simple rule stays until forecasts made in advance show the same.
+          Monthly prices point to a figure {compared(prices.value - shown.value)}. On past quarters they were the better guide, but those quarters were already known when the method was built. {shown.benchmark ? "The simple rule" : shown.title} stays until forecasts made in advance show the same.
         </p>
       )}
       <ChartCard title="What each model says" question="How far apart are they?" unit="percent on the quarter before" height={Math.max(220, 36 * drawn.length)}

@@ -55,6 +55,14 @@ it("keeps the simple rule as the page's figure and calls the price estimate an e
   expect(open).toHaveTextContent("Only one set of forecasts of this quarter is stored");
 });
 
+it("names the model when the page's figure is not the simple rule", async () => {
+  show("?view=inflation", { inflation: { quarters: [{ ...QUARTER, forecasts: [{ ...RULE, model: "ridge", title: "Ridge regression", benchmark: false }, PRICES] }] } });
+  const open = await region("Consumer prices, Dec 2026 quarter");
+  expect(within(open).getByRole("article", { name: "This page's figure: Ridge regression" })).toBeInTheDocument();
+  expect(open).toHaveTextContent("Ridge regression stays until forecasts made in advance show the same.");
+  expect(open).not.toHaveTextContent("simple rule");
+});
+
 it("gives no range that was not earned", async () => {
   show("?view=inflation", { inflation: { quarters: [{ ...QUARTER, forecasts: [RULE, { ...PRICES, family: null, ranges: [] }] }] } });
   const open = await region("Consumer prices, Dec 2026 quarter");
