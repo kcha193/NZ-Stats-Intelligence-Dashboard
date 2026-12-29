@@ -21,7 +21,7 @@ _5B = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_5B)
 LAG, dm, inside, known, origin, recent, series = (getattr(_5B, n) for n in ("LAG", "dm", "inside", "known", "origin", "recent", "series"))
 
-Q = lambda text: pd.Period(text, "Q")  # noqa: E731
+Q = lambda text: pd.Period(text, "Q")
 # Design section 4: weight in percent at June 2014, September 2017, June 2020, December 2024; first month measured every month.
 PARTS = {
     "food": ((18.84, 19.25, 18.72, 18.45), None), "alcohol_tobacco": ((6.96, 7.11, 7.49, 5.31), None), "rents_stock": ((9.22, 9.20, 10.26, 11.21), None),

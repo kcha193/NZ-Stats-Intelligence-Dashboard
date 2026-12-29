@@ -1,6 +1,6 @@
-"""Do two implementations agree? Forecasts, errors, tests, ranges, scores and event probabilities, against what the package stored.
+"""Do two implementations agree? Forecasts, errors, tests, ranges and scores, against what the package stored.
 
-    ../econometrics/.venv/bin/python -W ignore reproduce.py PATH/TO/COPY/nzstats.db DUMP.json
+    PYTHONPATH=../../backend/src ../econometrics/.venv/bin/python -W ignore reproduce.py PATH/TO/COPY/nzstats.db DUMP.json
 """
 
 from __future__ import annotations
@@ -14,9 +14,9 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 from scipy import integrate, optimize, stats
-from second import LAG, Origin, change_of, dm, origin, read
 from statsmodels.stats.multitest import multipletests
 
+from second import LAG, Origin, change_of, dm, origin, read
 
 SINGLE = ("components", "bridge_petrol", "bridge_prices", "bayes_prices", "bayes_ar", "dlm_level")
 Z = {p: stats.norm.ppf(p) for p in (0.025, 0.1, 0.25, 0.75, 0.9, 0.975)}

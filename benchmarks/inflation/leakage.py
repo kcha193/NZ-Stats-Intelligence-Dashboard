@@ -21,6 +21,7 @@ from nzstats.research.inflation import backtest, prices
 from nzstats.research.inflation.models import forecasts
 from nzstats.research.prospective.calibration import distributions, known_at
 from nzstats.research.prospective.live import price_history
+
 from second import origin
 
 LAG = {"gdp.": 79, "cpi.": 27, "hlfs": 36, "lci.": 36, "ect.": 26, "mig.": 53, "spi.": 19}

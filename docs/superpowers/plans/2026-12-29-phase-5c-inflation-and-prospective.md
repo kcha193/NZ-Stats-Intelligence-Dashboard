@@ -28,16 +28,16 @@ backtest) and `research/prospective/` (distributions, scoring, events, archive, 
 
 ## Tasks
 
-- [ ] **1. Adapter** `adapters/spi/{series,adapter,workbook}.py`, `sources/release_page.py`, `runtime.py`. CSV required, workbook optional (weights as `spi.weight.*`). Real excerpts as fixtures.
+- [x] **1. Adapter** `adapters/spi/{series,adapter,workbook}.py`, `sources/release_page.py`, `runtime.py`. CSV required, workbook optional (weights as `spi.weight.*`). Real excerpts as fixtures.
       Tests: identity, duplicates, missing month, changed metadata, base moved, percentages reconcile, weights read, unsafe workbook.
-- [ ] **2. First read of a new series** `pipeline/refresh.py`: a supported series with no stored release takes its newest published one.
-- [ ] **3. Monthly CPI readiness** `adapters/cpi/releases.py`: kind of a CPI release from title and period; refresh, planner and alerts leave out kinds that no adapter reads.
-- [ ] **4. Price data for models** `research/inflation/{design,prices,weights}.py`: copies, `known(day)`, measured-monthly rule, shares by origin, check against printed weights.
-- [ ] **5. Models** `research/inflation/{components,models,bayes}.py`, `backtest.py`: section 5 and 6 of the spec, contributions, coverage.
-- [ ] **6. Exploratory run**, only after 1 to 5 are tested and committed.
-- [ ] **7. Distributions and scoring** `research/prospective/{distribution,scoring,calibration,events}.py`.
-- [ ] **8. Archive** migration 021, `research/prospective/{archive,track}.py`: rows of spec section 9, triggers against change, outcomes from vintages.
-- [ ] **9. Builder, API, CLI**: a step of the on-open check after the 5B nowcasts; routes behind the internal gate; `nzstats research inflation|track-record`.
-- [ ] **10. Pages**: "Inflation" and "Track record" tabs of `/econometrics`.
-- [ ] **11. Briefing**: monthly prices, component moves, track record; numbers from code; Stats NZ facts only to the local model.
-- [ ] **12. Audit** `benchmarks/inflation/`: second implementation, statsmodels/SciPy checks, leakage, damage matrix, put-back faults. Report, README, progress, PR.
+- [x] **2. First read of a new series** `pipeline/refresh.py`: a supported series with no stored release takes its newest published one.
+- [x] **3. Monthly CPI readiness** `adapters/cpi/releases.py`: kind of a CPI release from title and period; refresh, planner and alerts leave out kinds that no adapter reads.
+- [x] **4. Price data for models** `research/inflation/{design,prices,weights}.py`: copies, `known(day)`, measured-monthly rule, shares by origin, check against printed weights.
+- [x] **5. Models** `research/inflation/{components,models,bayes}.py`, `backtest.py`: section 5 and 6 of the spec, contributions, coverage.
+- [x] **6. Exploratory run**, only after 1 to 5 are tested and committed.
+- [x] **7. Distributions and scoring** `research/prospective/{distribution,scoring,calibration,events}.py`.
+- [x] **8. Archive** migration 021, `research/prospective/{archive,track}.py`: rows of spec section 9, triggers against change, outcomes from vintages.
+- [x] **9. Builder, API, CLI**: a step of the on-open check after the 5B nowcasts; routes behind the internal gate; `nzstats research inflation|track-record`.
+- [x] **10. Pages**: "Inflation" and "Track record" tabs of `/econometrics`.
+- [x] **11. Briefing**: monthly prices, component moves, track record; numbers from code; Stats NZ facts only to the local model.
+- [x] **12. Audit** `benchmarks/inflation/`: second implementation, statsmodels/SciPy checks, leakage, damage matrix, put-back faults. Report, README, progress, PR.
