@@ -500,6 +500,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         from nzstats.research.econometrics.builder import EconometricsBuilder
         from nzstats.research.on_open import reserve_bank_source
         from nzstats.research.private_api import private_bind_refusal, private_research_router
+        from nzstats.research.prospective.builder import ForecastBuilder
 
         # Phase 4AA: no flag follows the owner's explicit auto_display opt-in, and only on a loopback bind, so the
         # container (0.0.0.0) never shows drafts and a non-loopback start is never refused for an opt-in it ignores.
@@ -520,11 +521,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         if refusal is not None:  # before the app, the database or the scheduler exist
             print(refusal, file=sys.stderr)
             return 2
-        # The nowcasts come after the new releases and the briefing last, from whatever the check has just stored, and
+        # The nowcasts come after the new releases, the archive of forecasts after them and the briefing last, from whatever the check has just stored, and
         # only where they can be read.
         briefing = BriefingBuilder(settings) if args.internal_drafts else None
-        econometrics = EconometricsBuilder(settings) if args.internal_drafts else None
-        extras = [reserve_bank_source(settings), *(b.source for b in (econometrics, briefing) if b)]
+        forecasts = ForecastBuilder() if args.internal_drafts else None
+        econometrics = (
+            EconometricsBuilder(settings, then=forecasts.build) if forecasts is not None else None
+        )
+        extras = [
+            reserve_bank_source(settings),
+            *(b.source for b in (econometrics, forecasts, briefing) if b),
+        ]
         uvicorn.run(
             create_app(
                 settings,

@@ -31,8 +31,10 @@ def _evaluate(data: Dataset, prospective: Prospective) -> dict[Key, Cell]:
 
 class EconometricsBuilder:
     def __init__(self, settings: Settings | None, *, evaluation: Callable[[Dataset, Prospective], dict[Key, Cell]] = _evaluate,
-                 study: Callable[[Dataset], dict] = regimes.analyse, now_fn: Callable[[], datetime] = utc_now) -> None:  # fmt: skip
+                 study: Callable[[Dataset], dict] = regimes.analyse, now_fn: Callable[[], datetime] = utc_now,
+                 then: Callable[[sqlite3.Connection], object] | None = None) -> None:  # fmt: skip
         self._settings, self._evaluation, self._study, self._now = settings, evaluation, study, now_fn  # fmt: skip
+        self._then = then  # what reads the nowcasts, when they are made for the page (Phase 5C)
         self._lock, self._start = threading.Lock(), threading.Lock()
         self._worker: threading.Thread | None = None
 
@@ -106,6 +108,8 @@ class EconometricsBuilder:
             conn = connect(self._settings.db_path)
             try:
                 self.build(conn)
+                if self._then is not None:
+                    self._then(conn)
             finally:
                 conn.close()
         except Exception:  # a thread has nobody to raise to

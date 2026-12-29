@@ -26,6 +26,7 @@ Outcome = Literal["stored", "unchanged", "no_data", "failed"]
 @dataclass(frozen=True)
 class State:
     id: int
+    fingerprint: str
     created_at: str
     cutoff: str
     econ_run_id: int
@@ -110,7 +111,7 @@ def _add(conn: sqlite3.Connection, state_id: int, made: Sequence[Made], now: dat
 
 
 def _state(r: sqlite3.Row) -> State:
-    return State(r["id"], r["created_at"], r["cutoff"], r["econ_run_id"], r["design_version"], r["code_version"], r["seconds"],
+    return State(r["id"], r["fingerprint"], r["created_at"], r["cutoff"], r["econ_run_id"], r["design_version"], r["code_version"], r["seconds"],
                  json.loads(r["inputs"]), json.loads(r["payload"]))  # fmt: skip
 
 

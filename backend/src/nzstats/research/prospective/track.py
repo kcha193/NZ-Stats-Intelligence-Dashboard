@@ -55,6 +55,11 @@ def outcomes(data: Dataset, target: str) -> dict[str, Outcome]:
     return out
 
 
+def bounds(level: float) -> tuple[float, float]:
+    """The two quantiles a range runs between."""
+    return round((1 - level) / 2, 3), round((1 + level) / 2, 3)
+
+
 @dataclass(frozen=True)
 class Judged:
     row: Stored
@@ -66,7 +71,7 @@ class Judged:
 
     def inside(self, level: float) -> bool | None:
         """Whether the range stored with the forecast held the result; None without such a range."""
-        low, high = round((1 - level) / 2, 3), round((1 + level) / 2, 3)
+        low, high = bounds(level)
         q = self.row.quantiles.get(self.row.family or "", {})
         if level not in self.row.levels or low not in q or high not in q:
             return None

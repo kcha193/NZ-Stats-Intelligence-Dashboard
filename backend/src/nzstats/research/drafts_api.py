@@ -56,6 +56,7 @@ from nzstats.research.private_api import (
     _Out,
     _refuse_unless_local_dashboard,
 )
+from nzstats.research.prospective.api import forecast_router
 from nzstats.research.registry import Institution, RegistryError, load_registry
 from nzstats.research.verify import SCOPE, resolve_verifier
 
@@ -289,7 +290,7 @@ def internal_drafts_router(
     econometrics: EconometricsBuilder | None = None,
 ) -> APIRouter:
     """The draft routes; off unless `enabled` (the CLI passes `--internal-drafts`). The bank-intelligence routes
-    (Phase 4AE), the economic briefing (Phase 5A) and the nowcasts (Phase 5B) are mounted here and nowhere else, behind this same gate."""
+    (Phase 4AE), the economic briefing (Phase 5A), the nowcasts (Phase 5B) and the archive of forecasts (Phase 5C) are mounted here and nowhere else, behind this same gate."""
     load = registry or load_registry
     router = APIRouter(route_class=PrivateRoute)
 
@@ -301,6 +302,7 @@ def internal_drafts_router(
     router.include_router(bank_router(gate=gate, load=load, adapters=bank_adapters))
     router.include_router(briefing_router(gate=gate, load=load, builder=briefing))
     router.include_router(econometrics_router(gate=gate, load=load, builder=econometrics))
+    router.include_router(forecast_router(gate=gate))
 
     def read(request: Request, c: sqlite3.Connection) -> DraftFeedOut:
         path = request.app.state.settings.db_path.parent / ALLOWLIST_FILE

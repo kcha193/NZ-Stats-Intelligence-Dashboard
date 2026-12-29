@@ -315,6 +315,14 @@ def add_research_parser(sub: argparse._SubParsersAction) -> None:
     )
     p_econ.add_argument("--readiness", action="store_true", help="also print the data audit")
     p_econ.add_argument("--json", metavar="FILE", help="write the full result")
+    rsub.add_parser(
+        "inflation",
+        help="monthly prices held and the exploratory CPI comparison, read-only and offline (5C)",
+    )
+    rsub.add_parser(
+        "track-record",
+        help="forecasts stored before their results and how they did, read-only and offline (5C)",
+    )
     p_diag = rsub.add_parser(
         "diagnose",
         help="replay one stored summary under two verifier versions, read-only; prints codes and counts only (4V; calls no model)",
@@ -1592,6 +1600,75 @@ def _cpi_reconcile(
     return 0 if result.ok else 1
 
 
+def _official(settings: Settings) -> sqlite3.Connection | None:
+    """The database `mode=ro`, never created or migrated."""
+    if not settings.db_path.exists():
+        _emit("cannot run: there is no database")
+        return None
+    conn = sqlite3.connect(f"{settings.db_path.resolve().as_uri()}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _inflation(args: argparse.Namespace, settings: Settings, registry: dict[str, Institution]) -> int:  # fmt: skip
+    """Phase 5C: the monthly prices held and the exploratory comparison. Official figures only; nothing is stored."""
+    from nzstats.research.econometrics.data import load
+    from nzstats.research.inflation import backtest, design, prices
+    from nzstats.research.inflation.monthly import summary
+
+    if (conn := _official(settings)) is None:
+        return 3
+    try:
+        data, held = load(conn, utc_now()), prices.load(conn, utc_now())
+    finally:
+        conn.close()
+    now = summary(held)
+    if now is None:
+        _emit("cannot run: no monthly prices are stored yet")
+        return 3
+    show = lambda v: "n/a" if v is None else f"{v:+.1f}%"  # noqa: E731
+    _emit(f"prices of {now.month}, {now.share:.1f}% of the basket: {show(now.together_monthly)} on the month (not the CPI)")  # fmt: skip
+    for g in now.groups:
+        _emit(f"  {design.BY_SLUG[g.slug].name}: {g.share:.2f}% of the basket, month {show(g.monthly)}, year {show(g.annual)}")  # fmt: skip
+    if held.weights_changed:
+        _emit(f"reweighted since the design: {', '.join(held.weights_changed)}")
+    run = backtest.run(data, held)
+    _emit(f"design {design.DESIGN_VERSION}: exploratory, on quarters already seen; error against the simple rule")  # fmt: skip
+    for horizon in design.HORIZONS:
+        for model in design.MODELS:
+            c = backtest.compare(run.records, model, design.REFERENCE[horizon], horizon)
+            if c is not None:
+                _emit(f"  {horizon} {model}: {c.rmse_ratio:.2f} on {c.n} quarters, {c.ratio_without_worst:.2f} without the most different one")  # fmt: skip
+    for (model, reference, horizon), p in backtest.primary_tests(run.records).items():
+        _emit(f"  test {model} against {reference}, {horizon}: {'n/a' if p is None else f'p {p:.3f}'} (adjusted)")  # fmt: skip
+    return 0
+
+
+def _track_record(args: argparse.Namespace, settings: Settings, registry: dict[str, Institution]) -> int:  # fmt: skip
+    """Phase 5C: forecasts stored before their results, and how they did. Read-only."""
+    from nzstats.research.econometrics.data import load
+    from nzstats.research.prospective.track import MIN_SUPPORTED, track
+
+    if (conn := _official(settings)) is None:
+        return 3
+    try:
+        found = track(conn, load(conn, utc_now()))
+    except sqlite3.OperationalError as exc:
+        log.warning("the archive of forecasts could not be read: %s", exc)
+        _emit("cannot run: the database is older than this command; start the dashboard once to update it")  # fmt: skip
+        return 3
+    finally:
+        conn.close()
+    _emit(f"{len(found.waiting)} forecasts wait for their result; {sum(len(r.judged) for r in found.records)} were judged")  # fmt: skip
+    for r in found.records:
+        ratio = "" if r.rmse_ratio is None else f", error {r.rmse_ratio:.2f} of the simple rule's"
+        _emit(f"  {r.target} {r.horizon} {r.model}: {r.status}, {len(r.judged)} quarters{ratio}")
+    for reason, n in found.left_out.items():
+        _emit(f"  left out, {reason}: {n}")
+    _emit(f"No claim is made before {MIN_SUPPORTED} quarters.")
+    return 0
+
+
 def _econometrics(
     args: argparse.Namespace, settings: Settings, registry: dict[str, Institution]
 ) -> int:
@@ -1666,4 +1743,4 @@ _SUMMARY_COMMANDS = {"run-policy": _policy_command("run_policy"), "policy-init":
                      "cpi-reconcile": _cpi_reconcile, "purge": _purge, "orphans": _orphans, "summarise": _summarise, "import": _import, "health": _health, "bank-status": _bank_status, "tables": _tables, "cpi-vintages": _cpi_vintages, "summaries": _list, "summary": _show,
                      "approve": _review, "reject": _review, "publish": _publication,
                      "withdraw": _publication, "readiness": _readiness,
-                     "quality": _quality, "evaluate": _evaluate, "check-gold": _check_gold, "gold-worksheet": _gold_worksheet, "owner-review-package": _owner_review_package, "score-gold": _score_gold, "diagnose": _diagnose, "insights": _insights, "econometrics": _econometrics}  # fmt: skip
+                     "quality": _quality, "evaluate": _evaluate, "check-gold": _check_gold, "gold-worksheet": _gold_worksheet, "owner-review-package": _owner_review_package, "score-gold": _score_gold, "diagnose": _diagnose, "insights": _insights, "econometrics": _econometrics, "inflation": _inflation, "track-record": _track_record}  # fmt: skip
