@@ -6,6 +6,7 @@ import sqlite3
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 
+from nzstats.adapters.cpi.releases import READ_SQL
 from nzstats.clock import AKL, from_utc_iso, to_utc_iso
 from nzstats.domain import ReleaseStatus
 from nzstats.store import repo
@@ -59,7 +60,7 @@ def _unvintaged(
     slugs = list(adapters)
     return conn.execute(
         f"SELECT r.release_key, r.published_at FROM release r"
-        f" WHERE r.series_slug IN ({','.join('?' * len(slugs))})"
+        f" WHERE r.series_slug IN ({','.join('?' * len(slugs))}) AND {READ_SQL}"
         f" AND r.status IN ({','.join('?' * len(statuses))})"
         f" AND r.published_at >= ? AND r.published_at <= ?"
         f" AND NOT EXISTS (SELECT 1 FROM vintage v WHERE v.release_id = r.id)"
@@ -140,7 +141,7 @@ def releases_needing_ingest(
     cutoff = now - timedelta(days=catch_up_days)
     rows = conn.execute(
         f"SELECT r.release_key, r.published_at, r.status FROM release r"
-        f" WHERE r.series_slug IN ({marks})"
+        f" WHERE r.series_slug IN ({marks}) AND {READ_SQL}"
         " AND r.published_at <= ?"
         " AND (r.status = ? OR r.published_at >= ? OR EXISTS ("
         "  SELECT 1 FROM ingest_run i WHERE i.release_key = r.release_key"

@@ -172,6 +172,52 @@ def cash_rate(conn: sqlite3.Connection, key: str, text: str, as_of: str) -> bool
     return said == [last, was] and word(last, was, "down from", "the same as", "up from") in text
 
 
+# Phase 5C. Shares of the basket in percent, copied from the official tables: when the basket was last fixed, and beside the index now.
+BASKET = {"food": (18.45, 18.45), "alcohol_tobacco": (5.31, 5.31), "rents_stock": (11.21, 10.73), "electricity": (2.66, 2.66), "gas": (0.35, 0.35),
+          "petrol": (3.50, 3.50), "diesel": (0.44, 0.41), "domestic_air": (0.51, 0.51), "international_air": (1.90, 1.90), "accommodation": (2.68, 2.68)}  # fmt: skip
+
+
+def monthly_prices(conn: sqlite3.Connection, key: str, text: str, as_of: str) -> bool:
+    cost = {"now": 0.0, "month": 0.0, "year": 0.0}
+    effect, own, share = {}, {}, 0.0
+    for group, (weight, beside) in BASKET.items():
+        path = {p: float(v) for p, v in vintages(conn, f"spi.index.nsa.{group}", as_of)[0].items()}
+        now = quarters(text)[0]
+        if max(path) != now:
+            return False
+        units = weight / (path["2024-10"] + path["2024-11"] + path["2024-12"])
+        priced = [units * path[m] for m in (now, back(now, 1), back(now, 12))]
+        cost = dict(zip(cost, (a + b for a, b in zip(cost.values(), priced, strict=True)), strict=True))
+        effect[group], own[group] = priced[0] - priced[1], 100 * (priced[0] / priced[1] - 1)
+        printed_share = vintages(conn, f"spi.weight.{group}", as_of)
+        share += float(next(iter(printed_share[0].values()))) if printed_share else beside
+    if key == "prices_largest":
+        top = max(effect, key=lambda g: abs(effect[g]))
+        words = {"rents_stock": "Rents", "international_air": "international flights", "domestic_air": "domestic flights", "alcohol_tobacco": "alcohol and tobacco"}
+        return numbers(text) == [rounded(Decimal(own[top]), 1)] and words.get(top, top) in text and (" rose " if own[top] > 0 else " fell ") in text
+    month, year = (100 * (cost["now"] / cost[k] - 1) for k in ("month", "year"))
+    want = [rounded(Decimal(x), 1) for x in (month, year, share)]
+    return numbers(text) == want and (" rose " if month > 0 else " fell ") in text and (" higher than" if year > 0 else " lower than") in text
+
+
+def own_forecast(conn: sqlite3.Connection, key: str, text: str) -> bool:
+    """The newest stored forecast of that quarter by that model, with its own range."""
+    if key == "prospective.record":
+        out = conn.execute("SELECT COUNT(*) FROM research_prospective_forecast f JOIN release r ON r.reference_period = f.quarter AND r.published_at > f.created_at"
+                           " WHERE f.shown = 1 AND f.counts = 1 AND r.id IN (SELECT release_id FROM vintage) AND r.series_slug = CASE f.target"
+                           " WHEN 'cpi' THEN 'consumers-price-index' WHEN 'gdp' THEN 'gross-domestic-product' ELSE 'labour-market-statistics' END").fetchone()[0]  # fmt: skip
+        return not numbers(text) if not out else bool(numbers(text))
+    _, kind, quarter = key.split(".")
+    r = conn.execute("SELECT value, annual, family, quantiles FROM research_prospective_forecast WHERE target = 'cpi' AND quarter = ? AND "
+                     + ("shown = 1" if kind == "rule" else "model = 'components'") + " ORDER BY id DESC LIMIT 1", (quarter,)).fetchone()  # fmt: skip
+    want = [r["value"], *([r["annual"]] if kind == "rule" else [])]
+    if "80% range" in text:
+        q = json.loads(r["quantiles"])[r["family"]]
+        want += [80, q["0.1"], q["0.9"]]
+    said = numbers(text)
+    return [Decimal(n) for n in said] == [Decimal(rounded(Decimal(repr(w)), 1)) for w in want] and ("not an official figure" in text)
+
+
 def main(data: str) -> int:
     conn = sqlite3.connect(f"file:{data}/nzstats.db?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
@@ -186,6 +232,10 @@ def main(data: str) -> int:
             ok = top_group(conn, f["text"], b["as_of"])
         elif key.startswith("ocr_"):
             ok = cash_rate(conn, key, f["text"], b["as_of"])
+        elif key.startswith("prices_"):
+            ok = monthly_prices(conn, key, f["text"], b["as_of"])
+        elif key.startswith("prospective."):
+            ok = own_forecast(conn, key, f["text"])
         elif f["versions"]:
             ok = forecast(conn, f, b["as_of"])
         else:

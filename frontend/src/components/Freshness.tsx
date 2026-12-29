@@ -7,6 +7,7 @@ const NAMES: Record<string, string> = {
   calendar_refresh: "Release calendar (complete refresh)",
   "release:international-migration": "International migration releases",
   "release:consumers-price-index": "Consumers price index releases",
+  "release:selected-price-indexes": "Selected price indexes releases",
 };
 
 export function Freshness({ sources }: { sources: SourceHealth[] }) {

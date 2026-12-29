@@ -16,8 +16,14 @@ ROLLBACK = Path(__file__).resolve().parents[3] / "scripts" / "rollback" / "017_o
 
 
 def _objects(conn):
-    """Everything but the tables of migrations 018 to 020, which have their own tests."""
-    later = ("research_vintage_", "research_insight", "research_briefing", "research_econ")
+    """Everything but the tables of migrations 018 to 021, which have their own tests."""
+    later = (
+        "research_vintage_",
+        "research_insight",
+        "research_briefing",
+        "research_econ",
+        "research_prospective",
+    )
     return {
         r[0]: r[2]
         for r in conn.execute("SELECT name, tbl_name, sql FROM sqlite_master")

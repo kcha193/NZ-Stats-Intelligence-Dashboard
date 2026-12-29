@@ -29,7 +29,7 @@ from nzstats.research.briefing.words import first_up, join
 from nzstats.research.intelligence.facts import quarter_words
 from nzstats.research.intelligence.panel import quarter_index
 
-TEMPLATE_VERSION = "briefing-2"
+TEMPLATE_VERSION = "briefing-3"
 MAX_LEADS, MIN_LEADS = 5, 3
 _RECENT = timedelta(days=100)  # one quarterly release cycle, with slack
 _NOTABLE_FOR = timedelta(days=200)  # two: after that even a large movement is history
@@ -237,7 +237,7 @@ def _sections(facts: Mapping[str, BriefFact]) -> list[Section]:
     body: dict[str, list[Statement | None]] = {
         "growth": [*said("gdp_quarterly"), _pace(facts.get("gdp_quarterly")), *said("gdp_per_person", "gdp_annual_average"), _agreement(facts)],
         "inflation": [*said("cpi_annual"), _target(facts.get("cpi_annual")), *about("cpi_inflation"), *said("cpi_top_group", "cpi_non_tradables", "cpi_tradables"),
-                      _breadth(facts), *said("cpi_median"), *components],
+                      _breadth(facts), *said("cpi_median"), *components, *said("prices_month", "prices_largest")],
         "labour": [*said("unemployment", "employment"), _jobs_story(facts), *about("unemployment"), *said("participation", "underutilisation", "wages"), _real_pay(facts)],
         "consumption": said("cards_three_months", "cards_monthly"),  # type: ignore[dict-item]
         "population": said("net_migration", "cpi_rents", "cpi_new_housing"),  # type: ignore[dict-item]

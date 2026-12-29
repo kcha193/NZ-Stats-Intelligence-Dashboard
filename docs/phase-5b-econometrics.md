@@ -281,7 +281,7 @@ This phase ran on copies only. The owner's database was not opened with the new 
 
 In order of expected value:
 
-1. **Selected price indexes** (monthly: food, fuel, rents, travel). The calendar lists them; no adapter reads them. They cover much of the CPI and arrive before it. The monthly CPI starts with April 2027, out on 27 May 2027.
+1. **Selected price indexes** (monthly: food, fuel, rents, travel). The calendar lists them; no adapter reads them. They cover much of the CPI and arrive before it. ~~The monthly CPI starts with April 2027, out on 27 May 2027.~~ **Corrected 29 December 2026:** April and May 2027 are transitional, unofficial reports (28 May and 29 June 2027). The first official monthly CPI is June 2027, out on 29 July 2027. The prices are read since Phase 5C ([report](phase-5c-inflation-intelligence.md)).
 2. **Let time pass.** Stored nowcasts make real-time evidence. Eight per origin need two years. Report them each quarter; do not refit to the holdout.
 3. **Follow `bridge_fuel`** as it is. A version with price per litre, not spending, needs a new design version and new quarters.
 4. **More copies**: older Stats NZ releases, if archived files can be had within the crawl rules, would turn part of the backtest into real time.

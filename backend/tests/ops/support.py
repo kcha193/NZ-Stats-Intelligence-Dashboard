@@ -13,7 +13,11 @@ from nzstats.ops.health import build_status
 from nzstats.ops.report import BackupEntry, BackupInfo, OpsStatus
 from nzstats.runtime import build_adapters
 
-SLUGS = sorted(build_adapters(load_settings({"NZSTATS_DATA_DIR": "."})))
+# Monthly series first: these scenarios invent monthly releases, and a CPI release for a month inside a quarter is never read.
+SLUGS = sorted(
+    build_adapters(load_settings({"NZSTATS_DATA_DIR": "."})),
+    key=lambda slug: (slug == "consumers-price-index", slug),
+)
 
 
 def settings(tmp: Path):

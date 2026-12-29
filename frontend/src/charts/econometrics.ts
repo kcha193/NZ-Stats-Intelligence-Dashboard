@@ -9,7 +9,7 @@ type Line = { name: string; values: (number | null)[]; color: string; dash?: "da
 const at = (p: Hover) => (Array.isArray(p) ? p[0] : p).dataIndex;
 
 /** No `aria` option: the library would replace the label the page writes with a list of raw points. The card has a table. */
-function lines(periods: string[], drawn: Line[], show: (v: number) => string, theme: ChartTheme, over: { axis?: object; mark?: object } = {}): EChartsCoreOption {
+export function lines(periods: string[], drawn: Line[], show: (v: number) => string, theme: ChartTheme, over: { axis?: object; mark?: object } = {}): EChartsCoreOption {
   return {
     animation: false, textStyle: { color: theme.text },
     ...(drawn.length > 1 && { legend: { top: 0, left: 0, itemWidth: 28, textStyle: { color: theme.text } } }),

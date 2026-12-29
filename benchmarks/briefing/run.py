@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from cases import CASES, FOURTH, GOLD, SECOND, THIRD
+
 from nzstats.config import load_settings
 from nzstats.research.briefing import analyst, store
 from nzstats.research.briefing.builder import local_models, stated_now

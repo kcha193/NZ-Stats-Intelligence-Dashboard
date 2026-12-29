@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import IO
 
 from nzstats.adapters.base import Adapter
+from nzstats.adapters.cpi.releases import READ_SQL
 from nzstats.clock import AKL, from_utc_iso, to_akl_iso, to_utc_iso, utc_now
 from nzstats.config import RefreshSettings, Settings
 from nzstats.domain import ErrorClass, RequestRefused
@@ -60,6 +61,13 @@ DEFERRED_ERRORS = ("layout_changed", "validation_failed", "unexpected")
 STOP_ERRORS = (ErrorClass.BLOCKED, ErrorClass.NETWORK)
 END_RETRY_SECONDS = (1, 5)
 BACKUP_PREFIX = "pre-refresh-"
+# SQL over a release row `r`: the newest published release of a series that has no stored release yet.
+FIRST_READ = (
+    "(NOT EXISTS (SELECT 1 FROM release r3 JOIN vintage v3 ON v3.release_id = r3.id"
+    " WHERE r3.series_slug = r.series_slug)"
+    " AND r.published_at = (SELECT MAX(r4.published_at) FROM release r4 WHERE r4.series_slug = r.series_slug"
+    f" AND r4.published_at <= ? AND {READ_SQL.replace('r.', 'r4.')}))"
+)
 # How far back a check reads the release-month feeds after a long absence (one request per month).
 MAX_LOOKBACK_MONTHS = 6
 
@@ -107,25 +115,27 @@ def missing_releases(
     A release is missing when its series is supported, its publication time has passed, it has no vintage, and either
     it was published after the newest stored release or the persisted initial catch-up boundary, or was already
     attempted and never stored. A later vintage cannot hide a release discovered after a partial calendar failure.
-    The initial boundary for a series with no data is `catch_up_days` before its first check; earlier history remains
-    `backfill`'s job. A stored vintage is always excluded, regardless of the boundary.
+    A series with no data at all (one this version has learnt to read, or a new database) also takes its newest published
+    release, however old, so it needs no step by the owner: Stats NZ files carry their own history. Otherwise its initial
+    boundary is `catch_up_days` before its first check; earlier releases remain `backfill`'s job. A stored vintage is always excluded, regardless of the boundary.
     """
     slugs = list(adapters)
     marks = ",".join("?" * len(slugs))
     floor = to_utc_iso(now - timedelta(days=catch_up_days))
     rows = conn.execute(
         f"SELECT r.release_key, r.published_at FROM release r"
-        f" WHERE r.series_slug IN ({marks}) AND r.published_at <= ?"
+        f" WHERE r.series_slug IN ({marks}) AND {READ_SQL} AND r.published_at <= ?"
         " AND NOT EXISTS (SELECT 1 FROM vintage v WHERE v.release_id = r.id)"
         " AND (r.published_at > COALESCE((SELECT MAX(r2.published_at) FROM release r2"
         "  WHERE r2.series_slug = r.series_slug"
         "  AND EXISTS (SELECT 1 FROM vintage v2 WHERE v2.release_id = r2.id)), ?)"
         "  OR r.published_at > (SELECT after_published_at FROM refresh_catch_up"
         "   WHERE series_slug = r.series_slug)"
+        f"  OR {FIRST_READ}"
         "  OR EXISTS (SELECT 1 FROM ingest_run i WHERE i.release_key = r.release_key"
         "  AND i.started_at >= r.published_at))"
         " ORDER BY r.published_at, r.id",
-        (*slugs, to_utc_iso(now), floor),
+        (*slugs, to_utc_iso(now), floor, to_utc_iso(now)),
     ).fetchall()
     due, deferred = [], []
     today = now.astimezone(AKL).date()

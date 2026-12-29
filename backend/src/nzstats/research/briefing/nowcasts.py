@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 STATED = ("candidate", "proven")
 NOTHING_PASSED = "No nowcasting model has passed every test at this point in the quarter, so no nowcast is stated."  # fmt: skip
+ONLY_THE_RULE = "No nowcasting model has passed every test at this point in the quarter, so for consumer prices only the simple rule is this project's forecast, and none is stated for the rest."  # fmt: skip
 NOT_USABLE = "A nowcasting model has passed every test, but it needs figures not held or adds too little to a plain average, so no nowcast is stated."  # fmt: skip
 _WHAT = {
     "gdp": ("quarterly GDP growth", "at {v}"),

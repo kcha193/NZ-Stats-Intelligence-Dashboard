@@ -21,6 +21,7 @@ import sqlite3
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
+from nzstats.adapters.cpi.releases import READ_SQL
 from nzstats.clock import from_utc_iso, to_akl_iso, to_utc_iso
 from nzstats.config import Settings
 from nzstats.ops import recorder
@@ -532,8 +533,8 @@ def _freshness(conn, adapters, settings, now, t, collection, out):
             (slug,),
         ).fetchone()
         nxt = conn.execute(
-            "SELECT published_at, reference_period FROM release WHERE series_slug = ? AND status IN ('scheduled','delayed')"
-            " AND published_at > ? ORDER BY published_at LIMIT 1",
+            "SELECT r.published_at, r.reference_period FROM release r WHERE r.series_slug = ? AND r.status IN ('scheduled','delayed')"
+            f" AND r.published_at > ? AND {READ_SQL} ORDER BY r.published_at LIMIT 1",
             (slug, to_utc_iso(now)),
         ).fetchone()
         title = (
@@ -549,7 +550,7 @@ def _freshness(conn, adapters, settings, now, t, collection, out):
         if latest is not None:
             for r in conn.execute(
                 "SELECT r.release_key, r.series_slug, r.published_at, r.status, r.reference_period, r.title FROM release r"
-                " WHERE r.series_slug = ? AND r.published_at <= ?"
+                f" WHERE r.series_slug = ? AND r.published_at <= ? AND {READ_SQL}"
                 " AND NOT EXISTS (SELECT 1 FROM vintage v WHERE v.release_id = r.id)"
                 # Retain the initial refresh boundary too: a later vintage must not hide a release
                 # discovered after a partial feed failure, or one attempted and never stored.
@@ -602,7 +603,7 @@ def _freshness(conn, adapters, settings, now, t, collection, out):
             "freshness",
             f"No data has been ingested for {len(empty)} supported release series",
             "No vintage exists for: " + ", ".join(empty) + ".",
-            "On a new install run `scripts/run.sh discover` then `scripts/run.sh backfill` (slow, throttled).",
+            "Open the dashboard: it reads the newest release of each. For older releases run `scripts/run.sh backfill` (slow, throttled).",
         )
     return rows
 
@@ -702,13 +703,13 @@ def _next_release(conn, adapters, now):
     slugs = list(adapters)
     marks = ",".join("?" * len(slugs))
     args = (*slugs, to_utc_iso(now))
-    where = f"series_slug IN ({marks}) AND status IN ('scheduled','delayed') AND published_at > ?"
+    where = f"r.series_slug IN ({marks}) AND r.status IN ('scheduled','delayed') AND r.published_at > ? AND {READ_SQL}"
     row = conn.execute(
-        f"SELECT release_key, title, series_slug, reference_period, published_at, status FROM release WHERE {where}"
-        " ORDER BY published_at LIMIT 1",
+        f"SELECT release_key, title, series_slug, reference_period, published_at, status FROM release r WHERE {where}"
+        " ORDER BY r.published_at LIMIT 1",
         args,
     ).fetchone()
-    count = conn.execute(f"SELECT COUNT(*) FROM release WHERE {where}", args).fetchone()[0]
+    count = conn.execute(f"SELECT COUNT(*) FROM release r WHERE {where}", args).fetchone()[0]
     if row is None:
         return None, count
     return (

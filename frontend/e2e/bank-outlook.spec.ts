@@ -46,7 +46,7 @@ test("official results sit beside forecasts of the same measure", async ({ page 
   const section = page.getByRole("region", { name: "Forecasts beside official results" });
   await expect(section.getByRole("figure", { name: "Annual CPI inflation" }).locator("canvas")).toBeVisible();
   await expect(section.getByRole("region", { name: "Annual CPI inflation, by quarter" })).toContainText("Example Bank A");
-  await section.getByRole("radio", { name: "GDP" }).check({ force: true });
+  await section.getByRole("group", { name: "Forecast measure" }).getByText("GDP", { exact: true }).click();
   await expect(section.getByText(/No institution has a current, verified forecast/)).toBeVisible();
 });
 

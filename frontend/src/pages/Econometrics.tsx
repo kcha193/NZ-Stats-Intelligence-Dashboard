@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { requestNowcasts, useEconometrics, type EconometricsPage, type EconRun } from "@/api/econometrics";
+import { InflationView } from "@/components/econometrics/InflationView";
 import { Laboratory } from "@/components/econometrics/Laboratory";
 import { Momentum } from "@/components/econometrics/Momentum";
 import { Overview } from "@/components/econometrics/Overview";
 import { RegimeSection } from "@/components/econometrics/RegimeSection";
 import { Revisions } from "@/components/econometrics/Revisions";
+import { TrackView } from "@/components/econometrics/TrackView";
 import { passed } from "@/components/econometrics/words";
 import { Thin } from "@/components/intelligence/Section";
 import { QueryBoundary } from "@/components/QueryBoundary";
+import { Segmented } from "@/components/Segmented";
 import { formatAklDateTime } from "@/lib/format";
 import { useDocumentTitle } from "@/seo/useDocumentTitle";
 
@@ -54,7 +58,7 @@ function useCompareOnOpen(enabled: boolean): boolean {
     if (!enabled || asked.current) return;
     asked.current = true;
     requestNowcasts()
-      .then(() => client.invalidateQueries({ queryKey: ["econometrics", "page"] }), () => undefined) // the stored run stands
+      .then(() => client.invalidateQueries({ queryKey: ["econometrics"] }), () => undefined) // the stored run stands
       .finally(() => setAsking(false));
   }, [enabled, client]);
   return asking;
@@ -84,11 +88,26 @@ function Body({ page, asking }: { page: EconometricsPage; asking: boolean }) {
   );
 }
 
-/** Econometrics and nowcasting (Phase 5B). Local only: with internal analysis off it says so and asks for nothing. */
+type View = "nowcasts" | "inflation" | "track";
+const VIEWS: { value: View; label: string }[] = [{ value: "nowcasts", label: "Nowcasts" }, { value: "inflation", label: "Inflation" }, { value: "track", label: "Track record" }];
+
+/** The archive of forecasts is made after the nowcasts, so its views are read again when the server has finished. */
+function useReadAgainWhenDone(building: boolean) {
+  const client = useQueryClient(), before = useRef(building);
+  useEffect(() => {
+    if (before.current && !building) for (const view of ["inflation", "track"]) void client.invalidateQueries({ queryKey: ["econometrics", view] });
+    before.current = building;
+  }, [building, client]);
+}
+
+/** Econometrics and nowcasting (Phase 5B), with inflation and the track record (Phase 5C). Local only: with internal analysis off it says so and asks for nothing. */
 export default function Econometrics() {
   useDocumentTitle("Econometrics and nowcasting");
   const query = useEconometrics();
   const asking = useCompareOnOpen(query.data != null);
+  useReadAgainWhenDone(query.data?.status.building ?? false);
+  const [params, setParams] = useSearchParams();
+  const view = VIEWS.find((v) => v.value === params.get("view"))?.value ?? "nowcasts";
   return (
     <div className="space-y-10">
       <header className="border-b-2 border-rule-strong pb-7">
@@ -99,7 +118,12 @@ export default function Econometrics() {
         {(page) => (page === null ? (
           <p className="max-w-[65ch] text-sm text-muted-foreground">There are no nowcasts here. This page exists only on a local server with internal analysis switched on.</p>
         ) : (
-          <div className="space-y-10"><Standing page={page} /><Body page={page} asking={asking} /></div>
+          <div className="space-y-10">
+            <div><Segmented<View> label="View" value={view} options={VIEWS} onChange={(v) => setParams(v === "nowcasts" ? {} : { view: v }, { replace: true })} /></div>
+            {view === "nowcasts" && <><Standing page={page} /><Body page={page} asking={asking} /></>}
+            {view === "inflation" && <InflationView />}
+            {view === "track" && <TrackView />}
+          </div>
         ))}
       </QueryBoundary>
     </div>

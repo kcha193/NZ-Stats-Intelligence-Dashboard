@@ -18,7 +18,7 @@ from typing import Any
 
 from nzstats.clock import AKL, to_utc_iso
 from nzstats.research.briefing.facts import BriefFact, Source, collect_facts, published_day
-from nzstats.research.briefing.nowcasts import why_none
+from nzstats.research.briefing.nowcasts import NOTHING_PASSED, ONLY_THE_RULE, why_none
 from nzstats.research.intelligence.facts import Figure, day_words
 from nzstats.research.intelligence.service import Analysis
 
@@ -99,7 +99,11 @@ def build_snapshot(
     facts = collect_facts(conn, as_of, analysis)
     gaps = _gaps(facts, analysis, as_of.astimezone(AKL).date())
     if (reason := why_none(conn, as_of)) is not None:
-        gaps = (*gaps, Gap("nowcasts", reason))
+        rule = any(f.id.startswith("prospective.rule.") for f in facts)
+        gaps = (
+            *gaps,
+            Gap("nowcasts", ONLY_THE_RULE if rule and reason == NOTHING_PASSED else reason),
+        )
     return freeze(facts, gaps, as_of)
 
 

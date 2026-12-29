@@ -15,6 +15,10 @@ Phase 4C labour market statistics (HLFS headline rates and the Labour Cost Index
 from the official release zip, streamed, with March (revised) and June 2026 quarter fixtures.
 [Labour market source details, identities and revisions](data-sources/labour-market.md).
 
+Phase 5C Selected price indexes were verified on 29 December 2026: one CSV (required) and a workbook with basket shares (optional), checked on 34 releases
+back to December 2023. They are part of the CPI basket, not the CPI, and are used on local pages only.
+[Series, the repeated-quarter trap, oddities and revisions](data-sources/selected-price-indexes.md).
+
 Official Cash Rate (RBNZ, Phase 4AU): read from the Bank's decisions page and statistical table B2, reconciled and stored
 locally. Works from saved files; automatic collection waits for the owner's approval. [Source and access](data-sources/ocr.md).
 

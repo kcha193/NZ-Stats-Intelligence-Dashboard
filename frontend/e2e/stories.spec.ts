@@ -68,7 +68,7 @@ type Drawn = { width: number; height: number; text: string[] };
 for (const [format, width, height] of [["Landscape", 1200, 675], ["Portrait", 1200, 1500]] as const) {
   test(`${format.toLowerCase()} story PNG is ${width}×${height} and carries the finding and its source`, async ({ page }) => {
     await page.goto("/stories/inflation-drivers-2026-06");
-    await page.getByRole("radio", { name: "Annual" }).check({ force: true });
+    await page.locator("label").filter({ hasText: /^Annual$/ }).click();
     await page.evaluate(() => {
       const drawn = new WeakMap<HTMLCanvasElement, string[]>();
       const fill = CanvasRenderingContext2D.prototype.fillText;

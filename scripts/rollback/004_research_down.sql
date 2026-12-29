@@ -2,6 +2,9 @@
 -- them, so the Stats NZ data, API and snapshot export are unaffected. Back up data/nzstats.db first: this deletes all
 -- stored research commentary. Run with: sqlite3 data/nzstats.db < scripts/rollback/004_research_down.sql
 BEGIN IMMEDIATE;
+DROP TABLE IF EXISTS research_prospective_check;
+DROP TABLE IF EXISTS research_prospective_forecast;
+DROP TABLE IF EXISTS research_prospective_state;
 DROP TABLE IF EXISTS research_econ_check;
 DROP TABLE IF EXISTS research_econ_nowcast;
 DROP TABLE IF EXISTS research_econ_run;
@@ -39,5 +42,5 @@ DROP TABLE research_section;
 DROP TABLE research_document_version;
 DROP TABLE research_publication;
 DROP TABLE research_institution;
-DELETE FROM schema_version WHERE version IN (4, 5, 6, 7, 8, 9, 10, 14, 15, 16, 18, 19, 20);
+DELETE FROM schema_version WHERE version IN (4, 5, 6, 7, 8, 9, 10, 14, 15, 16, 18, 19, 20, 21);
 COMMIT;
