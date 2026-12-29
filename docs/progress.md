@@ -17,7 +17,8 @@ Branch `feat/phase-5c-inflation-probabilistic` from main `0b2cd95`. [Record](pha
 - Every open stores one set of forecasts per state of the figures, never changed, judged by the first published result. 40 wait on the test copy. No approval, no scheduler.
 - Ranges at 50% and 80% held as often as stated. Three of four chances of events are shown; the one for unemployment is withheld.
 - Audit: a second implementation agrees, a spoiled future changes nothing, 21 of 21 planted faults are caught. It is by the same author.
-- Tests: 9,190 backend, 777 frontend, 255 dashboard browser tests with two workers (9 skipped), 18 synthetic research (3 skipped), 324 static (105 skipped).
+- The Codex review of PR #77 found two faults in what counts and in stated ranges when a price is late. Both are fixed; no forecast on the test copy changed.
+- Tests: 9,194 backend, 777 frontend, 255 dashboard browser tests with two workers (9 skipped), 18 synthetic research (3 skipped), 324 static (105 skipped).
 - Next: review the pull request, take a bundle backup before the first start (schema 20 to 21), and open the dashboard before 10:45 on 27 January 2027 so that the December quarter counts.
 
 ## Phase 5B: econometrics and nowcasting, 28 December 2026

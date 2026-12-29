@@ -136,7 +136,7 @@ dashboard opened ─ on-open check ─ new figures? ─ one set of forecasts, st
 
 - **No approval, no scheduler, no button.** The step runs after the Phase 5B nowcasts, and does nothing when the figures are the same.
 - Each forecast keeps its time, quarter, months known, model and version, value, quantiles, fingerprint of the inputs, and whether it counts with the reason if not.
-- It counts only if made before the release time in the official calendar, with inputs as complete as in the tests. The last one before a result counts; a quarter counts once.
+- It counts only if made before the release time in the official calendar, with every price it reads as complete as in the tests. Otherwise it also states no range. The last one before a result counts; a quarter counts once.
 - The error uses the first published figure. A correction or revision is shown beside it.
 
 | Quarters at one origin | What may be said |
@@ -228,7 +228,7 @@ This is a second implementation by the same author, not an outside review.
 
 | Suite, 29 December 2026 | Result |
 |---|---|
-| Backend tests | 9,190 passed, 0 failed (8,993 before this phase) |
+| Backend tests | 9,194 passed, 0 failed (8,993 before this phase) |
 | Frontend tests, type check, build | 777 passed (763 before); clean |
 | Dashboard browser tests, two workers | 255 passed, 9 skipped |
 | Synthetic research browser tests | 18 passed, 3 skipped |
@@ -242,6 +242,11 @@ Defects found by these checks and fixed before this report:
 
 - Collecting a price release blocked every export of the public site, because the release was announced as having an analysis. Collected and explained releases are now two sets.
 - The full research rollback script left the new tables behind.
+
+The Codex review of PR #77 found two more, both fixed test-first (`prosp-2`). None of the 40 forecasts on the test copy changed:
+
+- A forecast made from late prices was marked as not counting, but still stated a range with the record of the tests.
+- Only the five always-monthly groups were checked. A late electricity price, say, left `components` and its two averages counting.
 
 ## 13. Delivery
 

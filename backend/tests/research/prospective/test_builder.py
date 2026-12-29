@@ -207,3 +207,47 @@ def test_a_late_price_series_holds_up_only_the_models_that_read_it(conn, tmp_pat
     assert {m for m, r in cpi.items() if r.reason == "inputs_differ"} >= readers & cpi.keys()
     assert all(cpi[m].counts for m in ("bayes_ar", "dlm_level"))
     assert {r.target for r in archive.rows(conn) if r.shown} == {"gdp", "cpi", "unemployment"}
+
+
+def _late(conn, tmp_path, slug, end="2026-10"):
+    store_figures(conn, prices=False)
+    levels = visible(monthly())
+    del levels["domestic_air"][
+        "2020-06"
+    ]  # as in the official file: no share until eight quarters after
+    levels[slug] = {m: v for m, v in levels[slug].items() if m <= end}
+    seed_prices(conn, levels)
+    assert nowcasts(tmp_path).build(conn) == "stored" and forecasts().build(conn) == "stored"
+    return {(r.target, r.model): r for r in archive.rows(conn)}
+
+
+ADDS_UP = {"components", "comb_prices", "comb_bench"}  # the models that read every group
+
+
+def test_a_group_that_ends_early_keeps_the_models_that_add_it_up_from_counting(conn, tmp_path):
+    """Electricity is not one of the five that set the origin, and the sum projects its missing month."""
+    rows = {m: r for (t, m), r in _late(conn, tmp_path, "electricity").items() if t == "cpi"}
+    assert rows["components"].horizon == "h2"
+    assert "electricity" in {p["slug"] for p in rows["components"].extra["parts"]["parts"]}
+    assert {m for m, r in rows.items() if r.reason == "inputs_differ"} == ADDS_UP
+
+
+def test_a_group_left_out_because_it_stopped_keeps_them_from_counting(conn, tmp_path):
+    """Without its last quarter it falls into the rest of the basket, which no test did with it."""
+    rows = {m: r for (t, m), r in _late(conn, tmp_path, "electricity", "2026-05").items() if t == "cpi"}  # fmt: skip
+    assert "electricity" not in {p["slug"] for p in rows["components"].extra["parts"]["parts"]}
+    assert {m for m, r in rows.items() if r.reason == "inputs_differ"} == ADDS_UP
+
+
+def test_a_late_group_that_no_model_reads_changes_nothing(conn, tmp_path):
+    rows = _late(conn, tmp_path, "domestic_air")
+    assert "domestic_air" not in {p["slug"] for p in rows["cpi", "components"].extra["parts"]["parts"]}  # fmt: skip
+    assert all(r.counts for r in rows.values())
+
+
+def test_a_forecast_from_other_inputs_states_no_range_but_keeps_its_quantiles(conn, tmp_path):
+    rows = _late(conn, tmp_path, "rents_stock")
+    other = [r for r in rows.values() if r.reason == "inputs_differ"]
+    assert other and all(r.family is None and r.levels == () for r in other)
+    assert any(r.quantiles for r in other)
+    assert any(r.levels for r in rows.values() if r.counts)

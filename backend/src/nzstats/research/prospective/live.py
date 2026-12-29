@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
@@ -14,17 +14,20 @@ from nzstats.research.econometrics import store as econ_store
 from nzstats.research.econometrics.data import Dataset, Info
 from nzstats.research.econometrics.evaluate import Cell
 from nzstats.research.econometrics.features import target_values
-from nzstats.research.inflation import backtest, design
+from nzstats.research.inflation import backtest, components, design
 from nzstats.research.inflation.models import Forecast, forecasts
 from nzstats.research.inflation.prices import PriceData, available_on, months_of
 from nzstats.research.prospective.calibration import Calibration, Past, calibrate, distributions
 from nzstats.stats.periods import add_months
 
-CODE_VERSION = "prosp-1"  # raise it when a change to the code can change a figure
+CODE_VERSION = "prosp-2"  # raise it when a change to the code can change a figure
 REFERENCE = {"gdp": "mean", "unemployment": "last"}
 ALREADY_PUBLISHED, INPUTS_DIFFER = "already_published", "inputs_differ"
 _SLUG = {t: next(s for s, keys in econ.SLUGS.items() if key in keys) for t, key in econ.TARGETS.items()}  # fmt: skip
 _PRICE_MODELS = {*design.SINGLE, *design.COMBINED} - {"bayes_ar", "dlm_level"}
+_EVERY_GROUP = {"components"} | {
+    m for m, members in design.COMBINED.items() if "components" in members
+}
 
 History = Mapping[tuple[str, str, str], Sequence[Past]]  # by target, origin and model
 
@@ -114,10 +117,10 @@ def price_horizon(prices: PriceData, quarter: str) -> str:
     return f"h{n}"
 
 
-def prices_as_tested(prices: PriceData, quarter: str, horizon: str) -> bool:
-    """Every monthly price ends where it did in the tests at this origin."""
+def prices_as_tested(prices: PriceData, quarter: str, horizon: str, slugs: Iterable[str] = design.ALWAYS_MONTHLY) -> bool:  # fmt: skip
+    """Each of these prices ends where it did in the tests at this origin."""
     day, held = econ.origin_day("cpi", quarter, horizon), prices.held()  # type: ignore[arg-type]
-    for slug in design.ALWAYS_MONTHLY:
+    for slug in slugs:
         month = quarter
         while available_on(slug, month) > day:
             month = add_months(month, -1)
@@ -142,10 +145,12 @@ def annual_change(index: Mapping[str, float], changes: Mapping[str, float], quar
 
 
 def _made(target: str, quarter: str, horizon: str, model: str, version: str, shown: bool, value: float, annual: float | None,
-          history: Sequence[Past], calibration: Calibration | None, posterior, reason: str | None,
+          history: Sequence[Past], calibration: Calibration | None, posterior, tested: bool, late: bool,
           extra: Mapping[str, object] | None = None) -> Made:  # fmt: skip
     held = distributions(value, [p.residual for p in history], posterior) if history else {}
-    chosen = calibration.chosen if calibration and calibration.chosen in held else None
+    # The record of a range is of forecasts that read the same months. From others the quantiles are kept, and none is stated.
+    chosen = calibration.chosen if tested and calibration and calibration.chosen in held else None
+    reason = ALREADY_PUBLISHED if late else None if tested else INPUTS_DIFFER
     levels = calibration.shown_levels() if calibration and chosen else ()
     return Made(target, quarter, horizon, model, version, shown, value, annual, chosen, levels,
                 {f: dict(d.quantiles) for f, d in held.items()}, len(history), reason, extra or {})  # fmt: skip
@@ -188,10 +193,9 @@ def forecast_now(conn: sqlite3.Connection, data: Dataset, prices: PriceData, eco
         if n.quarter in target_values(n.target, data.newest(econ.TARGETS[n.target])):
             continue
         tested = econ_nowcast.as_tested(data, n.target, n.quarter, n.horizon, n.model)
-        reason = ALREADY_PUBLISHED if closed(n.target, n.quarter) else None if tested else INPUTS_DIFFER  # fmt: skip
         key = n.target, n.horizon, n.model
         out.made.append(_made(n.target, n.quarter, n.horizon, n.model, frozen_version(), n.headline, n.value, None,
-                              history.get(key, ()), calibration(*key), None, reason))  # fmt: skip
+                              history.get(key, ()), calibration(*key), None, tested, closed(n.target, n.quarter)))  # fmt: skip
 
     info, held = (
         Info(now.astimezone(AKL).date(), {k: data.newest(k) for k in data.copies}),
@@ -203,16 +207,19 @@ def forecast_now(conn: sqlite3.Connection, data: Dataset, prices: PriceData, eco
         headline = next((n.model for n in econ_run.nowcasts if n.target == "cpi" and n.quarter == quarter and n.headline), None)  # fmt: skip
         found = forecasts(info, held, quarter, weights_ok=not prices.weights_changed)
         late, same_prices = closed("cpi", quarter), prices_as_tested(prices, quarter, horizon)
+        index = data.newest(econ.CPI)
+        read = [c.slug for c in design.COMPONENTS if components.belongs(c.slug, held, index)]
+        same_groups = same_prices and prices_as_tested(prices, quarter, horizon, read)
         for model, f in found.items():
             frozen = model in design.FROZEN
             tested = econ_nowcast.as_tested(data, "cpi", quarter, horizon, model if frozen else "mean4")  # type: ignore[arg-type]  # fmt: skip
             if model in _PRICE_MODELS:
-                tested = tested and same_prices
+                tested = tested and (same_groups if model in _EVERY_GROUP else same_prices)
             changes.setdefault(model, {})[quarter] = f.value
             key = "cpi", horizon, model
             out.made.append(_made("cpi", quarter, horizon, model, frozen_version() if frozen else own_version(), model == headline,
                                   f.value, annual_change(data.newest(econ.CPI), changes[model], quarter), history.get(key, ()),
-                                  calibration(*key), f.posterior, ALREADY_PUBLISHED if late else None if tested else INPUTS_DIFFER, _workings(f)))  # fmt: skip
+                                  calibration(*key), f.posterior, tested, late, _workings(f)))  # fmt: skip
     return out
 
 

@@ -104,6 +104,14 @@ def _why_not(slug: str, prices: Prices, cpi: Mapping[str, float], last: str) -> 
     return None
 
 
+def belongs(slug: str, prices: Prices, cpi: Mapping[str, float]) -> bool:
+    """Whether the sum reads this group, or would if its prices had not stopped: judged at the last quarter they complete."""
+    if not prices.levels.get(slug):
+        return True  # held in every test
+    whole = [q for q in prices.quarterly(slug) if q <= max(cpi)]
+    return bool(whole) and _why_not(slug, prices, cpi, max(whole)) is None
+
+
 def _points(slug: str, quarterly: Mapping[str, float], cpi: Mapping[str, float], q: str, last: str) -> tuple[float, float]:  # fmt: skip
     """(share, change) of a component in a past quarter."""
     s = share(slug, quarterly, cpi, add_months(q, -3), base_for(q, last))
